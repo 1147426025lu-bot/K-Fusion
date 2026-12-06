@@ -728,16 +728,58 @@ print("1" if eligible and crit == 0 and (entry or has_main) else "0")
 PY
 }
 
-# LLC 产物若含 .llvm_bss，重命名为 .bss 以便内核链接（freestanding .o）
+# LLC 产物节归并：.llvm_bss / 逐符号 .bss.<sym> / .data.<sym> → 基础节
+#
+# 为什么必须做：
+#   LLVM 19 的 llc 把每个全局落到独立小节（.bss.g_mt_let 之类），显式
+#   --data-sections=false 也拦不住（实测 10 个 .bss.* 一个不少）。而 5.15 的
+#   scripts/module.lds 不折叠这些 orphan 节：ld -r 按链接顺序把它们塞进
+#   __jump_table/__patchable_function_entries 那几页，模块加载器把该页置只读，
+#   于是运行期第一次写 g_mt_let 就 "Unable to handle kernel write to read-only
+#   memory"（Pi4 5.15.49-rt47 实测：plc_let_tick / shutdown_request_set 两条 oops）。
+#   gcc 编的普通模块没有这种分节；折回基础节后布局与之一致。
+#
+# 实现注意事项：
+#   - objcopy 不支持 --section-headers（本机 binutils 实测 unrecognized option），
+#     节名一律用 readelf -SW 取。
+#   - 纯 --rename-section 保留 NOBITS 类型（实测 rename 后仍是 NOBITS）。
+#   - 调用方是 set -euo pipefail：外部命令失败要吞掉，否则整条内核化流程会在
+#     [6/6] 之后无声退出。
 plc_fuse_merge_llvm_bss() {
     local obj="$1"
     local llc_arch="${2:-}"
-    local objcopy
+    local objcopy readelf=""
     [ -f "$obj" ] || return 0
     objcopy="$(plc_resolve_objcopy "$llc_arch")"
-    if ! "$objcopy" --section-headers "$obj" 2>/dev/null | grep -q '\.llvm_bss'; then
+
+    local cand
+    for cand in aarch64-linux-gnu-readelf readelf; do
+        if command -v "$cand" >/dev/null 2>&1; then
+            readelf="$cand"
+            break
+        fi
+    done
+    if [ -z "$readelf" ]; then
+        plc_warn "找不到 readelf，跳过节归并: $obj" "可设 FUSE_MERGE_LLVM_BSS=0 跳过"
         return 0
     fi
-    "$objcopy" --rename-section .llvm_bss=.bss,alloc,write,contents "$obj" 2>/dev/null \
-        || plc_warn "无法合并 .llvm_bss → .bss: $obj" "可设 FUSE_MERGE_LLVM_BSS=0 跳过"
+
+    local secs="" s base
+    local rename_args=()
+    secs="$("$readelf" -SW "$obj" 2>/dev/null \
+        | awk '{for (i = 1; i <= NF; i++) if ($i ~ /^\.(bss|data)\.[A-Za-z0-9_.$]+$/ || $i == ".llvm_bss") print $i}' \
+        | sort -u || true)"
+    for s in $secs; do
+        case "$s" in
+        .llvm_bss) base=".bss" ;;
+        .bss.*)    base=".bss" ;;
+        .data.*)   base=".data" ;;
+        *) continue ;;
+        esac
+        rename_args+=(--rename-section "$s=$base")
+    done
+    [ "${#rename_args[@]}" -gt 0 ] || return 0
+    "$objcopy" "${rename_args[@]}" "$obj" 2>/dev/null \
+        || plc_warn "无法归并逐符号节: $obj" "可设 FUSE_MERGE_LLVM_BSS=0 跳过"
+    return 0
 }

@@ -279,7 +279,13 @@ else
     fi
 fi
 plc_require_file "$OUT_LL" "合并后 IR"
-rm -rf "$IR_TMP_DIR"
+# FUSE_KEEP_IR=1 保留逐 TU 的 .ll：验证器要靠它取证"每个 extra TU 的 define 都进了联编结果"，
+# 否则只能退回按名字猜（旧实现写死 hist_*，plc_multitask 没有这个符号 → 恒 FAIL）。
+if [ "${FUSE_KEEP_IR:-0}" = "1" ]; then
+    echo "    📌 保留逐 TU IR: $IR_TMP_DIR"
+else
+    rm -rf "$IR_TMP_DIR"
+fi
 
 PLC_FUSION_PRE_PASSES="function(mem2reg,instcombine,simplifycfg)"
 
@@ -343,8 +349,20 @@ run_kernel_and_llc() {
     plc_require_file "$OUT_KLL" "内核化 IR"
 
     echo "⚙️ [6/6] LLC → ${FUSE_NAME}_kernel.o (${FUSE_LLC_ARCH}, reloc=${FUSE_LLC_RELOC})..."
+    # LLVM 19 的 llc 按符号分节（.bss.<sym>），--data-sections=false 实测无效。
+    # 真正的兜底在下面的 plc_fuse_merge_llvm_bss：把 .bss.*/.data.* 折回基础节，
+    # 否则 5.15 的 module.lds 不折叠 orphan 节 → 落在只读页 → 运行期写崩。
+    # 这里仍传一次关闭开关，兼容将来行为一致的 llc。
+    LLC_SECTION_ARGS=()
+    if "$LLC_BIN" --help 2>/dev/null | grep -q -- '--data-sections'; then
+        LLC_SECTION_ARGS+=(--data-sections=false)
+    fi
+    if "$LLC_BIN" --help 2>/dev/null | grep -q -- '--function-sections'; then
+        LLC_SECTION_ARGS+=(--function-sections=false)
+    fi
     if ! "$LLC_BIN" -O3 -relocation-model="$FUSE_LLC_RELOC" \
         -march="$FUSE_LLC_ARCH" -mattr="$FUSE_LLC_ATTR" \
+        ${LLC_SECTION_ARGS[@]+"${LLC_SECTION_ARGS[@]}"} \
         -filetype=obj "$OUT_KLL" -o "$OUT_OBJ"; then
         plc_die "$PLC_E_BUILD" "LLC 生成 .o 失败" \
             "检查 FUSE_LLC_ARCH / FUSE_LLC_ATTR 是否匹配目标 CPU" \

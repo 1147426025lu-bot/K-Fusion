@@ -17,6 +17,14 @@
 #include <linux/atomic.h>
 #include <linux/string.h>
 #include <linux/uaccess.h>
+#include <linux/version.h>
+
+/* kthread_complete_and_exit() 是 5.17 才引入的；5.15 及更早只有 complete_and_exit()，
+ * 两者都是 __noreturn、语义相同（都是「结束当前 kthread 并 complete」）。
+ * 加这层宏是为了让同一份源码能在 5.15（Pi4 定制内核）与 6.x 上都能编。 */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 17, 0)
+#define kthread_complete_and_exit(comp, code) complete_and_exit(comp, code)
+#endif
 
 #ifndef FUSED_ENTRY_SYMBOL
 #define FUSED_ENTRY_SYMBOL timerthread

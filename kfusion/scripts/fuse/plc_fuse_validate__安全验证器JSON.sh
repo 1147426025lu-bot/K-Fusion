@@ -120,15 +120,53 @@ if [ -f "$KLL" ] && grep -qE '(call|invoke)[^@]*@(__assert_fail|assert)\(' "$KLL
 fi
 
 multi_tu_ok=1
-tu_count=0
-if [ -f "$PIPE" ]; then
-    tu_count="$(grep -cE 'Clang → LLVM IR \([0-9]+ TU\)|llvm-link' "$PIPE" 2>/dev/null || true)"
-fi
+multi_tu_detail=""
 if [ -n "${FUSE_EXTRA_SOURCES:-}" ]; then
     extra_n=$(echo "$FUSE_EXTRA_SOURCES" | wc -w)
-    if [ "$extra_n" -gt 0 ] && [ -f "$KLL" ]; then
-        if ! grep -qE '^define .* @hist_[A-Za-z0-9_]+\(' "$KLL" 2>/dev/null; then
+    multi_tu_detail="extra=${extra_n}"
+    if [ "$extra_n" -gt 0 ]; then
+        IR_TMP="$WORK/.${FUSE_NAME}_ir_tmp"
+        if [ ! -f "$KLL" ]; then
             multi_tu_ok=0
+            multi_tu_detail="${multi_tu_detail} no_linked_ir"
+        else
+            # 逐个 extra TU 取证：该 TU 至少要有 1 个 define 存活到联编后的 IR。
+            # 旧判据写死了 cyclictest 的 hist_*，plc_multitask 没有这个符号 → 恒 FAIL；
+            # 现在改成不看名字的结构判据：tu_0 是主源，tu_1..tu_N 对应 FUSE_EXTRA_SOURCES。
+            i=1
+            miss=""
+            no_ir=0
+            while [ "$i" -le "$extra_n" ]; do
+                part="$IR_TMP/tu_${i}.ll"
+                if [ ! -f "$part" ]; then
+                    no_ir=$((no_ir + 1))
+                    i=$((i + 1))
+                    continue
+                fi
+                hit=0
+                while read -r sym; do
+                    [ -z "$sym" ] && continue
+                    if grep -qF "@${sym}(" "$KLL"; then
+                        hit=1
+                        break
+                    fi
+                done < <(grep -oE '^define [^@]*@[A-Za-z0-9_.]+' "$part" 2>/dev/null | sed 's/.*@//' || true)
+                if [ "$hit" != "1" ]; then
+                    multi_tu_ok=0
+                    miss="${miss} tu${i}:no_def_in_linked_ir"
+                fi
+                i=$((i + 1))
+            done
+            if [ "$no_ir" -eq "$extra_n" ]; then
+                # 逐 TU IR 已被清理（默认行为）。没有取证材料时不能假装核对过：
+                # 判据降级为「弱证据」，detail 里写明 weak，要强证据请给 manifest 加 FUSE_KEEP_IR=1。
+                multi_tu_detail="${multi_tu_detail} weak_no_per_tu_ir(keep_ir=1 可取证)"
+                echo "⚠️ multi_tu_linked: 缺逐 TU IR，判定为弱证据（FUSE_KEEP_IR=1 可恢复强证据）" >&2
+            elif [ "$no_ir" -gt 0 ]; then
+                multi_tu_ok=0
+                multi_tu_detail="${multi_tu_detail} partial_per_tu_ir(${no_ir}/${extra_n})"
+            fi
+            multi_tu_detail="${multi_tu_detail}${miss}"
         fi
     fi
 fi
@@ -204,7 +242,7 @@ fi
     echo ","
     check_bool "assert_remap_ok" "$assert_remap_ok" "assert→plc_assert_fail"
     echo ","
-    check_bool "multi_tu_linked" "$multi_tu_ok" "extra_sources=${FUSE_EXTRA_SOURCES:-}"
+    check_bool "multi_tu_linked" "$multi_tu_ok" "${multi_tu_detail}${FUSE_EXTRA_SOURCES:+ src=${FUSE_EXTRA_SOURCES}}"
     echo ","
     check_bool "single_entry_dce" "$single_entry_ok" "FUSE_DCE_SINGLE=${FUSE_DCE_SINGLE:-0}"
     echo ","

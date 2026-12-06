@@ -13,6 +13,12 @@
 #include <linux/cpumask.h>
 #include <linux/debugfs.h>
 #include <linux/fs.h>
+#include <linux/version.h>
+
+/* 同 plc_fused_host：kthread_complete_and_exit() 5.17 才有，5.15 只有 complete_and_exit()。 */
+#if LINUX_VERSION_CODE < KERNEL_VERSION(5, 17, 0)
+#define kthread_complete_and_exit(comp, code) complete_and_exit(comp, code)
+#endif
 
 MODULE_LICENSE("GPL");
 MODULE_DESCRIPTION("PLCFusion paper baseline: minimal hrtimer cyclic jitter meter");
