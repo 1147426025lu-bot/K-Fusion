@@ -24,55 +24,97 @@ def num(v: str) -> float | None:
         return None
 
 
-def fmt_stats(vals: list[float]) -> str:
-    if not vals:
-        return "n/a"
-    if len(vals) == 1:
-        return f"{vals[0]:.0f} (n=1)"
-    return f"{statistics.mean(vals):.0f}±{statistics.pstdev(vals):.0f} (n={len(vals)})"
+def us(ns: float) -> str:
+    return f"{ns / 1000.0:.1f}"
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--csv", required=True)
     ap.add_argument("--out", required=True)
+    ap.add_argument(
+        "--keep-smoke",
+        action="store_true",
+        help="保留 duration_min=0 的烟测行（默认排除：那不是正式口径）",
+    )
     args = ap.parse_args()
 
     rows = load_rows(Path(args.csv))
     groups: dict[tuple[str, str], list[float]] = defaultdict(list)
+    cyc: dict[tuple[str, str], list[float]] = defaultdict(list)
     ok = 0
+    smoke = 0
     for r in rows:
-        if r.get("exit_code", "1") == "0" and r.get("abs_max_ns"):
-            ok += 1
-        key = (r.get("baseline", "?"), r.get("measure_kind", "?"))
+        dur = num(r.get("duration_min", ""))
+        if not args.keep_smoke and dur == 0:
+            smoke += 1
+            continue
         v = num(r.get("abs_max_ns", ""))
-        if v is not None:
-            groups[key].append(v)
+        if r.get("exit_code", "1") == "0" and v is not None:
+            ok += 1
+        if v is None:
+            continue
+        key = (r.get("baseline", "?"), r.get("measure_kind", "?"))
+        groups[key].append(v)
+        c = num(r.get("cycles", ""))
+        if c is not None:
+            cyc[key].append(c)
+
+    order = {"fused": 0, "userspace": 1}
+    keys = sorted(groups.keys(), key=lambda k: (k[1], order.get(k[0], 9), k[0]))
 
     lines = [
         "# W5 plc_multitask 测量汇总",
         "",
-        f"- 总 run 数: {len(rows)}",
-        f"- 有效 abs_max 行: {ok}",
+        f"- CSV 总行数: {len(rows)}",
+        f"- 计入统计: {ok}",
+        f"- 排除烟测(duration_min=0): {smoke}",
+        "- 统计量：报**中位数与极差**，不报均值——均值会被个别异常拍拉偏",
         "",
-        "## 主循环 1ms 周期偏差 abs_max_ns（mean±std）",
+        "## 主循环 1 ms 周期偏差 abs_max（µs）",
         "",
-        "| Baseline | Measure | abs_max_ns |",
-        "|----------|---------|------------|",
+        "| Baseline | Measure | n | 中位 | 极差(min–max) | cycles(中位) |",
+        "|----------|---------|---|------|----------------|--------------|",
     ]
-    for (baseline, kind) in sorted(groups.keys()):
-        lines.append(f"| {baseline} | {kind} | {fmt_stats(groups[(baseline, kind)])} |")
+    for k in keys:
+        vals = sorted(groups[k])
+        med = statistics.median(vals)
+        cmed = f"{statistics.median(cyc[k]):.0f}" if cyc.get(k) else "—"
+        lines.append(
+            f"| {k[0]} | {k[1]} | {len(vals)} | {us(med)} | "
+            f"{us(vals[0])}–{us(vals[-1])} | {cmed} |"
+        )
 
-    if not groups:
-        lines.append("| — | — | （无有效数据，检查 MtSummary 日志） |")
+    lines += [
+        "",
+        "## 逐轮明细（abs_max，µs，按 run_idx 排序）",
+        "",
+        "| Baseline | Measure | r1 | r2 | r3 |",
+        "|----------|---------|----|----|----|",
+    ]
+    per_run: dict[tuple[str, str], list[tuple[int, float]]] = defaultdict(list)
+    for r in rows:
+        if not args.keep_smoke and num(r.get("duration_min", "")) == 0:
+            continue
+        v = num(r.get("abs_max_ns", ""))
+        if v is None:
+            continue
+        key = (r.get("baseline", "?"), r.get("measure_kind", "?"))
+        idx = int(num(r.get("run_idx", "0")) or 0)
+        per_run[key].append((idx, v))
+    for k in keys:
+        cells = [us(v) for _, v in sorted(per_run[k])]
+        while len(cells) < 3:
+            cells.append("—")
+        lines.append(f"| {k[0]} | {k[1]} | " + " | ".join(cells[:3]) + " |")
 
     lines += [
         "",
         "## 说明",
         "",
-        "- **userspace**: gcc 原生二进制，同 CPU/优先级隔离",
+        "- **userspace**: gcc 原生二进制，同 CPU/优先级隔离（taskset + chrt FIFO99）",
         "- **fused**: PLCFusion `.ko`，`MT_RUN_LOOPS=0` 由 duration 结束",
-        "- **soak/stress**: 与主矩阵相同 L2/L1 profile + hackbench 背景",
+        "- **soak/stress**: soak 走 L2（含断网），stress 走 L1 + hackbench(CPU0-2) 背景加压",
         "- 构造效度：多 TU 控制负载，非 cyclictest micro-benchmark",
         "",
     ]

@@ -41,6 +41,8 @@ save_state() {
 ISOLATION_LEVEL=${ISOLATION_LEVEL}
 ETH_QUIET=${ETH_QUIET:-0}
 ETH_WAS_UP=${ETH_WAS_UP:-0}
+ETH_ADDR_BEFORE=${ETH_ADDR_BEFORE:-}
+ETH_GW_BEFORE=${ETH_GW_BEFORE:-}
 CSET_SHIELD=${CSET_SHIELD:-0}
 PREV_RT_RUNTIME_US=${PREV_RT_RUNTIME_US:-}
 PREV_TIMER_MIGRATION=${PREV_TIMER_MIGRATION:-}
@@ -220,6 +222,8 @@ level1_quiet_services() {
 level2_network_quiet() {
     ETH_QUIET=0
     ETH_WAS_UP=0
+    ETH_ADDR_BEFORE=""
+    ETH_GW_BEFORE=""
     if [ ! -d "/sys/class/net/${RT_NETDEV}" ]; then
         echo "ℹ️ [ISO-L2] 无 ${RT_NETDEV}，跳过断网"
         return 0
@@ -227,6 +231,12 @@ level2_network_quiet() {
     if ip link show "$RT_NETDEV" 2>/dev/null | grep -q "state UP"; then
         ETH_WAS_UP=1
     fi
+    # 断链会连带摘掉 L3 配置（dhcpcd 在 carrier down 时 deconfigure），
+    # 所以必须先把地址/默认路由记下来，teardown 才有东西可回填。
+    # 2026-12-06 实测教训：只 `ip link set up` 救不回来，第一格 soak 之后
+    # SSH 永久失联（板子其实一直活着，并跑完了全部 12 格）。
+    ETH_ADDR_BEFORE="$(ip -4 -o addr show dev "$RT_NETDEV" 2>/dev/null | awk 'NR==1{print $4}')"
+    ETH_GW_BEFORE="$(ip -4 route show default dev "$RT_NETDEV" 2>/dev/null | awk 'NR==1{print $3}')"
     echo "🔇 [ISO-L2] 压测期间关闭 ${RT_NETDEV}（减少 backlog_napi/${PROBE_CPU}）"
     sudo_cmd ip link set dev "$RT_NETDEV" down || true
     echo "   压低 softnet budget（减轻 NAPI 软中断占用）"
@@ -241,9 +251,56 @@ level2_network_quiet() {
 }
 
 level2_network_restore() {
-    if [ "${ETH_QUIET:-0}" = 1 ] && [ "${ETH_WAS_UP:-0}" = 1 ]; then
-        echo "🔊 [ISO-L2] 恢复 ${RT_NETDEV}"
+    [ "${ETH_QUIET:-0}" = 1 ] || return 0
+    [ "${ETH_WAS_UP:-0}" = 1 ] || return 0
+    echo "🔊 [ISO-L2] 恢复 ${RT_NETDEV}"
+    sudo_cmd ip link set dev "$RT_NETDEV" up || true
+
+    # 载波也要回来：GENET 在多次 down/up 之后偶发不重新协商（有 UP 标志但
+    # carrier=0），这时 DHCP 与静态地址都救不回来，只能重启。检测到就再弹一次。
+    sleep 1
+    local carrier
+    carrier="$(cat "/sys/class/net/${RT_NETDEV}/carrier" 2>/dev/null || echo 1)"
+    if [ "$carrier" != "1" ]; then
+        echo "   ⚠️ ${RT_NETDEV} 无载波（carrier=0），重新协商一次"
+        sudo_cmd ip link set dev "$RT_NETDEV" down || true
+        sleep 1
         sudo_cmd ip link set dev "$RT_NETDEV" up || true
+        sleep 3
+    fi
+
+    # 逐级恢复 L3：① 等 dhcpcd 自己重谈 ② 手动触发重谈 ③ 回填断网前快照
+    local i addr=""
+    for i in 1 2 3 4 5 6; do
+        sleep 1
+        addr="$(ip -4 -o addr show dev "$RT_NETDEV" 2>/dev/null | awk 'NR==1{print $4}')"
+        [ -n "$addr" ] && break
+    done
+    if [ -z "$addr" ]; then
+        echo "   ⚠️ link up 后仍无 IPv4 地址，触发 DHCP 重谈"
+        if command -v dhcpcd >/dev/null 2>&1; then
+            sudo_cmd dhcpcd -n "$RT_NETDEV" 2>/dev/null \
+                || sudo_cmd dhcpcd "$RT_NETDEV" 2>/dev/null || true
+        fi
+        for i in 1 2 3 4 5 6; do
+            sleep 1
+            addr="$(ip -4 -o addr show dev "$RT_NETDEV" 2>/dev/null | awk 'NR==1{print $4}')"
+            [ -n "$addr" ] && break
+        done
+    fi
+    if [ -z "$addr" ] && [ -n "${ETH_ADDR_BEFORE:-}" ]; then
+        echo "   ⚠️ DHCP 未恢复，回填断网前地址 ${ETH_ADDR_BEFORE}"
+        sudo_cmd ip addr add "$ETH_ADDR_BEFORE" dev "$RT_NETDEV" 2>/dev/null || true
+        if [ -n "${ETH_GW_BEFORE:-}" ]; then
+            sudo_cmd ip route replace default via "$ETH_GW_BEFORE" dev "$RT_NETDEV" 2>/dev/null || true
+        fi
+        sleep 1
+        addr="$(ip -4 -o addr show dev "$RT_NETDEV" 2>/dev/null | awk 'NR==1{print $4}')"
+    fi
+    if [ -n "$addr" ]; then
+        echo "   ✅ ${RT_NETDEV} 地址已恢复: ${addr}"
+    else
+        echo "   ❌ ${RT_NETDEV} 仍无地址（本次断网未恢复，需人工或重启）"
     fi
 }
 
