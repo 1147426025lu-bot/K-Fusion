@@ -29,6 +29,8 @@
   3. W5 的 `soak 3` 与 `stress 1–3` 四个 cell 从未补跑（当时被清理脚本误删 `.ko` 中断），
      本次按完整矩阵（2 baseline × 2 kind × 3 runs）重跑。
   剩下只有一步：在 Pi4（5.15-rt47）上实际跑完矩阵。
+  → **已完成（2026-12-06，批次 `mt_20261206_183903`，12/12 格全绿）：
+  fused 6–8× 于同源码用户态臂，实测数字与踩坑见 §9。**
 - 要"多任务**且**拿到 B 的相位精度"→ 这才需要新工作，也就是本方案的目标。
 
 **推荐目标：C 档——多任务 + 高精度。** 做法不是从零造第三套调度器，而是
@@ -370,3 +372,46 @@ struct kf_let_sample {
    - 两者不冲突：A 的数据可以先出（作为"通用运行时"的基线），C 再回答"精度能到多少"。
 2. **任务数上限定多少？** 建议 `KF_N_TASKS ≤ 4`（线性扫描成本与 GPIO 针数都够用）。
 3. **利用率上限硬拒还是警告？** 建议硬拒（fail-closed）。
+
+---
+
+## 9. A 档实测结果（2026-12-06，Pi4 5.15.49-rt47 PREEMPT_RT）
+
+**口径**：6 job（1/5/10/20/100/500 ms，STRICT LET），CPU3 `isolcpus` 隔离，
+`performance` 1.8 GHz，每格前 90 s 静置，**两臂等长窗口 130 s**（=120 s 测量 + 10 s 稳定期，
+fused 的计数器从 insmod 起算，见 §9.2），3 轮 × 2 baseline × 2 kind，
+批次 `mt_20261206_183903`，12/12 格 `exit_code=0`、`spike_resync=0`。
+
+| Baseline | soak（L2 断网） | stress（L1 + hackbench CPU0-2） |
+|---|---|---|
+| userspace（taskset+chrt FIFO99） | **27.8** µs（27.4–31.3） | **40.3** µs（38.7–55.3） |
+| fused（PLCFusion `.ko`，hrtimer 宿主） | **242.9** µs（220.4–247.7） | **245.2** µs（244.4–247.7） |
+| 比值 | **8.7×** | **6.1×** |
+
+- 表内为 `abs_max`（1 ms 主周期最大偏差）的**中位数与极差**，不报均值——均值被异常拍拉偏。
+  逐轮明细见 `kfusion/results/paper/multitask/paper_multitask_summary.md`。
+- `cycles` 两臂均 ≈130000，窗口确实等长；`let_overrun=0`、`deadline_miss=0`、`skipped=0`。
+- **结论**：A 档的精度天花板是结构性的，实测 **6–8×** 于同源码用户态臂，落在方案 §0 预估的
+  100–250 µs 量级内。瓶颈不在计算体，而在"hrtimer 到期 → 唤醒线程 → `while` →
+  `pick_ready` → `dispatch`"这条唤醒路径上（与 PR-10C/10D 的结论一致：跨界与握手占大头）。
+  要 1.25 µs 级精度必须走 C 档的单 hrtimer 直调，而不是把 A 档调参。
+
+### 9.1 这一轮踩过的三个坑（都已修，会重犯）
+
+1. **L2 断网把 SSH 弄死 2 小时**：soak 格位 `ip link set eth0 down` 后 teardown 只做
+   `ip link set up`，链路 down 时 dhcpcd 已把 L3 摘掉 → 有链路无 IP。当时误判成"板子卡死"。
+   现在 `rt_host_isolate` 会快照 addr/gw，teardown 三级恢复（等 dhcpcd → `dhcpcd -n` →
+   回填快照）+ `carrier=0` 时再弹一次链路。板上两次真实回归均 30 s 内自愈。
+2. **两臂窗口不等长**：fused 的 `cycles` 从 insmod 起算，稳定期 10 s 也被算进 `abs_max`
+   （首轮实测 cycles=130007 vs 119994，r1 多出一个 252 µs 的预热残峰）。现改为
+   userspace 也跑 `DURATION_SEC + MT_SETTLE_SEC`，两臂等长，CSV `notes` 记 `window=Ns`。
+3. **CSV 列序错位**：表头是 `run_id,timestamp,...`，写入却把 wall-clock 放第 1 列、
+   STAMP 放第 2 列，整行错一列 → 批次过滤失效。已改正，旧 CSV 归档为
+   `paper_multitask_merged_20261206_1537.csv`。
+
+### 9.2 仍未做
+
+- 多任务侧的负载梯度（A 档只在 soak/stress 两档上测过，没有梯度）。
+- 每 task 的分层计时（queue_wait / entry / total），这是 C 档要引入的量；A 档只有总偏差。
+- GPIO 外部计时交叉验证（当前 `kf_gpio_mark` 只做在单任务生成器上，多任务宿主还没接）。
+

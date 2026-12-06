@@ -1,0 +1,13 @@
+run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes
+mt_20261206_183903,2026-12-06T18:43:11+08:00,userspace,soak,2,1,2,31319,-31319,31319,129994,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_userspace_soak_r1.log,window=130s
+mt_20261206_183903,2026-12-06T18:47:05+08:00,userspace,soak,2,2,2,27801,-27801,27801,129999,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_userspace_soak_r2.log,window=130s
+mt_20261206_183903,2026-12-06T18:50:59+08:00,userspace,soak,2,3,2,27433,-27433,27433,129998,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_userspace_soak_r3.log,window=130s
+mt_20261206_183903,2026-12-06T18:55:00+08:00,fused,soak,2,1,2,220420,-220420,220420,130007,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_fused_soak_r1.log,window=130s
+mt_20261206_183903,2026-12-06T18:59:01+08:00,fused,soak,2,2,2,242922,-242922,242922,130007,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_fused_soak_r2.log,window=130s
+mt_20261206_183903,2026-12-06T19:03:01+08:00,fused,soak,2,3,2,247709,-247709,247709,130007,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_fused_soak_r3.log,window=130s
+mt_20261206_183903,2026-12-06T19:06:57+08:00,userspace,stress,1,1,2,55318,-55318,55318,129998,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_userspace_stress_r1.log,window=130s
+mt_20261206_183903,2026-12-06T19:10:52+08:00,userspace,stress,1,2,2,38705,-38705,38705,130020,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_userspace_stress_r2.log,window=130s
+mt_20261206_183903,2026-12-06T19:14:48+08:00,userspace,stress,1,3,2,40307,-40307,40307,129998,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_userspace_stress_r3.log,window=130s
+mt_20261206_183903,2026-12-06T19:18:50+08:00,fused,stress,1,1,2,244400,-244400,244400,130047,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_fused_stress_r1.log,window=130s
+mt_20261206_183903,2026-12-06T19:22:52+08:00,fused,stress,1,2,2,247713,-247713,247713,130008,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_fused_stress_r2.log,window=130s
+mt_20261206_183903,2026-12-06T19:27:07+08:00,fused,stress,1,3,2,245161,-245161,245161,130040,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261206_183903_fused_stress_r3.log,window=130s
