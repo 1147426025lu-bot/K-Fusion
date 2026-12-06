@@ -35,9 +35,11 @@ paper_parse_abs_max() {
             abs_max=$((max_us * 1000))
         fi
     fi
+    # min/max 一定要单独取：MtSummary/FusedSummary 同一行里三个量都有，
+    # 但 abs_max 一旦取到，旧逻辑就不再填 min_ns/max_ns → CSV 里两列空着。
+    min_ns=$(grep -E 'FusedSummary:|BaselineSummary:|TimedCSummary:|MtSummary:' "$log" 2>/dev/null | tail -1 | sed -n 's/.*min_ns=\(-[0-9]*\).*/\1/p')
+    max_ns=$(grep -E 'FusedSummary:|BaselineSummary:|TimedCSummary:|MtSummary:' "$log" 2>/dev/null | tail -1 | sed -n 's/.*max_ns=\([0-9]*\).*/\1/p')
     if [ -z "$abs_max" ]; then
-        min_ns=$(grep -E 'FusedSummary:|BaselineSummary:|TimedCSummary:|MtSummary:' "$log" | tail -1 | sed -n 's/.*min_ns=\(-[0-9]*\).*/\1/p')
-        max_ns=$(grep -E 'FusedSummary:|BaselineSummary:|TimedCSummary:|MtSummary:' "$log" | tail -1 | sed -n 's/.*max_ns=\([0-9]*\).*/\1/p')
         if [ -n "$min_ns" ] && [ -n "$max_ns" ]; then
             abs_max=$max_ns
             if [ "${min_ns#-}" -gt "$abs_max" ] 2>/dev/null; then
