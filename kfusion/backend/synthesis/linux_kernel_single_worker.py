@@ -98,6 +98,7 @@ _HOST = r'''/* %(name)s —— 单工作线程 ring-0 宿主（U-5/PR-U7）；�
 #include <linux/uaccess.h>
 #include <linux/hardirq.h>
 #include <linux/preempt.h>
+#include <linux/gpio.h>	/* GPIO 电平标记（外部计时互证，默认关闭） */
 #include <uapi/linux/sched/types.h>
 %(probe_includes)s
 
@@ -152,6 +153,81 @@ MODULE_PARM_DESC(late_start_slack_ns, "开始晚于名义释放超过此松弛�
 #if ECOS_GROUPS > 31
 #error "single_worker groups_seen 位图最多支持 31 组"
 #endif
+
+/* ---- GPIO 电平标记：给逻辑分析仪提供独立于本机时钟的时间基准 ----
+ *
+ * 目的：ktime_get() 记下的时刻本身是"被测对象"，不能用它来自证。只有让同一次
+ * 读写在芯片外部留下一个电平边沿，再由逻辑分析仪用自己的时基记录，才能核对
+ * 软件时间戳是否忠实。判据是拟合 T_LA = a·t_SW + b 的残差，以及 |a−1| 给出的
+ * 两时钟频差（ppm）——不是比单个点。
+ *
+ * 打点位置刻意夹在两个计时点**之外**：
+ *     kf_mark_hi();  t_before = ktime_get();  let_run();  t_after = ktime_get();  kf_mark_lo();
+ * 这样标记开销不进入 let_op_dur（被测窗口），只表现为一个常数时移，被拟合的 b 吸收。
+ * LA 侧测到的脉宽 ≈ 函数体耗时 + 固定开销，可作为第二条互证线。
+ *
+ * KF_GPIO_MARK=0（默认）时 kf_mark_ready 恒假，两个分支都是可预测的空操作。
+ */
+static int kf_gpio_mark = %(gpio_mark)d;
+module_param(kf_gpio_mark, int, 0444);
+MODULE_PARM_DESC(kf_gpio_mark, "GPIO 引脚号：每次读写打一个高电平脉冲（0=关闭）");
+
+static bool kf_mark_ready;
+
+static int kf_mark_init(void)
+{
+	if (kf_gpio_mark <= 0)
+		return 0;
+	if (gpio_request(kf_gpio_mark, "kf_mark")) {
+		pr_err("ecos-sw: gpio %%d 申请失败，打点关闭\n", kf_gpio_mark);
+		kf_gpio_mark = 0;
+		return -EBUSY;
+	}
+	if (gpio_direction_output(kf_gpio_mark, 0)) {
+		pr_err("ecos-sw: gpio %%d 设输出失败，打点关闭\n", kf_gpio_mark);
+		gpio_free(kf_gpio_mark);
+		kf_gpio_mark = 0;
+		return -EIO;
+	}
+	kf_mark_ready = true;
+	pr_info("ecos-sw: GPIO 打点启用 pin=%%d（高=读写进行中）\n", kf_gpio_mark);
+	return 0;
+}
+
+static void kf_mark_release(void)
+{
+	if (kf_mark_ready) {
+		gpio_set_value(kf_gpio_mark, 0);
+		gpio_free(kf_gpio_mark);
+	}
+	kf_mark_ready = false;
+}
+
+static inline void kf_mark_hi(void)
+{
+	if (unlikely(kf_mark_ready))
+		gpio_set_value(kf_gpio_mark, 1);
+}
+
+static inline void kf_mark_lo(void)
+{
+	if (unlikely(kf_mark_ready))
+		gpio_set_value(kf_gpio_mark, 0);
+}
+
+/* 启动同步标记：一个 100 µs 宽的高电平，之后紧跟第 1 拍的读写脉冲。
+ * 分析侧用它把"波形里的第 k 个窄脉冲"和"日志里的第 k 条样本"对上号，
+ * 不必让逻辑分析仪和本机时钟先同步——这正是两独立时钟能互证的前提。
+ */
+static void kf_mark_sync(void)
+{
+	if (!kf_mark_ready)
+		return;
+	gpio_set_value(kf_gpio_mark, 1);
+	udelay(100);
+	gpio_set_value(kf_gpio_mark, 0);
+	udelay(20);
+}
 
 static int ecos_set_sched(struct task_struct *t, unsigned int prio)
 {
@@ -616,9 +692,11 @@ static void kf_let_exec(u64 cycle_id, u32 let_id, u8 let_op, u8 irq_path,
 	s.op = let_op;
 	s.cpu = (u8)smp_processor_id();
 	s.nominal_ns = nominal_ns;
+	kf_mark_hi();		/* 在两计时点之外：不进入 let_op_dur */
 	s.t_before_ns = ktime_get();
 	st = let_run(cycle_id, let_id, let_op, &ver);
 	s.t_after_ns = ktime_get();
+	kf_mark_lo();
 	ctx = kf_let_ctx_flags();
 	s.ctx = ctx;
 	s.status = (st < 0) ? KF_LET_ST_ERR : (u8)st;
@@ -948,6 +1026,9 @@ static int __init ecos_init(void)
 		}
 	}
 
+	/* 打点失败不致命：kf_mark_init 内部会把 kf_gpio_mark 清零，退化为无标记 */
+	(void)kf_mark_init();
+
 	init_waitqueue_head(&kf_wait);
 	hrtimer_init(&kf_timer, CLOCK_MONOTONIC, kf_timer_mode);
 	kf_timer.function = kf_tick;
@@ -987,6 +1068,7 @@ static int __init ecos_init(void)
 		kthread_bind(kf_worker, cpu);
 	wake_up_process(kf_worker);
 
+	kf_mark_sync();		/* 同步脉冲：让分析侧定位第 1 拍 */
 	t0 = ktime_get();
 	kf_base_ns = t0;
 	{
@@ -1013,6 +1095,7 @@ static void __exit ecos_exit(void)
 	hrtimer_cancel(&kf_timer);
 	if (kf_worker)
 		kthread_stop(kf_worker);
+	kf_mark_release();
 	ecos_stage_report();
 	pr_info("ecos-sw: 已停止 periods=%%lu rd_jit=%%ld wr_jit=%%ld ctx_h/s/t=%%lu/%%lu/%%lu let_rw=%%lu irq=%%lu skip=%%lu drops=%%lu log_n=%%u\n",
 		periods, let_rd_jit_max_ns, let_wr_jit_max_ns,
@@ -1372,6 +1455,7 @@ def render(ir, module_name, shared, out_files=None):
         "let_run_decl": let_bits["let_run_decl"],
         "let_log_cap": log_cap,
         "hrtimer_hard": hard,
+        "gpio_mark": int(os.environ.get("KF_GPIO_MARK", "0") or 0),
         "prod_gid": int(let_bits.get("prod_gid") if let_bits.get("prod_gid") is not None else -1),
         "age_budget_ns": int(shared.get("deadline", shared["period"])) * 1000,
         "body_cases": shared["body_cases"],
