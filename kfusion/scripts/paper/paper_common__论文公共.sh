@@ -60,7 +60,10 @@ paper_append_csv() {
     local log="$8" rc="$9" notes="${10:-}"
     local parsed abs_max min_ns max_ns cycles resync
     IFS='|' read -r abs_max min_ns max_ns cycles resync <<< "$(paper_parse_abs_max "$log")"
-    echo "$(date -Iseconds),${run_id},${baseline},${kind},${iso},${idx},${mins},${abs_max:-},${min_ns:-},${max_ns:-},${cycles:-},${resync:-},${rc},${log},${notes}" >>"$csv"
+    # 列序必须与 paper_csv_header 一致：run_id(=STAMP) 在前，wall-clock 在后。
+    # 2026-12-06 前的旧写法先把 date 写进第 1 列，导致表头与数据整体错位一列；
+    # 那批 CSV 已归档为 paper_multitask_merged_20261206_1537.csv。
+    echo "${run_id},$(date -Iseconds),${baseline},${kind},${iso},${idx},${mins},${abs_max:-},${min_ns:-},${max_ns:-},${cycles:-},${resync:-},${rc},${log},${notes}" >>"$csv"
 }
 
 paper_env_setup() {

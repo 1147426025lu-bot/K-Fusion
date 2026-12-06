@@ -33,8 +33,13 @@ DURATION_SEC="${DURATION_SEC:-120}"
 MEASURE_KINDS="${MEASURE_KINDS:-soak,stress}"
 BASELINES="${BASELINES:-userspace,fused}"
 MT_CPU="${MT_CPU:-3}"
-# insmod 后到开始计时之间的稳定期（不计入测量窗口）
+# fused 臂 insmod 后到写 shutdown_request 之间的稳定期。
+# 注意：模块的 cycles/abs_max 计数器**从 insmod 起算**，这段稳定期实际也被计入。
+# 2026-12-06 实测：fused cycles=130007 vs userspace cycles=119994 —— 两臂窗口不等，
+# 融合臂多吃了 10 s 预热（r1 的 252 µs 就是预热残留）。所以 userspace 臂跑同样长的
+# 总窗口，两臂才对等：WINDOW = DURATION_SEC + MT_SETTLE_SEC。
 MT_SETTLE_SEC="${MT_SETTLE_SEC:-10}"
+WIN_SEC="$((DURATION_SEC + MT_SETTLE_SEC))"
 # 写 shutdown_request 到主循环退出之间等多久
 MT_STOP_WAIT_SEC="${MT_STOP_WAIT_SEC:-6}"
 # 1 = 跳过 env_setup/teardown（隔离不生效，只用于烟测）
@@ -125,7 +130,8 @@ run_userspace_cell() {
     local log="$1" pid rc=0
     taskset -c "$MT_CPU" chrt -f 99 "$USPACE_BIN" >"$log" 2>&1 &
     pid=$!
-    sleep "$DURATION_SEC"
+    # 与 fused 臂等长：fused 的计数器含 MT_SETTLE_SEC 预热，见文件头 WINDOW 说明
+    sleep "$WIN_SEC"
     kill -TERM "$pid" 2>/dev/null || true
     wait "$pid" || rc=$?
     return "$rc"
@@ -179,7 +185,7 @@ run_cell() {
     local rc=0
 
     echo ""
-    echo "=== [$baseline / $kind] run $idx/$PAPER_RUNS（${DURATION_SEC}s，CPU${MT_CPU}）==="
+    echo "=== [$baseline / $kind] run $idx/$PAPER_RUNS（窗口 ${WIN_SEC}s，CPU${MT_CPU}）==="
 
     if [ "$MT_SKIP_ENV" != "1" ]; then
         paper_env_setup "$kind" || echo "    ⚠️ env_setup 有告警，继续" >&2
@@ -202,9 +208,9 @@ run_cell() {
         paper_env_teardown || true
     fi
 
-    # 回填 CSV：duration 用分钟（与 header 字段一致）
+    # 回填 CSV：duration 用分钟（与 header 字段一致），notes 记实际窗口秒数
     paper_append_csv "$CSV" "$STAMP" "$baseline" "$kind" \
-        "${ISOLATION_LEVEL:-na}" "$idx" "$((DURATION_SEC / 60))" "$log" "$rc" ""
+        "${ISOLATION_LEVEL:-na}" "$idx" "$((WIN_SEC / 60))" "$log" "$rc" "window=${WIN_SEC}s"
 
     local abs
     abs=$(paper_parse_abs_max "$log" | cut -d'|' -f1)
@@ -220,7 +226,7 @@ main() {
     echo "════ W5 多任务测量 STAMP=$STAMP ════"
     echo "  baseline:    $BASELINES"
     echo "  measure:     $MEASURE_KINDS"
-    echo "  runs×时长:   ${PAPER_RUNS} × ${DURATION_SEC}s"
+    echo "  runs×时长:   ${PAPER_RUNS} × ${WIN_SEC}s（两臂等长窗口：DURATION_SEC+MT_SETTLE_SEC）"
     echo "  CPU:         $MT_CPU   PRE_IDLE=${PRE_IDLE_SEC:-90}s"
     echo "  skip_env:    $MT_SKIP_ENV   reuse_build: $MT_REUSE_BUILD"
     echo "  CSV:         $CSV"

@@ -37,9 +37,23 @@ def main() -> None:
         action="store_true",
         help="保留 duration_min=0 的烟测行（默认排除：那不是正式口径）",
     )
+    ap.add_argument(
+        "--stamp",
+        default="",
+        help="只汇总某一批次（CSV 的 run_id / STAMP）；缺省取 CSV 里最新的一批",
+    )
     args = ap.parse_args()
 
-    rows = load_rows(Path(args.csv))
+    rows_all = load_rows(Path(args.csv))
+    stamps: list[str] = []
+    for r in rows_all:
+        s = r.get("run_id", "")
+        if s and s not in stamps:
+            stamps.append(s)
+    stamp = args.stamp or (stamps[-1] if stamps else "")
+    rows = [r for r in rows_all if r.get("run_id", "") == stamp]
+    if not stamp:
+        rows = rows_all
     groups: dict[tuple[str, str], list[float]] = defaultdict(list)
     cyc: dict[tuple[str, str], list[float]] = defaultdict(list)
     ok = 0
@@ -66,7 +80,8 @@ def main() -> None:
     lines = [
         "# W5 plc_multitask 测量汇总",
         "",
-        f"- CSV 总行数: {len(rows)}",
+        f"- 批次(STAMP): {stamp or '（无）'}",
+        f"- CSV 总行数: {len(rows_all)}（本批 {len(rows)}，其它批次已排除）",
         f"- 计入统计: {ok}",
         f"- 排除烟测(duration_min=0): {smoke}",
         "- 统计量：报**中位数与极差**，不报均值——均值会被个别异常拍拉偏",
