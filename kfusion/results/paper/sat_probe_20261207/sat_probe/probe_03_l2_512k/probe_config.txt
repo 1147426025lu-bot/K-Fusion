@@ -1,0 +1,6 @@
+label=l2_512k
+workset_kb=512
+measure_cpu=3
+cpu3_busy_pct=99
+irq_cpu3_delta=1205274
+wall_s=330

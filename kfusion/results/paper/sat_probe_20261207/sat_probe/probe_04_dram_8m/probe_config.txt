@@ -1,0 +1,6 @@
+label=dram_8m
+workset_kb=8192
+measure_cpu=3
+cpu3_busy_pct=99
+irq_cpu3_delta=1217169
+wall_s=370

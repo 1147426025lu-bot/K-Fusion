@@ -1,0 +1,6 @@
+label=reg
+workset_kb=0
+measure_cpu=3
+cpu3_busy_pct=100
+irq_cpu3_delta=1203546
+wall_s=326

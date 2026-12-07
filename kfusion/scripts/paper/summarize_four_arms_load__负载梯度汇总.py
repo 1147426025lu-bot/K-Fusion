@@ -83,7 +83,12 @@ def tier_label(name: str) -> str:
     try:
         return f"{int(name)}%"
     except ValueError:
-        return name
+        pass
+    # 形如 02_l1_32k 的前缀序号只用于排序，不进表头
+    head, _, rest = name.partition("_")
+    if rest and head.isdigit():
+        return rest
+    return name
 
 
 def main() -> int:

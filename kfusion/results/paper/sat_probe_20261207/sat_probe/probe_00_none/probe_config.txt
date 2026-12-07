@@ -1,0 +1,6 @@
+label=none
+workset_kb=-1
+measure_cpu=3
+cpu3_busy_pct=1
+irq_cpu3_delta=1923619
+wall_s=500
