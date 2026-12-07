@@ -32,9 +32,13 @@
 > 计算留在实时核上的实时线程，用同一套任务、同一块板、同一统计口径做对照，
 > 看最大读/写抖动能压到多少、数据版本还对不对。"**
 >
-> 口径提醒（2026-11-19 更新）：四组已齐 —— 用户态线程读写（A）/ 内核线程（B）/ 手写硬中断（C）/
-> 编译器硬中断（D）。可复用的核心数字：读 p50 D 3.32 ≈ C 3.46 ≪ A 22.24 < B 46.50 µs，
-> 且 A 组 22 µs 中 99% 是唤醒开销（忙等实测 0.15 µs）。详见 §5.7。
+> 口径提醒（**2026-12-07 更新**）：四组已齐 —— 用户态线程读写（A）/ 内核线程（B）/ 手写硬中断（C）/
+> 编译器硬中断（D）。可复用的核心数字（`performance` 1.8 GHz）：读 p50
+> **C 1.25 / D 1.28 ≪ B 7.95 / A 8.31 µs**，即"删掉唤醒路径"带来 **6.6×**。
+> **这个 6.6× 有边界**：同核 L2 工作集饱和时收窄到 **4.3×**（§5.11）；而在**别的核**上把 CPU
+> 压到 98.5% 对 p50 毫无影响（§5.10）。详见 §5.9 / §5.10 / §5.11。
+>
+> （2026-11-19 那版 `D 3.32 / A 22.24` 是 `ondemand` 调频 + 计算链不同，已作废，勿再引用。）
 >
 > 卖点是 **读写抖动的抑制 + 数据正确性的可证**，不是跑分，也不是运行域归因。
 
@@ -151,6 +155,12 @@ d^w_{i,k} = w_{i,k} − D_{i,k}        （式 5）
    **4.5 s 内稳定在 8.7 µs**，之后跳到 **22 µs 并长期稳定**。5 s 短测因 90% 样本落在瞬态里
    报 8.7 µs，60 s 长测报 22 µs——**不截断就会出现"短测长测互相矛盾"**。统一
    `WARMUP_SEC=10`，且报告里必须写明"已丢弃开跑后前 10 s"。
+9. **负载实验必须同时报"类型 + 位置 + 实测占用"**（2026-12-07 新增，有实证）：
+   只写 `--cpu-load 100` 不算口径。`--cpu` 压的是整数运算、工作集小，压到实测 98.5%
+   对四臂 p50 **完全无影响**（1.00×）；换 `--vm 256M×3` 或同核工作集，才出现 1.8–2.8×。
+   **"负载"不是一个标量**，至少拆成 ①CPU 占用 ②内存带宽 ③同核 L2 工作集 ④中断来源 四维，
+   每维都要写清压在哪几个核上，并附 `/proc/stat` 实测占用
+   （`sample_load_utilization__负载占用采样.py`）。
 
 ### 3.3 平台口径（冻结，不许混表）
 
@@ -166,13 +176,16 @@ d^w_{i,k} = w_{i,k} − D_{i,k}        （式 5）
 > 旧卡（5.15.86 非 RT / 6.12）的全部数字**作废**，不得进入任何新口径表格。
 > **2026-11-21 之前的所有时延数据都在 `ondemand` 下采的（当时未记录 governor）**，
 > 只能在同一批内部比较，**不得与新口径混表或算倍数**；需要引用旧结论时按 `perf` 口径重测。
-> 空闲起步，再分别引入 CPU / 内存 / 网络 / 存储负载，记录负载位置与强度；负载梯度尚未做。
+> 负载维度**已做**（§5.10 梯度与负载类型、§5.11 同核工作集）。结论是：**惩罚只发生在"同一个核"这个维度上**——
+> 在别的核上压到 98.5% 对 p50 无影响，同核工作集灌满 L2 则是 1.8×。报负载必须给类型、位置、实测占用（§3.2-9）。
 
 ### 3.4 不能主张什么（红线清单）
 
 - ❌ 不把"完成时刻偏差"说成"定时器触发时刻偏差"——二者差一个中断处理与读写路径。
 - ❌ 不合并读写抖动为一个数字；不拿单轮 / 均值下结论。
 - ❌ 不主张"编译器内核化让抖动更小"——那需要同二进制单变量对照，现有证据不支持普遍结论。
+- ❌ 不把"空载 6.6×"当通用结论——同核 L2 饱和下收窄到 4.3×（§5.11），引用必须带条件。
+- ❌ 不把 CPU 占用率当敏感维度——整数负载压满 98.5% 对 p50 无影响（§5.10 表 1）。
 - ❌ 不主张 GPIO 外部计时的绝对偏差已验证（未取证）；两时钟独立时的对齐方法仍待写。
 - ❌ 不混用旧 E1–E12 的跨域数字与新口径数据；不在写作中照搬 `kfusion/docs/paper/` 旧稿主线。
 
@@ -641,6 +654,7 @@ DRAM 带宽，这里是**同一个核**的私有 L2。
 | 6 | 构建可复现性 | ✅ `KERNEL_STATE_SYMS` 已由契约/plan/digest-var 自动推导（不再需要调用方 export）；✅ 每批落 `platform_start.txt` + 全部 `.o`/`.ko` 哈希。剩余：把提交号写进产物 |
 | 7 | `meta.json` 的 `arm_path` 语义 | 现由 `hrtimer_hard` 反推（B 臂显示 `thread`，实为 softirq）。应以样本 `ctx_name` 为准，或改 `let_log_dump` 的映射，避免后续误读 |
 | 8 | 同核干扰的 L1I 专项 | §5.11 已把 L2 容量与中断分开，但 `reg` 档仍保留 L1I 与调度器数据竞争。要单拆 I-cache，需让干扰源代码体打满 48 KiB L1I（如循环展开 + 大量分支），并与当前 `reg` 档对照 |
+| 9 | 负载 × 多任务 A 档 | §5.10 / §5.11 只测了四组 LET 单任务。A 档 cyclic executive（6 job、单核、100–250 µs）在负载下未测；§5.11 证明同核 L2 容量是主因，而多任务恰恰把多个 job 塞进同一个核——这条缺口优先级随多任务推进而升高 |
 
 ---
 
@@ -659,6 +673,25 @@ OUT=/home/pi/kfusion_results/four_arms_perf REPS=5 DURATION=60 \
 #     OUT=<新目录> REUSE_BUILD=/home/pi/kfusion_results/four_arms_perf ...
 python3 kfusion/scripts/plot_four_arms_v2__四组重跑出图.py \
   --run /home/pi/kfusion_results/four_arms_perf -o /home/pi/kfusion_results/four_arms_perf/figs
+
+# 0c) 负载梯度 × 四组（CPU 占用率 0/25/50/75/100 per-worker，压 cpu0-2，隔离核不动；§5.10 表 1）
+#     跑前强制 performance + 落 platform_start.txt；内核三臂按轮次轮换防热漂移
+REUSE_BUILD=/home/pi/kfusion_results/four_arms_perf \
+  OUT=/home/pi/kfusion_results/four_arms_load \
+  LOADS=0,25,50,75,100 REPS=5 DURATION=60 KF_WARMUP=10 TIER_OVERHEAD=60 \
+  bash kfusion/scripts/run_let_four_arms_load__四组负载梯度.sh
+
+# 0d) 负载**类型**对照 bandwidth / saturate（§5.10 表 2）
+#     必须复用主矩阵构建：脚本会 diff 四个 sha256 与 build_manifest.txt，不一致直接拒绝
+REUSE_BUILD=/home/pi/kfusion_results/four_arms_load \
+  OUT=/home/pi/kfusion_results/four_arms_loadmode BASELINE_DIR=/home/pi/kfusion_results/four_arms_load/load_0 \
+  MODES=bandwidth,saturate REPS=5 DURATION=60 \
+  bash kfusion/scripts/run_let_four_arms_loadmode__四组负载模式对照.sh
+
+# 0e) 同核干扰机制定位：工作集梯度（§5.11）；探针由脚本在板端 gcc -O2 编译
+REUSE_BUILD=/home/pi/kfusion_results/four_arms_load OUT=/home/pi/kfusion_results/sat_probe \
+  A_TIERS="none l1_32k" REPS_C=5 REPS_A=3 DURATION=60 \
+  bash kfusion/scripts/run_sat_probe__同核干扰定位.sh
 
 # 1) 同步脚本与产物到 Pi（Windows 侧整目录 tar，避免中文名 GBK 乱码）
 # 2) 正确性短测
