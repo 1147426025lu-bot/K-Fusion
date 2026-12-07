@@ -5,6 +5,35 @@
 > `plc_multitask` 多任务 STRICT LET 实现（6 个不同周期 job，manifest 显示可整体
 > 链接进内核）。本版据此重写，方案从"新建调度内核"改为"复用已有语义 + 补高精度路径"。
 
+> **术语界定（2026-12-07 补，按代码核定，不按名字）**
+>
+> 本文标题与文件名沿用了"多任务"，但 `plc_multitask` 的准确形态是
+> **单核非抢占的 cyclic executive**（多速率周期任务集 + LET 语义），不是抢占式多任务。
+>
+> | 能力 | 现状 | 依据 |
+> |---|---|---|
+> | 异构周期 / 相位 / LET 预算 | **有** | 6 job：1/5/10/20/100/500 ms，预算 0.8/3/5/2/15/30 ms |
+> | 逐 job 截止期、超期、丢拍统计 | **有** | `plc_let_stat_exec` + `catch_up`，STRICT 下 `SKIP_MISSED` |
+> | 优先级 | **仅"同时就绪时先跑谁"** | `pick_ready()` 只比较该先跑哪个 job |
+> | 抢占 / 时间片 | **无** | `plc_let_dispatch()` 直接 `job->fn(job->ctx)` 跑到返回，无中途检查点 |
+> | 独立栈 / 独立上下文 | **无** | 一个 `kthread`、一个栈，6 个 job 共用 |
+> | 阻塞等待 / 故障隔离 | **无** | 一个 job 崩，整个宿主一起死 |
+>
+> 直接后果：`stats_heap`（500 ms 周期、LET 预算 30 ms、prio 1）一旦开跑，
+> `watchdog`（5 ms 周期、prio 4，**优先级更高**）到期也只能排队，最坏等 30 ms = 6 个整周期。
+> `deadline_miss` 能抓到，但现在 12 格全是 0，因为空载时每个 job 体只有几微秒。
+>
+> **任务间同步只是名义上的**：`task_sensor_fusion` 写 `g_fused_temp`、`task_pid_control`
+> 读它，用 `pthread_mutex_lock`（被 Pass 映射到 `plc_mutex_lock`，32 槽 `spinlock_t`）。
+> 但所有 job 在同一线程里顺序执行，这把锁**永不存在竞争**，一致性来自顺序执行，
+> 不是来自锁，也与 D 组 `kf_stage_take()` 的版本门禁是两回事。一旦真把 job 拆到
+> 不同上下文，这行立刻变成数据竞争 —— 这是真实的语义缺口，不只是叫法问题。
+>
+> **论文措辞**：不要写"真正的多任务"。写
+> "6 个异构周期任务的 STRICT LET 任务集，按优先级在单核上非抢占顺序调度
+> （cyclic executive）"。非抢占在这里是**可分析性的优点**（WCET 可直接相加、
+> 无优先级反转、无锁竞争），但必须显式声明，否则读者会按抢占模型理解数字。
+
 ---
 
 ## 0. 结论
@@ -15,7 +44,7 @@
 
 | 路线 | 形态 | 多任务 | 相位精度 | 位置 |
 |---|---|---|---|---|
-| **A. plc_multitask** | C 源码整体链接进内核，`main` 跑 `plc_let_run*` | ✅ 6 个 job，1/5/10/20/100/500 ms | 中（`clock_nanosleep` 循环） | `examples/plc_multitask__多任务示例/`、`src/runtime/plc_let__LET.c` |
+| **A. plc_multitask** | C 源码整体链接进内核，`main` 跑 `plc_let_run*` | 6 个 job，1/5/10/20/100/500 ms（**非抢占**，见术语界定） | 中（`clock_nanosleep` 循环） | `examples/plc_multitask__多任务示例/`、`src/runtime/plc_let__LET.c` |
 | **B. single_worker 生成器** | 编译期生成 `kf_slots[]` 槽表 + HARD hrtimer 桩 | ❌ 单任务单周期 | 高（C/D 组读 p50 1.25/1.28 µs） | `backend/synthesis/linux_kernel_single_worker.py` |
 
 所以：
@@ -339,7 +368,7 @@ struct kf_let_sample {
 
 ## 6. 回归门禁（不可省）
 
-改造最大的风险不是"多任务跑不通"，而是**把已经测好的单任务结论弄脏**。
+改造最大的风险不是"任务集跑不通"，而是**把已经测好的单任务结论弄脏**。
 四组主表（A 8.31 / B 7.95 / C 1.25 / D 1.28 µs）花了整整两天才拿干净。
 
 1. **`.text` 逐字节**：`tasks` 缺省时生成的 `.ko`，`.text` 段 sha256 必须与 `e7f5892` 产物一致
@@ -377,7 +406,8 @@ struct kf_let_sample {
 
 ## 9. A 档实测结果（2026-12-06，Pi4 5.15.49-rt47 PREEMPT_RT）
 
-**口径**：6 job（1/5/10/20/100/500 ms，STRICT LET），CPU3 `isolcpus` 隔离，
+**口径**：6 个异构周期 job（1/5/10/20/100/500 ms，STRICT LET）的单核非抢占
+cyclic executive，CPU3 `isolcpus` 隔离，
 `performance` 1.8 GHz，每格前 90 s 静置，**两臂等长窗口 130 s**（=120 s 测量 + 10 s 稳定期，
 fused 的计数器从 insmod 起算，见 §9.2），3 轮 × 2 baseline × 2 kind，
 批次 `mt_20261206_183903`，12/12 格 `exit_code=0`、`spike_resync=0`。
@@ -411,6 +441,11 @@ fused 的计数器从 insmod 起算，见 §9.2），3 轮 × 2 baseline × 2 ki
 
 ### 9.2 仍未做
 
+- **抢占、per-job 独立栈、故障域**（能力缺口，非测量缺口）：现有实现是单 kthread
+  非抢占 cyclic executive。真要叫"多任务"需 per-job RT 线程/独立 hrtimer + 抢占 +
+  独立栈 + per-task watchdog，属 C 档之外再一层。折中办法是保留非抢占，但在 job 体内
+  插超预算检查点，超过 LET 预算就 abort 当前拍并记 fault，这样"一个 job 拖垮整系统"
+  就不会发生；代价是 job 体要配合插桩。
 - 多任务侧的负载梯度（A 档只在 soak/stress 两档上测过，没有梯度）。
 - 每 task 的分层计时（queue_wait / entry / total），这是 C 档要引入的量；A 档只有总偏差。
 - GPIO 外部计时交叉验证（当前 `kf_gpio_mark` 只做在单任务生成器上，多任务宿主还没接）。
