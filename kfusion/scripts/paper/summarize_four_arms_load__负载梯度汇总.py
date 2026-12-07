@@ -6,6 +6,13 @@
   B/C/D（内核）  $tier/$arm/figs/table_$arm.json → [{rep, n, read:{p50_ns}, write:{…}, skip}]
 
 口径：跨轮报**中位与极差**，不报均值（均值被个别异常拍拉偏，见项目方法论）。
+
+档位目录由 --prefix 决定（默认 load_，模式对照用 mode_）。后缀是数字时按数值排序、
+表头写 "N%"，否则按字符串排序、表头写原名（bandwidth / saturate）。
+
+--baseline-dir 指向另一批产物的**某一个档目录**（通常是主矩阵的 load_0），用它作为
+"相对空载劣化倍数"的分母。模式对照自身没有 0% 档，必须显式给基准，否则会拿第一个
+模式档当基准，倍数全变 1.0×，看起来像"没劣化"。
 """
 from __future__ import annotations
 
@@ -64,26 +71,55 @@ def med(vals):
     return st.median(vals)
 
 
+def tier_key(name: str):
+    """数字后缀按数值排（load_0 < load_25 < load_100），否则按字符串排。"""
+    try:
+        return (0, int(name), "")
+    except ValueError:
+        return (1, 0, name)
+
+
+def tier_label(name: str) -> str:
+    try:
+        return f"{int(name)}%"
+    except ValueError:
+        return name
+
+
 def main() -> int:
     ap = argparse.ArgumentParser()
-    ap.add_argument("--root", required=True, help="梯度产物根目录（含 load_*/）")
+    ap.add_argument("--root", required=True, help="产物根目录（内含 <prefix>* 档目录）")
+    ap.add_argument("--prefix", default="load_", help="档位目录前缀：load_ / mode_")
+    ap.add_argument(
+        "--baseline-dir",
+        default="",
+        help="空载基准档目录（如主矩阵的 .../load_0）；缺省用本批首档",
+    )
     args = ap.parse_args()
     root = Path(args.root)
+    prefix = args.prefix
+
+    def tier_name(d: Path) -> str:
+        return d.name[len(prefix):]
 
     tiers = sorted(
-        (d for d in root.iterdir() if d.is_dir() and d.name.startswith("load_")),
-        key=lambda d: int(d.name.split("_", 1)[1]),
+        (d for d in root.iterdir() if d.is_dir() and d.name.startswith(prefix)),
+        key=lambda d: tier_key(tier_name(d)),
     )
     if not tiers:
-        print(f"没有 load_* 目录：{root}")
+        print(f"没有 {prefix}* 目录：{root}")
         return 1
 
     rows: list[dict] = []
     for tier in tiers:
-        pct = int(tier.name.split("_", 1)[1])
+        name = tier_name(tier)
         for arm in ARMS:
             for r in read_arm(tier, arm):
-                rec = {"load_pct": pct, "arm": arm, "rep": r["rep"], "n": r["n"], "skip": r["skip"]}
+                rec = {"tier": name, "arm": arm, "rep": r["rep"], "n": r["n"], "skip": r["skip"]}
+                try:
+                    rec["load_pct"] = int(name)
+                except ValueError:
+                    rec["load_pct"] = ""
                 for op in ("read", "write"):
                     for m in METRICS:
                         v = (r[op] or {}).get(m)
@@ -94,22 +130,25 @@ def main() -> int:
         print("没有可用样本")
         return 1
 
-    fields = ["load_pct", "arm", "rep", "n", "skip"] + [
+    fields = ["tier", "load_pct", "arm", "rep", "n", "skip"] + [
         f"{op}_{m}" for op in ("read", "write") for m in METRICS
     ]
-    csv_path = root / "four_arms_load.csv"
+    tag = prefix.strip("_")
+    csv_path = root / f"four_arms_{tag}.csv"
     with csv_path.open("w", newline="", encoding="utf-8") as fh:
         w = csv.DictWriter(fh, fieldnames=fields)
         w.writeheader()
         w.writerows(rows)
     print(f"wrote {csv_path}  rows={len(rows)}")
 
-    # 中位表：arm × 负载档
-    def cell(pct: int, arm: str, op: str, m: str) -> str:
+    names = [tier_name(t) for t in tiers]
+
+    # 中位表：arm × 档
+    def cell(name: str, arm: str, op: str, m: str) -> str:
         vals = [
             r[f"{op}_{m}"]
             for r in rows
-            if r["load_pct"] == pct and r["arm"] == arm and r[f"{op}_{m}"] is not None
+            if r["tier"] == name and r["arm"] == arm and r[f"{op}_{m}"] is not None
         ]
         if not vals:
             return "—"
@@ -117,12 +156,32 @@ def main() -> int:
             return f"{vals[0]:.2f}"
         return f"{st.median(vals):.2f} ({min(vals):.1f}–{max(vals):.1f})"
 
-    pcts = sorted({r["load_pct"] for r in rows})
+    # 档位说明：模式档优先用 load_config.txt 里的 desc，梯度档写死一句
+    descs = {}
+    for t in tiers:
+        d = ""
+        p = t / "load_config.txt"
+        if p.is_file():
+            for ln in p.read_text(encoding="utf-8").splitlines():
+                if ln.startswith("desc="):
+                    d = ln[5:].strip()
+                    break
+        descs[tier_name(t)] = d
+    if prefix.startswith("mode"):
+        tier_desc = "；".join(
+            (f"`{n}` {descs.get(n)}" if descs.get(n) else f"`{n}`") for n in names
+        )
+        sense = "负载**类型**对照（bandwidth = DRAM/L3 带宽；saturate = 测量核同核满载）"
+    else:
+        tier_desc = ", ".join(tier_label(n) for n in names)
+        sense = "stress-ng 每 worker 占用，压非隔离核"
+
     lines = [
-        "# 四组 × 负载梯度",
+        "# 四组 × 负载档位",
         "",
         f"- 产物：`{root}`",
-        f"- 档位：{', '.join(f'{p}%' for p in pcts)}（stress-ng 每 worker 占用，压非隔离核）",
+        f"- 档位：{tier_desc}",
+        f"- 语义：{sense}",
         "- 表内为跨轮**中位数**，括号是极差；单位 µs；不报均值",
         "",
     ]
@@ -131,29 +190,69 @@ def main() -> int:
             lines += [
                 f"## {op} {label}（µs）",
                 "",
-                "| 臂 | " + " | ".join(f"{p}%" for p in pcts) + " |",
-                "|---|" + "---|" * len(pcts),
+                "| 臂 | " + " | ".join(tier_label(n) for n in names) + " |",
+                "|---|" + "---|" * len(names),
             ]
             for arm in ARMS:
                 lines.append(
-                    f"| {arm} | " + " | ".join(cell(p, arm, op, m) for p in pcts) + " |"
+                    f"| {arm} | " + " | ".join(cell(n, arm, op, m) for n in names) + " |"
                 )
             lines.append("")
 
-    # 劣化倍数：相对本臂空载档
-    base = pcts[0] if 0 in pcts else pcts[0]
-    lines += [f"## read p50 相对 {base}% 的倍数", "", "| 臂 | " + " | ".join(f"{p}%" for p in pcts) + " |", "|---|" + "---|" * len(pcts)]
+    # 劣化倍数：优先用 --baseline-dir 指定的跨批次空载档，否则退回本批首档
+    base_vals: dict[str, object] = {}
+    base_note = ""
+    if args.baseline_dir:
+        bdir = Path(args.baseline_dir)
+        if bdir.is_dir():
+            brows = []
+            for arm in ARMS:
+                for r in read_arm(bdir, arm):
+                    rec = {"arm": arm}
+                    for op in ("read", "write"):
+                        for m in METRICS:
+                            v = (r[op] or {}).get(m)
+                            rec[f"{op}_{m}"] = (
+                                (v / 1000.0) if isinstance(v, (int, float)) else None
+                            )
+                    brows.append(rec)
+            base_vals = {
+                arm: med([r["read_p50_ns"] for r in brows if r["arm"] == arm])
+                for arm in ARMS
+            }
+            base_note = f"`{bdir}`"
+        else:
+            print(f"⚠️ baseline-dir 不存在：{bdir}")
+    if not any(v for v in base_vals.values()):
+        base_name = names[0]
+        base_vals = {
+            arm: med(
+                [r["read_p50_ns"] for r in rows if r["tier"] == base_name and r["arm"] == arm]
+            )
+            for arm in ARMS
+        }
+        base_note = f"本批 `{base_name}`"
+
+    lines += [
+        f"## read p50 相对空载（{base_note}）的倍数",
+        "",
+        "| 臂 | " + " | ".join(tier_label(n) for n in names) + " |",
+        "|---|" + "---|" * len(names),
+    ]
     for arm in ARMS:
-        bvals = [r["read_p50_ns"] for r in rows if r["load_pct"] == base and r["arm"] == arm and r["read_p50_ns"]]
-        b = st.median(bvals) if bvals else None
+        b = base_vals.get(arm)
         cells = []
-        for p in pcts:
-            vals = [r["read_p50_ns"] for r in rows if r["load_pct"] == p and r["arm"] == arm and r["read_p50_ns"]]
+        for n in names:
+            vals = [
+                r["read_p50_ns"]
+                for r in rows
+                if r["tier"] == n and r["arm"] == arm and r["read_p50_ns"]
+            ]
             cells.append(f"{st.median(vals) / b:.2f}×" if (b and vals) else "—")
         lines.append(f"| {arm} | " + " | ".join(cells) + " |")
     lines.append("")
 
-    md = root / "four_arms_load.md"
+    md = root / f"four_arms_{tag}.md"
     md.write_text("\n".join(lines), encoding="utf-8")
     print(f"wrote {md}")
     print("\n".join(lines[:20]))

@@ -1,0 +1,6 @@
+mode=bandwidth
+desc=内存带宽：3 个 --vm worker × 256M（--vm-keep），pin 在 0,1,2
+load_cpus=0,1,2
+measure_cpu=3
+vm_bytes=256M
+load_cmd=taskset -c 0,1,2 stress-ng --vm 3 --vm-bytes 256M --vm-keep --timeout 2520s --quiet

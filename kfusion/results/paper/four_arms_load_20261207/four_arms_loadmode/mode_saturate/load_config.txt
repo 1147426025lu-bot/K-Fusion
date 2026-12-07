@@ -1,0 +1,6 @@
+mode=saturate
+desc=测量核饱和：1 个 --cpu worker 100% 钉在 cpu3（与测量同核）
+load_cpus=0,1,2
+measure_cpu=3
+vm_bytes=256M
+load_cmd=taskset -c 3 stress-ng --cpu 1 --cpu-load 100 --timeout 2520s --quiet
