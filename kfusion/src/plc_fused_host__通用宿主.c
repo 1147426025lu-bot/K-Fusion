@@ -10,6 +10,8 @@
 #include <linux/completion.h>
 #include <linux/sched.h>
 #include <linux/sched/rt.h>
+/* 5.15 的 linux/sched/types.h 只有 task_cputime，struct sched_param 在 uapi 里 */
+#include <uapi/linux/sched/types.h>
 #include <linux/cpumask.h>
 #include <linux/moduleparam.h>
 #include <linux/debugfs.h>
@@ -62,9 +64,28 @@ static struct task_struct *fused_task;
 static struct completion fused_done;
 static struct dentry *fused_stats_dentry;
 static struct dentry *fused_stats_reset_dentry;
+static struct dentry *fused_trace_dentry;
 static int fused_cpu = -1;
+static int fused_prio;
 static bool shutdown_request;
 static atomic64_t fused_loop_count = ATOMIC64_INIT(0);
+
+/* ---------------------------------------------------------------------------
+ * 逐拍轨迹环的导出口。环本身在 plc_let__LET.c 里（用户态臂写同一份环、同一套列，
+ * 两臂只差运行位置）。没链接该运行时的 manifest 由 plc_runtime_stubs 给弱定义
+ * （空环），所以这里用普通 extern，不取弱符号地址——arm64 5.15 的模块加载器
+ * 不支持为此产生的 GOT 相对重定位。
+ * ------------------------------------------------------------------------- */
+struct fused_trace_ent {
+	u32 seq;
+	u32 job;
+	s64 release_ns;
+	s64 dispatch_ns;
+	s64 finish_ns;
+};
+
+extern unsigned plc_let_trace_count(void);
+extern int plc_let_trace_get(unsigned idx, struct fused_trace_ent *out);
 
 #if FUSED_RUN_MAIN
 static char fused_main_args[FUSED_ARG_BUF] = FUSED_MAIN_ARGS_DEFAULT;
@@ -108,6 +129,8 @@ void plc_fused_stats_tick(void)
 }
 module_param(fused_cpu, int, 0644);
 MODULE_PARM_DESC(fused_cpu, "CPU to pin fused worker (-1=any)");
+module_param(fused_prio, int, 0644);
+MODULE_PARM_DESC(fused_prio, "SCHED_FIFO priority for fused worker (0=keep SCHED_OTHER)");
 
 static void fused_request_stop(void)
 {
@@ -184,12 +207,68 @@ static const struct file_operations fused_stats_reset_fops = {
 	.llseek = noop_llseek,
 };
 
+static int fused_trace_show(struct seq_file *m, void *v)
+{
+	unsigned i, count;
+
+	(void)v;
+	count = plc_let_trace_count();
+	seq_printf(m, "# entries=%u\n", count);
+	seq_puts(m, "# seq job release_ns dispatch_ns finish_ns\n");
+	for (i = 0; i < count; i++) {
+		struct fused_trace_ent e;
+
+		if (plc_let_trace_get(i, &e) != 0)
+			continue;
+		seq_printf(m, "%u %u %lld %lld %lld\n", e.seq, e.job,
+			   (long long)e.release_ns, (long long)e.dispatch_ns,
+			   (long long)e.finish_ns);
+	}
+	return 0;
+}
+
+static int fused_trace_open(struct inode *inode, struct file *file)
+{
+	return single_open(file, fused_trace_show, NULL);
+}
+
+static const struct file_operations fused_trace_fops = {
+	.owner = THIS_MODULE,
+	.open = fused_trace_open,
+	.read = seq_read,
+	.llseek = seq_lseek,
+	.release = single_release,
+};
+
 static int fused_worker(void *arg)
 {
 	(void)arg;
 
 	if (fused_cpu >= 0 && fused_cpu < nr_cpu_ids && cpu_online(fused_cpu))
 		set_cpus_allowed_ptr(current, cpumask_of(fused_cpu));
+
+	/* 调度类必须与对照臂一致，否则测的是 CFS 唤醒延迟而不是运行位置。
+	 * 默认 0 = 不改（保持历史行为）；测量脚本显式给 99，与 chrt -f 99 对齐。 */
+	if (fused_prio > 0) {
+		/* sched_setscheduler_nocheck 在 5.15 没导出给模块；sched_setattr_nocheck
+		 * 是 GPL 导出且能直接给任意优先级，等价于 chrt -f N 的效果。 */
+		struct sched_attr attr = {
+			.size = sizeof(attr),
+			.sched_policy = SCHED_FIFO,
+			.sched_priority = (u32)fused_prio,
+		};
+		int err = sched_setattr_nocheck(current, &attr);
+
+		if (err)
+			printk("PLCFusion: SCHED_FIFO prio=%d 设置失败 err=%d\n",
+			       fused_prio, err);
+		else
+			printk("PLCFusion: worker policy=FIFO prio=%d cpu=%d\n",
+			       fused_prio, fused_cpu);
+	} else {
+		printk("PLCFusion: worker policy=SCHED_OTHER prio=0 cpu=%d\n",
+		       fused_cpu);
+	}
 
 #if FUSED_RUN_MAIN
 	fused_prepare_main_argv();
@@ -212,7 +291,8 @@ static int __init fused_host_init(void)
 	fused_stats_reset_dentry = debugfs_create_file("fused_stats_reset", 0200,
 						       NULL, NULL,
 						       &fused_stats_reset_fops);
-	fused_task = kthread_create(fused_worker, NULL, "plc_fused_worker");
+	fused_trace_dentry = debugfs_create_file("fused_mt_trace", 0444, NULL, NULL,
+						 &fused_trace_fops);	fused_task = kthread_create(fused_worker, NULL, "plc_fused_worker");
 	if (IS_ERR(fused_task))
 		return PTR_ERR(fused_task);
 	wake_up_process(fused_task);
@@ -230,6 +310,8 @@ static void __exit fused_host_exit(void)
 	fused_request_stop();
 	debugfs_remove(fused_stats_reset_dentry);
 	fused_stats_reset_dentry = NULL;
+	debugfs_remove(fused_trace_dentry);
+	fused_trace_dentry = NULL;
 	debugfs_remove(fused_stats_dentry);
 	fused_stats_dentry = NULL;
 

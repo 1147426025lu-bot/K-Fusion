@@ -45,6 +45,9 @@ void plc_hr_set_stop_hook(plc_hr_stop_fn fn);
 
 void plc_hr_pin_cpu(int cpu);
 
+/* 睡眠分块长度（ns）。0 = 整段一次睡，语义等价 clock_nanosleep。 */
+void plc_hr_set_sleep_chunk_ns(u64 ns);
+
 int plc_hr_ktime_get_ts(int clk_id, struct plc_timespec *ts);
 
 int plc_hr_timespec_sleep(const struct plc_timespec *req,

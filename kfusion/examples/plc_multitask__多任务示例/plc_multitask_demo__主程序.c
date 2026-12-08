@@ -62,6 +62,7 @@ static void mt_print_summary(int exit_code)
 	       g_mt_period.min_ns, g_mt_period.max_ns,
 	       g_mt_period.cycles, g_mt_task_runs, g_alarm_edges,
 	       MT_LET_JOB_COUNT, exit_code);
+	printf("MtTrace: entries=%u\n", plc_let_trace_count());
 	fflush(stdout);
 	plc_let_print_summary(stdout, &g_mt_let, MT_PAPER_BASELINE, exit_code);
 }
@@ -112,6 +113,27 @@ int main(void)
 	printf("mt: exit tick=%lu task_runs=%lu alarm=%d temp=%d pid=%d\n",
 	       g_mt_tick, g_mt_task_runs, g_alarm_active,
 	       plc_fix32_to_int(g_fused_temp), plc_fix32_to_int(g_pid_output));
+
+#ifndef PLC_FUSED_BUILD
+	/* 用户态臂：逐拍轨迹落盘（fused 臂走 debugfs，见通用宿主 fused_mt_trace）。
+	 * 两臂导出同一份 PLC 环、同一套列，出图脚本只认一种格式。 */
+	{
+		const char *tp = getenv("KF_MT_TRACE");
+
+		if (tp && *tp) {
+			FILE *f = fopen(tp, "w");
+
+			if (f) {
+				plc_let_trace_dump(f);
+				fclose(f);
+				printf("mt: trace → %s\n", tp);
+			} else {
+				fprintf(stderr, "警告: 打不开 %s，轨迹未导出\n", tp);
+			}
+		}
+	}
+#endif
+
 	mt_print_summary(0);
 	return 0;
 }

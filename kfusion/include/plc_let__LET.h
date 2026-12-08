@@ -52,6 +52,37 @@ struct plc_let_runtime {
 	struct plc_let_job_state state[PLC_LET_MAX_JOBS];
 };
 
+/* ---------------------------------------------------------------------------
+ * 逐拍轨迹环（多任务抖动取证）
+ *
+ * 只在 dispatch 内记 3 个时间戳，不引入新的时钟读取：
+ *   release_ns   逻辑 release 时刻（绝对周期网格上的点）
+ *   dispatch_ns  tick 里第一次看到"该 job 已到期"的时刻（= 唤醒后取 now）
+ *   finish_ns    job 体返回后取的时刻
+ * 三者之差就是两类抖动的定义：
+ *   release_late = dispatch - release   （唤醒路径：定时器到期 → 线程被调度到）
+ *   exec         = finish  - dispatch   （job 体 + 同拍前面 job 的排队）
+ * 环满则覆盖最旧；slot 数取 2 的幂，按 seq 取模。
+ * 6 job / 1 ms~500 ms 周期下约 1362 拍/秒，2^19 槽 ≈ 6 分钟，够覆盖 130 s 窗口。
+ * ------------------------------------------------------------------------- */
+#ifndef PLC_LET_TRACE_SLOTS
+#define PLC_LET_TRACE_SLOTS (1u << 19)
+#endif
+
+struct plc_let_trace_ent {
+	uint32_t seq;          /* 全局递增序号（从 0 起） */
+	uint32_t job;          /* job 下标 */
+	int64_t  release_ns;
+	int64_t  dispatch_ns;
+	int64_t  finish_ns;
+};
+
+unsigned plc_let_trace_count(void);
+int  plc_let_trace_get(unsigned idx, struct plc_let_trace_ent *out);
+void plc_let_trace_reset(void);
+/* 文本导出：# seq job release_ns dispatch_ns finish_ns（每行一条，按时间顺序） */
+void plc_let_trace_dump(FILE *out);
+
 int  plc_let_init(struct plc_let_runtime *rt,
 		  const struct plc_let_job *jobs, unsigned job_count,
 		  unsigned mode);

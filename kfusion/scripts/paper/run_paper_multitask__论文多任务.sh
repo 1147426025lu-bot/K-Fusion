@@ -33,6 +33,15 @@ DURATION_SEC="${DURATION_SEC:-120}"
 MEASURE_KINDS="${MEASURE_KINDS:-soak,stress}"
 BASELINES="${BASELINES:-userspace,fused}"
 MT_CPU="${MT_CPU:-3}"
+# 两臂调度类必须同值，否则测的是"CFS 唤醒延迟 vs FIFO 唤醒延迟"，不是运行位置。
+# 历史数据（2026-12-06）两臂不同：userspace 走 chrt -f 99，fused 是裸 kthread（CFS）。
+# 那批 8.7× 因此混入了调度类变量，只能说明"CFS 比 FIFO 差"，不能说明内核化好坏。
+MT_USER_PRIO="${MT_USER_PRIO:-99}"
+MT_FUSED_PRIO="${MT_FUSED_PRIO:-99}"
+# 宿主睡眠分块（µs）。0 = 整段一次睡，与用户态 clock_nanosleep 语义等价；
+# 历史默认 100 µs 会把 1 ms 睡眠切成 10 段，每段白付一次唤醒延迟（实测 +~100 µs）。
+MT_SLEEP_CHUNK_US="${MT_SLEEP_CHUNK_US:-0}"
+MT_TRACE_DIR="${MT_TRACE_DIR:-}"
 # fused 臂 insmod 后到写 shutdown_request 之间的稳定期。
 # 注意：模块的 cycles/abs_max 计数器**从 insmod 起算**，这段稳定期实际也被计入。
 # 2026-12-06 实测：fused cycles=130007 vs userspace cycles=119994 —— 两臂窗口不等，
@@ -125,10 +134,13 @@ build_fused() {
 }
 
 # ---------------------------------------------------------------- 运行
-# userspace：FIFO99 绑 CPU，到点 SIGTERM，main 收尾打印 MtSummary
+# userspace：FIFO 绑 CPU，到点 SIGTERM，main 收尾打印 MtSummary + 落逐拍轨迹
 run_userspace_cell() {
-    local log="$1" pid rc=0
-    taskset -c "$MT_CPU" chrt -f 99 "$USPACE_BIN" >"$log" 2>&1 &
+    local log="$1" pid rc=0 trace="${1%.log}.trace"
+
+    [ -n "$MT_TRACE_DIR" ] && trace="$MT_TRACE_DIR/$(basename "${1%.log}").trace"
+    KF_MT_TRACE="$trace" taskset -c "$MT_CPU" chrt -f "$MT_USER_PRIO" \
+        "$USPACE_BIN" >"$log" 2>&1 &
     pid=$!
     # 与 fused 臂等长：fused 的计数器含 MT_SETTLE_SEC 预热，见文件头 WINDOW 说明
     sleep "$WIN_SEC"
@@ -137,9 +149,11 @@ run_userspace_cell() {
     return "$rc"
 }
 
-# fused：insmod → 稳定 → 计时 → shutdown_request → 抓 dmesg → rmmod
+# fused：insmod → 稳定 → 计时 → shutdown_request → 抓轨迹/dmesg → rmmod
 run_fused_cell() {
-    local log="$1" rc=0
+    local log="$1" prio="${2:-$MT_FUSED_PRIO}" rc=0 trace="${1%.log}.trace"
+
+    [ -n "$MT_TRACE_DIR" ] && trace="$MT_TRACE_DIR/$(basename "${1%.log}").trace"
 
     if lsmod | grep -q "^${MOD} "; then
         echo "    ⚠️ ${MOD} 已在位，先卸载" >&2
@@ -147,7 +161,10 @@ run_fused_cell() {
     fi
 
     dmesg -C 2>/dev/null || true
-    if ! insmod "$KO" "fused_hrtimer_cpu=$MT_CPU"; then
+    # fused_cpu 钉的是宿主 kthread（main 入口），fused_hrtimer_cpu 钉的是 hrtimer 睡眠路径，
+    # 两个参数各管一段，必须同时给；fused_prio 与用户态臂的 chrt -f N 对齐。
+    if ! insmod "$KO" "fused_cpu=$MT_CPU" "fused_hrtimer_cpu=$MT_CPU" \
+                  "fused_prio=$prio" "fused_sleep_chunk_us=$MT_SLEEP_CHUNK_US"; then
         echo "❌ insmod 失败" >&2
         return 1
     fi
@@ -162,6 +179,14 @@ run_fused_cell() {
     else
         echo "    ⚠️ 无 shutdown_request 参数，直接 rmmod（summary 可能缺失）" >&2
         rc=1
+    fi
+
+    # 逐拍轨迹必须在 rmmod 之前抓（环在模块内存里）；主循环已退出，环不再变化
+    if [ -r /sys/kernel/debug/fused_mt_trace ]; then
+        cat /sys/kernel/debug/fused_mt_trace >"$trace" 2>/dev/null || rc=1
+        echo "    → trace=$(wc -l <"$trace" 2>/dev/null || echo 0) 行  $trace"
+    else
+        echo "    ⚠️ 无 /sys/kernel/debug/fused_mt_trace（debugfs 未挂或未链接 LET 运行时）" >&2
     fi
 
     # 先抓一次（主循环若已退出，summary 就在这里）
@@ -182,7 +207,9 @@ run_fused_cell() {
 run_cell() {
     local baseline="$1" kind="$2" idx="$3"
     local log="$OUT/${STAMP}_${baseline}_${kind}_r${idx}.log"
-    local rc=0
+    local rc=0 fprio_used="$MT_FUSED_PRIO"
+
+    [ "$baseline" = "fused_cfs" ] && fprio_used=0
 
     echo ""
     echo "=== [$baseline / $kind] run $idx/$PAPER_RUNS（窗口 ${WIN_SEC}s，CPU${MT_CPU}）==="
@@ -197,8 +224,12 @@ run_cell() {
 
     if [ "$baseline" = "userspace" ]; then
         run_userspace_cell "$log" || rc=$?
+    elif [ "$baseline" = "fused_cfs" ]; then
+        # 第三臂：同一份 .ko，只把调度类退化回 SCHED_OTHER。
+        # 用来把"运行位置"与"调度类"分开——历史 8.7× 的差额主要来自这里。
+        run_fused_cell "$log" 0 || rc=$?
     else
-        run_fused_cell "$log" || rc=$?
+        run_fused_cell "$log" "$MT_FUSED_PRIO" || rc=$?
     fi
 
     if [ "$kind" = "stress" ]; then
@@ -208,9 +239,10 @@ run_cell() {
         paper_env_teardown || true
     fi
 
-    # 回填 CSV：duration 用分钟（与 header 字段一致），notes 记实际窗口秒数
+    # 回填 CSV：duration 用分钟（与 header 字段一致），notes 记实际窗口秒数与两臂调度类
     paper_append_csv "$CSV" "$STAMP" "$baseline" "$kind" \
-        "${ISOLATION_LEVEL:-na}" "$idx" "$((WIN_SEC / 60))" "$log" "$rc" "window=${WIN_SEC}s"
+        "${ISOLATION_LEVEL:-na}" "$idx" "$((WIN_SEC / 60))" "$log" "$rc" \
+        "window=${WIN_SEC}s uprio=${MT_USER_PRIO} fprio=${fprio_used} chunk_us=${MT_SLEEP_CHUNK_US}"
 
     local abs
     abs=$(paper_parse_abs_max "$log" | cut -d'|' -f1)

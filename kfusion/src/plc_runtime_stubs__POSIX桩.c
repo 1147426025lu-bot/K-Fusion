@@ -1311,12 +1311,27 @@ int __weak plc_clock_nanosleep(int clockid, int flags,
 
 void __weak plc_fused_stats_tick(void) { }
 
+/* 逐拍轨迹环的读取接口（真实现由 src/runtime/plc_let__LET.c 提供）。
+ * 未链接该运行时的 manifest 落在这两个弱实现上，空环 → 宿主导出的
+ * debugfs 文件只有表头，不会缺符号。
+ * 注意：这里必须给"弱定义"，宿主不能写 `__attribute__((weak))` 的未定义声明
+ * 再判空——arm64 5.15 的模块加载器不支持取弱符号地址产生的
+ * R_AARCH64_ADR_GOT / MOVW_PREL_G3（unsupported RELA relocation: 312）。 */
+struct plc_let_trace_ent;
+
+unsigned __weak plc_let_trace_count(void) { return 0; }
+
+int __weak plc_let_trace_get(unsigned idx, struct plc_let_trace_ent *out)
+{
+	(void)idx;
+	(void)out;
+	return -1;
+}
+
 void *__weak plc_kmalloc(size_t size)
 {
 	return kmalloc(size, in_interrupt() ? GFP_ATOMIC : GFP_KERNEL);
-}
-
-int __weak plc_printk(const char *fmt, ...)
+}int __weak plc_printk(const char *fmt, ...)
 {
 	va_list args;
 

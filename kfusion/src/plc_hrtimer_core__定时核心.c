@@ -11,6 +11,17 @@ extern int shutdown;
 
 static plc_hr_stop_fn plc_hr_stop_hook;
 
+/* 睡眠分块长度：0 = 整段一次睡（与 clock_nanosleep 语义等价）。
+ * 非 0 时每块都要付一次"定时器到期 → 线程被调度到"的延迟，1 ms 睡 10 块就
+ * 白付 ~10 次唤醒延迟（实测约 +100 µs）。默认保持历史值 100 µs，测量脚本
+ * 显式置 0 才是不加分块变量的口径。 */
+static u64 plc_hr_sleep_chunk_ns = PLC_HR_SLEEP_CHUNK_NS;
+
+void plc_hr_set_sleep_chunk_ns(u64 ns)
+{
+	WRITE_ONCE(plc_hr_sleep_chunk_ns, ns);
+}
+
 static bool plc_hr_default_stop(void)
 {
 	return READ_ONCE(shutdown) != 0;
@@ -61,13 +72,14 @@ int plc_hr_timespec_sleep(const struct plc_timespec *req,
 
 	for (slept = 0; slept < ns;) {
 		u64 step = ns - slept;
+		u64 chunk = READ_ONCE(plc_hr_sleep_chunk_ns);
 		ktime_t expire;
 
 		if (plc_hr_should_stop() || fatal_signal_pending(current))
 			return -EINTR;
 
-		if (step > PLC_HR_SLEEP_CHUNK_NS)
-			step = PLC_HR_SLEEP_CHUNK_NS;
+		if (chunk && step > chunk)
+			step = chunk;
 
 		if (step < 50 * NSEC_PER_USEC) {
 			u32 us = div_u64(step + NSEC_PER_USEC - 1, NSEC_PER_USEC);

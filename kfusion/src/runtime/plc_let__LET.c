@@ -15,6 +15,72 @@ extern volatile int shutdown;
 
 #define PLC_LET_NS_PER_SEC 1000000000LL
 
+/* 逐拍轨迹环：只在 dispatch 里多写 5 个字段，不额外取时钟 */
+static struct plc_let_trace_ent plc_let_trace_ring[PLC_LET_TRACE_SLOTS];
+static uint32_t plc_let_trace_seq;
+
+static void plc_let_trace_record(unsigned job_id, int64_t release_ns,
+				 int64_t dispatch_ns, int64_t finish_ns)
+{
+	struct plc_let_trace_ent *e;
+
+	/* SLOTS 必须是 2 的幂；位与取模，避免除法进入 1 ms 快路径 */
+	e = &plc_let_trace_ring[plc_let_trace_seq & (PLC_LET_TRACE_SLOTS - 1u)];
+	e->job = job_id;
+	e->release_ns = release_ns;
+	e->dispatch_ns = dispatch_ns;
+	e->finish_ns = finish_ns;
+	/* seq 最后写：读者按 seq 判"哪几条已写全" */
+	e->seq = plc_let_trace_seq;
+	plc_let_trace_seq++;
+}
+
+unsigned plc_let_trace_count(void)
+{
+	return plc_let_trace_seq < (uint32_t)PLC_LET_TRACE_SLOTS
+		       ? (unsigned)plc_let_trace_seq
+		       : (unsigned)PLC_LET_TRACE_SLOTS;
+}
+
+int plc_let_trace_get(unsigned idx, struct plc_let_trace_ent *out)
+{
+	unsigned count = plc_let_trace_count();
+	uint32_t oldest;
+	struct plc_let_trace_ent *e;
+
+	if (!out || idx >= count)
+		return -1;
+	oldest = plc_let_trace_seq - count;
+	e = &plc_let_trace_ring[(oldest + idx) & (PLC_LET_TRACE_SLOTS - 1u)];
+	*out = *e;
+	return 0;
+}
+
+void plc_let_trace_reset(void)
+{
+	plc_let_trace_seq = 0;
+}
+
+void plc_let_trace_dump(FILE *out)
+{
+	unsigned i, count;
+
+	if (!out)
+		return;
+	count = plc_let_trace_count();
+	fprintf(out, "# seq job release_ns dispatch_ns finish_ns\n");
+	for (i = 0; i < count; i++) {
+		struct plc_let_trace_ent e;
+
+		if (plc_let_trace_get(i, &e) != 0)
+			continue;
+		fprintf(out, "%u %u %lld %lld %lld\n", e.seq, e.job,
+			(long long)e.release_ns, (long long)e.dispatch_ns,
+			(long long)e.finish_ns);
+	}
+	fflush(out);
+}
+
 static int64_t plc_let_now_ns(void)
 {
 	struct timespec ts;
@@ -153,6 +219,7 @@ static void plc_let_dispatch(struct plc_let_runtime *rt, int job_id, int64_t now
 	exec_ns = (uint64_t)(t1 - t0);
 	plc_let_stat_exec(&js->stats, exec_ns, job->let_ns, release_ns, t1,
 			  job->period_ns);
+	plc_let_trace_record((unsigned)job_id, release_ns, now, t1);
 
 	if (job->period_ns)
 		js->next_release_ns = release_ns + (int64_t)job->period_ns;
@@ -172,6 +239,7 @@ int plc_let_init(struct plc_let_runtime *rt,
 	rt->jobs = jobs;
 	rt->job_count = job_count;
 	rt->mode = mode ? mode : PLC_LET_MODE_STRICT;
+	plc_let_trace_reset();
 
 	now = plc_let_now_ns();
 	for (i = 0; i < job_count; i++) {

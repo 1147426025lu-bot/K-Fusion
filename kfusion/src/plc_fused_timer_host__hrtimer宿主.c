@@ -61,8 +61,21 @@ MODULE_PARM_DESC(fused_hrtimer_cpu, "Pin timer thread to CPU (-1=any)");
 module_param(fused_hrtimer_jitter_comp, bool, 0644);
 MODULE_PARM_DESC(fused_hrtimer_jitter_comp, "EWMA jitter compensation for ABS timers");
 
+static int fused_sleep_chunk_us = 100;
+module_param(fused_sleep_chunk_us, int, 0644);
+MODULE_PARM_DESC(fused_sleep_chunk_us,
+		 "睡眠分块(µs)；0=整段一次睡，与 clock_nanosleep 等价");
+
 static void fused_hrtimer_pin_self(void)
 {
+	/* 一次性：每拍调 set_cpus_allowed_ptr 本身就是额外的调度开销 */
+	static bool configured;
+
+	if (configured)
+		return;
+	configured = true;
+	plc_hr_set_sleep_chunk_ns(fused_sleep_chunk_us > 0
+				  ? (u64)fused_sleep_chunk_us * NSEC_PER_USEC : 0);
 	plc_hr_pin_cpu(fused_hrtimer_cpu);
 }
 
