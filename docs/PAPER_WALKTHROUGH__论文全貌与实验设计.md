@@ -782,6 +782,121 @@ DRAM 带宽，这里是**同一个核**的私有 L2。
 
 ---
 
+### 5.14 多任务数据边显式化与 RM 重排（M1a，2026-12-12）
+
+§5.12/§5.13 只回答了"跑得多快"，没回答"跑得对不对"。6 个 job 之间靠
+`pthread_mutex` + 全局变量拿最新值，代码隐含假定**同拍可见**（lag=0）；
+而 job 表里只有 period/phase/let/prio，**没有任何数据边声明**。
+这一节把依赖从"隐式"变成"有声明、有判据、改坏就拒启动"，并顺手修掉两个
+真缺陷。**这一节不含新性能结论**，它给后续所有多任务数据加一道正确性门禁。
+
+**判据（用绝对时间，不用拍数）**
+
+消费者第 k 拍 release 于 $t_c=\phi_c+kP_c$，能读到的最新版本 commit 于
+$t_p+\ell_p\le t_c$（$t_p=\phi_p+mP_p$）。定义
+
+$$\text{age}=t_c-(t_p+\ell_p)$$
+
+`age < P_c` 才是"本拍新数据"（same_period）；`age ≥ P_c` 就是 prev_period。
+**为什么不用"滞后几拍"**：拍数依赖消费者周期，同一个 15 ms 滞后在 5 ms 消费者
+上是 3 拍、在 20 ms 上是 0.75 拍，换个周期语义就变；µs 是绝对量，可跨 job 比。
+
+一条边 = `(变量, 生产者, 消费者, 允许的最坏 age)`。表在
+`plc_multitask_scheduler__调度器.c` 的 `mt_dep_edges[]`，读写关系在同文件的
+`mt_job_io[]`，`mt_dep_check_config()` 在 `mt_let_setup()` 里用**同一算法**
+复核（C 与 Python 两份独立实现，一致才算过）。任何一条不符 →
+`mt_let_setup()` 返回 -1，程序拒启动。
+
+**表：5 条跨任务边**
+
+| 变量 | 生产者 | 消费者 | 最坏 age | 折合消费者拍 | 判定 |
+|---|---|---|---|---|---|
+| `g_fused_temp` | sensor(10 ms) | pid(20 ms) | 2.00 ms | 0.10 | same_period |
+| `g_fused_temp` | sensor(10 ms) | alarm_log(100 ms) | 7.00 ms | 0.07 | same_period |
+| `g_pid_output` | pid(20 ms) | alarm_log(100 ms) | 10.00 ms | 0.10 | same_period |
+| **`g_alarm_active`** | **pid(20 ms)** | **watchdog(5 ms)** | **15.00 ms** | **3.00** | **prev_period** |
+| `g_alarm_active` | pid(20 ms) | alarm_log(100 ms) | 10.00 ms | 0.10 | same_period |
+
+**这是本节最重要的一行：`pid → watchdog` 的 `g_alarm_active` 最坏 15 ms 陈旧。**
+pid 每 20 ms 才采一次告警位，watchdog 每 5 ms 读一次，中间三拍必然重复读同一
+版本。即"看门狗声称每 5 ms 巡检一次"，实际对告警的响应延迟上界是 15 ms。
+如果论文里写"5 ms 看门狗"，这个数必须同时给。
+
+> 口径修正：先前口头说的"20 ms / 4 拍"是错的。那个算法用了生产者的 **release**
+> 时刻而不是 **commit**（release+let），也没对齐相位；按 commit 算是 15 ms。
+> 数字差在判据上不是小数点问题——age 必须从"数据可被读到"的时刻起算。
+
+**两个修掉的缺陷**
+
+1. **固定优先级违反 RM**：`watchdog`(5 ms) 的 prio=4 低于 `sensor`(10 ms) 的 6。
+   单线程 LET 下 prio 是"同拍就绪时的 dispatch 顺序"（`plc_let_pick_ready` 取
+   最大者），周期更长的 job 排 5 ms 看门狗前面，等于让最急的活等最不急的活。
+   重排为 supervisor 7 > watchdog 6 > sensor 5 > pid 4 > alarm 3 > stats 2。
+   数组顺序**故意没动**：逐拍轨迹的 `job` 列就是数组下标，改顺序会让旧 trace 被
+   新脚本静默错标；调度只看 prio。
+2. **`task_alarm_log` 的读不讲原子**：`g_fused_temp`/`g_pid_output` 在锁内取，
+   `g_alarm_active` 却在 `printf` 参数里裸读——100 ms 才打印一行，很容易打出
+   "temp 是这拍、alarm 是上一拍"的组合。改成三个值同一把锁里取快照。
+
+**A/B：重排会不会把 late/exec 弄差**
+
+同一份源码、同一组编译选项、同一个核、同一调度类，唯一差异是
+`-DMT_LEGACY_PRIO`（旧 prio）。3 轮 × 60 s，CPU3，`chrt -f 99`，
+governor=performance @1.8 GHz。**两臂都含声明表与竞态修复**，因为比的是"顺序"。
+
+| job | late p50 旧→新 | late p99.9 旧→新 | exec p50 旧→新 | exec max（新）÷ let |
+|---|---|---|---|---|
+| supervisor | 11.08 → 11.16 | 34.82 → **28.86** | 0.13 → 0.13 | 1.65 / 800 µs |
+| sensor_fusion | 11.37 → 12.38 | 34.10 → **31.49** | 0.26 → 0.22 | 0.93 / 3000 µs |
+| pid_control | 11.28 → 11.59 | 32.85 → **25.57** | 0.33 → 0.26 | 1.30 / 5000 µs |
+| watchdog | 11.62 → 11.39 | 35.13 → **28.52** | 0.17 → **0.24** | 3.28 / 2000 µs |
+| alarm_log | 11.87 → 12.69 | 37.22 → **22.20** | 1.35 → 1.37 | 110.0 / 15000 µs |
+| stats_heap | 13.52 → 14.15 | 135.56 → **113.35** | 0.91 → 0.78 | 86.2 / 30000 µs |
+
+**怎么读这张表（三条，按可信度排序）**
+
+1. **重排没有把 late 弄差到有意义的程度**：p50 变化 −2.0%…+8.9%，方向 5 升 1 降，
+   单项符号检验 p=0.109，不显著。把 watchdog 提到 sensor 前面，代价只是
+   watchdog 自己的 exec 从 0.17 涨到 0.24 µs（它现在先跑、少了排队），
+   而 sensor/pid 的 exec 反而变小。
+2. **exec 全部远低于 let**：最紧的一条是 alarm_log，110 µs vs 15 ms，还有 136×
+   余量。顺序调整不可能造成提交超期——这是"重排安全"的直接证据。
+3. **p99.9 六项全低（0.60–0.92×）不能当"重排改善尾部"的证据**。两臂是先后跑的
+   （旧在前、新在后），存在时间混杂；单项 1/2⁶=0.016，两项量做 Bonferroni 是
+   0.031，刚好在边上。只能说"没有变差"，不能说"变好了"。
+
+**边界（必须一起写）**
+
+- 这批**没有走 L2 隔离与 `paper_env_setup`**（只 pin 核 + FIFO + performance），
+  所以 p50 ≈ 11 µs 与 §5.12 soak 的 10.54 µs 只是量级一致，**绝对值不可拼接**；
+  `abs_max` 40–62 µs 也高于 §5.12 的 31 µs，同理。
+- A/B 的 trace 里 `job` 下标是**临时顺序**（0 supervisor, 1 watchdog, 2 sensor,
+  3 pid, 4 alarm, 5 stats），与当前代码的数组顺序（0/1 sensor/2 pid/3 watchdog）
+  不同；`summary.md` 的标签已按当时顺序打对，读原始 trace 时注意。
+- 15 ms 这条边**只是被声明，没有被收窄**。收窄要么把 pid 周期压到 10 ms
+  （滞后降到 5 ms，代价是计算量翻倍），要么让 watchdog 自己算告警阈值
+  （跨任务边变成任务内判断）。两者都是设计变更，留到 M1c 之后。
+- 声明值是**名义**值：不超期、无抖动。抖动看逐拍 late，超期看 `let_overruns`。
+
+**顺带修的第三个坑（比前两个更危险）**
+
+`FORCE_REBUILD_KERNEL_O=0` 时，`plc_ignite_ensure_kernel_o()` 会在
+`plc_multitask_kernel.o` 存在的情况下**什么都不做**，或直接把 `_shipped`
+拷回来覆盖。实测后果：改完 scheduler.c 后构建出的 `.ko` 里
+`mt_let_setup` 反汇编**没有**那次自检调用、`strings` 里没有 `mt-dep`，
+而 dmesg 一切正常、不报任何错——一批"看着正常"的数据就白跑了。
+处置：① 论文脚本改 `FORCE_REBUILD_KERNEL_O=1`；② 构建库里加"源码比 .o 新就
+强制重建"的检查（`_shipped` 与 `.o` 都是 `.gitignore` 的本地产物，不同步就会
+静默错）。**这条对 12-08/12-12 两批多任务数据是一个待审计项**：那两批的 `.ko`
+是否真的含当时源码，需要按同一方法复建比对。
+
+- 数据：`results/paper/multitask/m1a_prio/`（6 格 trace + `summary.md`）
+- 复现：`sudo PRJ=… RUNS=3 DUR=60 IDLE=15 bash scripts/paper/ab_m1a_prio__重排前后对照.sh`；
+  判据 `python3 ir/multitask_dep_check__多任务依赖判定.py`（0=全边已声明且 age 与声明一致、RM 成立，
+  `--legacy` 复现旧 FP 的违规）；板端自检日志行 `mt-dep: 5 条数据边已声明，RM 顺序成立，检查通过`
+
+---
+
 ## 6. 缺口与下一步（按性价比排序）
 
 | 优先级 | 缺口 | 补什么 |
@@ -799,6 +914,8 @@ DRAM 带宽，这里是**同一个核**的私有 L2。
 | 7 | `meta.json` 的 `arm_path` 语义 | 现由 `hrtimer_hard` 反推（B 臂显示 `thread`，实为 softirq）。应以样本 `ctx_name` 为准，或改 `let_log_dump` 的映射，避免后续误读 |
 | 8 | 同核干扰的 L1I 专项 | §5.11 已把 L2 容量与中断分开，但 `reg` 档仍保留 L1I 与调度器数据竞争。要单拆 I-cache，需让干扰源代码体打满 48 KiB L1I（如循环展开 + 大量分支），并与当前 `reg` 档对照 |
 | ~~9~~ | ~~负载 × 多任务 A 档~~ | ✅ **2026-12-08 已做（§5.12）**：6 job / 1 ms 主周期 / 单核cyclic executive，三臂（userspace FIFO99 / fused FIFO99 / fused CFS）× soak/stress × 3 轮 × 130 s。fused 的 p50 低 23–29%、p99.9 低 21–23%，6 格全同向（Bonferroni 后 0.031）；`fused_cfs/fused` = 2.07–2.38×（p50）。<br>✅ **2026-12-12 已补（§5.13）**：多任务 × §5.11 的 5 档工作集梯度，3 臂 × 5 档 × 2 轮。台阶仍在 `l2_512k`；fused/userspace 的 p50 比全程 0.59–0.70 **不收窄**（与单任务 6.4×→4.3× 相反，因两臂共用唤醒骨架）。**剩余**：C 档内核态高精度多任务 |
+| ~~1~~ | ~~多任务数据依赖显式化~~ | ✅ **2026-12-12 已做（§5.14，M1a）**：5 条跨任务边写成 `(var, prod, cons, max_age)` 声明 + `mt_job_io[]` 读写表，`mt_dep_check_config()` 在 `mt_let_setup()` 里 fail-closed（漏登/age 不符/RM 违反 → 拒启动）；C 与 Python 两份独立实现互校。查出两个真缺陷：`pid→watchdog` 的 `g_alarm_active` 最坏 **15 ms 陈旧**（3 个看门狗周期）、FP 违反 RM（watchdog 5 ms 排在 sensor 10 ms 之后）。A/B（`-DMT_LEGACY_PRIO` 单变量）证明重排不伤 late、exec 最紧仍有 136× 余量 |
+| **1** | **两批多任务数据的 .ko 待审计** | §5.14 发现 `FORCE_REBUILD_KERNEL_O=0` 会静默复用陈旧 `_shipped` 对象。12-08/12-12 两批（§5.12/§5.13）跑在旧 `.ko` 上，**需按同一方法复建比对**：用当前源码强制重建 `.ko`，与那批日志的 `cycles/abs_max` 分布比；若当时源码确有改动而 `.ko` 未更新，那批数据要重跑。已加的"源码比 .o 新就重建"检查会让复现自动走对路径 |
 
 ---
 

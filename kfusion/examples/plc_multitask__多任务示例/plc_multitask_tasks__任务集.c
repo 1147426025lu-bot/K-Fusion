@@ -114,15 +114,19 @@ void task_alarm_log(void)
 {
 	int whole = 0, frac2 = 0;
 	plc_fix32_t temp, out;
+	int alarm;
 
+	/* 三个值必须在同一把锁里取成快照：分次读会跨拍（pid 20 ms 才更新一次，
+	 * 而 alarm_log 100 ms 一轮），日志里会出现 temp 与 alarm 不同拍的组合。 */
 	pthread_mutex_lock(&g_state_lock);
 	temp = g_fused_temp;
 	out = g_pid_output;
+	alarm = g_alarm_active;
 	pthread_mutex_unlock(&g_state_lock);
 
 	fix32_print_parts(temp, &whole, &frac2);
 	printf("mt: tick=%lu temp=%d.%02d pid=%d alarm=%d\n",
-	       g_mt_tick, whole, frac2, plc_fix32_to_int(out), g_alarm_active);
+	       g_mt_tick, whole, frac2, plc_fix32_to_int(out), alarm);
 }
 
 void task_stats_heap(void)

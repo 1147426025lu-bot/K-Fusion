@@ -14,6 +14,25 @@
 #define MT_LOOP_MS      1
 #define MT_MS_TO_NS(ms) ((uint64_t)(ms) * 1000000ULL)
 
+/* 每个 job 声明读写哪些跨任务共享变量。私有 static（g_pid_integral 等）不列。
+ * 这张表与 mt_dep_edges[] 一起构成"数据依赖"的唯一真值：写了没声明、
+ * 声明了没写、滞后与配置不符，都由 mt_dep_check_config() 在 setup 阶段
+ * fail-closed，不靠人眼核对。 */
+#define MT_IO_MAX 8
+struct mt_job_io {
+	const char *name;
+	const char *reads[MT_IO_MAX];
+	const char *writes[MT_IO_MAX];
+};
+
+/* 一条跨任务数据边 + 允许的数据年龄上界（名义值，不含抖动/超期）。 */
+struct mt_dep_edge {
+	const char *var;
+	const char *prod;
+	const char *cons;
+	uint64_t max_age_ns;
+};
+
 #ifndef MT_RUN_LOOPS
 #define MT_RUN_LOOPS    500
 #endif
@@ -33,6 +52,9 @@ extern struct plc_let_runtime g_mt_let;
 void mt_state_init(void);
 int  mt_let_setup(void);
 int  mt_let_run(void);
+/* 校验 mt_job_io[] / mt_dep_edges[] 与 mt_let_jobs[] 一致、FP 符合 RM。
+ * 0 = 通过；-1 = 声明与配置不符（调用方应拒绝启动）。 */
+int  mt_dep_check_config(void);
 
 void task_sensor_fusion(void);
 void task_pid_control(void);

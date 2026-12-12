@@ -161,7 +161,13 @@ build_uspace() {
 
 build_fused() {
     echo "=== [build] fused .ko（paper manifest）==="
-    ( cd "$PRJ" && FORCE_REBUILD_KERNEL_O=0 \
+    # FORCE_REBUILD_KERNEL_O 必须是 1。为 0 时 `plc_ignite_ensure_kernel_o` 会
+    # 在 kernel.o 存在时**什么都不做**，或直接把 .o_shipped 拷回来覆盖——
+    # 2026-12-12 实测后果：改了 scheduler.c（数据边声明 + RM 重排）后 .ko 里
+    # 仍是旧代码（`strings` 无 "mt-dep"、`mt_let_setup` 反汇编没有那次调用），
+    # 而 dmesg 一切正常，不报任何错。离线重建 90 s，比一批"看起来正常"的
+    # 数据便宜。
+    ( cd "$PRJ" && FORCE_REBUILD_KERNEL_O=1 \
         bash scripts/ignite_fused__通用ko构建.sh "$PAPER_MANIFEST" )
     [ -f "$KO" ] || { echo "❌ 构建后仍无 $KO" >&2; return 1; }
     echo "    → $KO ($(stat -c %s "$KO") B)"

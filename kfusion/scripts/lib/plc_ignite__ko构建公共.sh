@@ -20,9 +20,31 @@ plc_ignite_ensure_kernel_o() {
     local kernel_o="$3"
     local force="${FORCE_REBUILD_KERNEL_O:-0}"
     local fuse_script
+    local stale=0
     fuse_script="$(plc_ignite_fuse_script)"
 
-    if [ "$force" = "1" ] || [ ! -f "$test_dir/$kernel_o" ]; then
+    # 源码比 .o 新就必须重建，哪怕 FORCE_REBUILD_KERNEL_O=0。
+    # 2026-12-12 实测后果：改了 scheduler.c（数据边声明 + RM 重排）后走
+    # FORCE=0，`_shipped` 被原样拷回来覆盖，.ko 里仍是旧代码——`mt_let_setup`
+    # 反汇编里没有那次调用、`strings` 里没有新串，但 dmesg 一切正常、不报错。
+    # 一批"看起来正常"的数据就白跑了。下面这行是那次事故的补丁。
+    if [ -f "$test_dir/$kernel_o" ]; then
+        local src f root
+        root="$(plc_project_root)"
+        for src in ${FUSE_SOURCE:-} ${FUSE_EXTRA_SOURCES:-}; do
+            # manifest 里的路径相对 FUSE_SRC_ROOT（通常就是 kfusion/）；
+            # 本函数可能在别的 cwd 下被调用，所以两种拼法都试。
+            f="$src"
+            [ -f "$f" ] || f="$root/$src"
+            [ -f "$f" ] || continue
+            if [ "$f" -nt "$test_dir/$kernel_o" ]; then
+                stale=1
+                echo "⚠️ 源码比融合 .o 新：$src"
+            fi
+        done
+    fi
+
+    if [ "$force" = "1" ] || [ ! -f "$test_dir/$kernel_o" ] || [ "$stale" = "1" ]; then
         echo "🔮 重建 ${kernel_o}..."
         bash "$fuse_script" "$manifest"
     elif [ -f "$test_dir/${kernel_o}_shipped" ]; then
