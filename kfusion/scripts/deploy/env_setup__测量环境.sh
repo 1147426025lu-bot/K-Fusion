@@ -77,10 +77,21 @@ env_setup_plc_cgroup() {
     fi
 }
 
+# 有线口关 EEE：bcmgenet 在 EEE enabled 时会自发性 Link Down/Up，掉链会往被测核
+# 插中断并可能把整轮取数打断（2026-12-08 报废过 14 格）。设置本身不持久，
+# 开机自启用 `rt_eth_eee_off__关闭EEE.sh install`（装 oneshot unit）。
+# `ethtool --set-eee` 失败不视为环境失败：只降低掉链概率，不该让测量跑不起来。
+env_eth_eee_off() {
+    local s="$_TUNE_DIR/rt_eth_eee_off__关闭EEE.sh"
+    [ -f "$s" ] || return 0
+    bash "$s" apply >/dev/null 2>&1 || true
+}
+
 env_setup_host() {
     export DISABLE_RT_RUNTIME_THROTTLE=1
     export DISABLE_GLOBAL_TIMER_MIGRATION=1
     env_check_cmdline
+    env_eth_eee_off
     export RT_TUNE_USE_ISOLATE=1
     if [ ! -f "$_TUNE_DIR/rt_host_isolate__CPU隔离.sh" ]; then
         plc_warn "缺少 $_TUNE_DIR/rt_host_isolate__CPU隔离.sh" \

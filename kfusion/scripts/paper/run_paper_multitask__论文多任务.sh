@@ -3,11 +3,22 @@
 # run_paper_multitask__论文多任务.sh — W5 多任务 STRICT LET 测量矩阵
 # ============================================================================
 # 设计来源: docs/paper/MULTITASK_EVAL__多任务评估.md §3 实验矩阵
-#   baseline      userspace（gcc 同源码） / fused（.ko）
+#   baseline      userspace（gcc 同源码） / fused（.ko） / fused_cfs（同 .ko，prio=0）
 #   measure_kind  soak（L2 安静） / stress（L1 + CPU0-2 hackbench）
+#                 / tier_<label>（同核干扰档，见下）
 #   重复          PAPER_RUNS（默认 3）
 #   时长          DURATION_SEC（默认 120）
-#   CPU           CPU3 隔离；测量前 PRE_IDLE_SEC（默认 90，profile 可覆盖）
+#   CPU           CPU3 隔离；测量前 PRE_IDLE_SEC（默认 90，profile 可覆盖；tier 档建议 15）
+#
+# 同核干扰档（tier_<label>）：把 §5.11 的 5 档工作集搬到多任务上
+#   把 stress 档的 hackbench 换成 src/sat_probe__同核干扰源.c，
+#   唯一自变量是"干扰源的工作集大小"，其余（100% 占 CPU3、CFS、不睡眠）保持一致：
+#     tier_none     不起干扰源（基线）
+#     tier_reg      纯寄存器，不碰 D-cache
+#     tier_l1_32k   32 KiB，L1D 满载
+#     tier_l2_512k  512 KiB，L2 内
+#     tier_dram_8m  8 MiB，超出 1 MiB L2
+#   判读见 run_sat_probe__同核干扰定位.sh 头注释；本脚本只负责"同一档里三臂怎么变"。
 #
 # 产物:
 #   results/paper/multitask/paper_multitask_merged.csv   ← 汇总脚本的输入
@@ -55,6 +66,11 @@ MT_STOP_WAIT_SEC="${MT_STOP_WAIT_SEC:-6}"
 MT_SKIP_ENV="${MT_SKIP_ENV:-0}"
 # 1 = 复用已有二进制与 .ko，不重建
 MT_REUSE_BUILD="${MT_REUSE_BUILD:-0}"
+# tier_* 档拉起干扰源后到开始测量的稳定时间（秒）
+MT_TIER_SETTLE_SEC="${MT_TIER_SETTLE_SEC:-5}"
+# 覆盖 profile 的 PRE_IDLE_SEC（profile 定死 90 s）。空 = 用 profile 值。
+# 多 cell 矩阵（tier 档 30 格）每格 90 s 空闲会白花 45 min。
+MT_PRE_IDLE_SEC="${MT_PRE_IDLE_SEC:-}"
 
 PRJ="$(paper_root)"
 OUT="$(paper_results_dir multitask)"
@@ -93,6 +109,16 @@ preflight() {
             echo "❌ stress 需要 hackbench（apt install rt-tests）" >&2
             fail=1
         fi
+        case "$kind" in
+            tier_*)
+                if [ -z "$(tier_kb "${kind#tier_}")" ]; then
+                    echo "❌ 未知干扰档 $kind（可选：none reg l1_32k l2_512k dram_8m）" >&2
+                    fail=1
+                fi
+                [ -f "$PRJ/src/sat_probe__同核干扰源.c" ] || {
+                    echo "❌ 缺 src/sat_probe__同核干扰源.c" >&2; fail=1; }
+                ;;
+        esac
     done
 
     echo "=== cmdline 隔离检查 ==="
@@ -102,6 +128,14 @@ preflight() {
         echo "   ⚠️ 缺 isolcpus（CPU${MT_CPU} 未被隔离，尾部会变差）"
     fi
     echo "   governor(CPU${MT_CPU}) = $(cat "/sys/devices/system/cpu/cpu${MT_CPU}/cpufreq/scaling_governor" 2>/dev/null || echo n/a)"
+
+    # 掉链防护：bcmgenet 在 EEE enabled 时常自发 Link Down/Up，掉链会污染隔离核、
+    # 并可能让取数断在传输路上。apply 幂等；开机自启见该脚本 install 模式。
+    local eee_script="$PRJ/scripts/tune/rt_eth_eee_off__关闭EEE.sh"
+    if [ -f "$eee_script" ]; then
+        echo "=== 有线口 EEE（掉链防护）==="
+        bash "$eee_script" apply 2>&1 | sed 's/^/   /'
+    fi
 
     return "$fail"
 }
@@ -203,23 +237,93 @@ run_fused_cell() {
     return "$rc"
 }
 
+# ---------------------------------------------------------------- 同核干扰源（tier_* 档）
+# sat_probe 与 hackbench 只差一个自变量：工作集大小。其余（100% 占用、CFS nice 0、
+# 不睡眠、钉同一核）完全一致，所以档间差异只能归因到"跟被测路径争哪一级缓存"。
+tier_kb() {
+    case "$1" in
+        none)     echo -1 ;;
+        reg)      echo 0 ;;
+        l1_32k)   echo 32 ;;
+        l2_512k)  echo 512 ;;
+        dram_8m)  echo 8192 ;;
+        *)        echo "" ;;
+    esac
+}
+
+mt_intruder_start() {
+    local label="$1" kb="$2" idx="$3"
+    local probe="$OUT/sat_probe"
+    local ilog="$OUT/${STAMP}_intruder_${label}_r${idx}.log"
+
+    MT_INTRUDER_PID=""
+    if [ "$kb" -lt 0 ]; then
+        echo "    （tier=none：不起干扰源，作基线）"
+        return 0
+    fi
+    if [ ! -x "$probe" ]; then
+        if ! gcc -O2 -Wall -o "$probe" "$PRJ/src/sat_probe__同核干扰源.c" 2>/dev/null; then
+            echo "❌ sat_probe 编译失败" >&2
+            return 1
+        fi
+    fi
+    # 比 cell 窗口多 20 s，保证整个被测窗口都有干扰；收尾由 mt_intruder_stop 杀掉
+    taskset -c "$MT_CPU" "$probe" "$kb" "$((WIN_SEC + 20))" >"$ilog" 2>&1 &
+    MT_INTRUDER_PID=$!
+    sleep "$MT_TIER_SETTLE_SEC"
+    if ! kill -0 "$MT_INTRUDER_PID" 2>/dev/null; then
+        echo "❌ 干扰源未启动（见 $ilog）" >&2
+        MT_INTRUDER_PID=""
+        return 1
+    fi
+    echo "    → 干扰源 pid=$MT_INTRUDER_PID 工作集=${kb}KiB  cpu${MT_CPU}"
+}
+
+mt_intruder_stop() {
+    if [ -n "${MT_INTRUDER_PID:-}" ]; then
+        kill "$MT_INTRUDER_PID" 2>/dev/null || true
+        wait "$MT_INTRUDER_PID" 2>/dev/null || true
+        MT_INTRUDER_PID=""
+    fi
+}
+
 # ---------------------------------------------------------------- 单 cell
 run_cell() {
     local baseline="$1" kind="$2" idx="$3"
     local log="$OUT/${STAMP}_${baseline}_${kind}_r${idx}.log"
     local rc=0 fprio_used="$MT_FUSED_PRIO"
+    local env_kind="soak" tier_label="" tier_kbv="" note_tier=""
+    local t_cell=$SECONDS
 
     [ "$baseline" = "fused_cfs" ] && fprio_used=0
+
+    # tier_<label>：环境仍按 soak 建（hackbench 会盖掉档位效应），干扰源单独拉起
+    case "$kind" in
+        tier_*)
+            tier_label="${kind#tier_}"
+            tier_kbv="$(tier_kb "$tier_label")"
+            if [ -z "$tier_kbv" ]; then
+                echo "❌ 未知干扰档 tier_${tier_label}（可选：none reg l1_32k l2_512k dram_8m）" >&2
+                return 1
+            fi
+            note_tier="tier=${tier_label} kb=${tier_kbv}"
+            ;;
+        stress) env_kind="stress" ;;
+    esac
 
     echo ""
     echo "=== [$baseline / $kind] run $idx/$PAPER_RUNS（窗口 ${WIN_SEC}s，CPU${MT_CPU}）==="
 
     if [ "$MT_SKIP_ENV" != "1" ]; then
-        paper_env_setup "$kind" || echo "    ⚠️ env_setup 有告警，继续" >&2
+        paper_env_setup "$env_kind" "$MT_PRE_IDLE_SEC" \
+            || echo "    ⚠️ env_setup 有告警，继续" >&2
     fi
-    if [ "$kind" = "stress" ]; then
+    if [ "$env_kind" = "stress" ]; then
         paper_stress_start || echo "    ⚠️ 背景加压未起，继续" >&2
         sleep 5
+    elif [ -n "$tier_label" ]; then
+        mt_intruder_start "$tier_label" "$tier_kbv" "$idx" \
+            || echo "    ⚠️ 干扰源异常，继续" >&2
     fi
 
     if [ "$baseline" = "userspace" ]; then
@@ -232,8 +336,10 @@ run_cell() {
         run_fused_cell "$log" "$MT_FUSED_PRIO" || rc=$?
     fi
 
-    if [ "$kind" = "stress" ]; then
+    if [ "$env_kind" = "stress" ]; then
         paper_stress_stop || true
+    elif [ -n "$tier_label" ]; then
+        mt_intruder_stop
     fi
     if [ "$MT_SKIP_ENV" != "1" ]; then
         paper_env_teardown || true
@@ -242,24 +348,40 @@ run_cell() {
     # 回填 CSV：duration 用分钟（与 header 字段一致），notes 记实际窗口秒数与两臂调度类
     paper_append_csv "$CSV" "$STAMP" "$baseline" "$kind" \
         "${ISOLATION_LEVEL:-na}" "$idx" "$((WIN_SEC / 60))" "$log" "$rc" \
-        "window=${WIN_SEC}s uprio=${MT_USER_PRIO} fprio=${fprio_used} chunk_us=${MT_SLEEP_CHUNK_US}"
+        "window=${WIN_SEC}s uprio=${MT_USER_PRIO} fprio=${fprio_used} chunk_us=${MT_SLEEP_CHUNK_US} ${note_tier}"
 
     local abs
     abs=$(paper_parse_abs_max "$log" | cut -d'|' -f1)
-    echo "    → abs_max_ns=${abs:-（空）}  rc=$rc  log=$log"
+    echo "    → abs_max_ns=${abs:-（空）}  rc=$rc  用时 $((SECONDS - t_cell))s  log=$log"
+}
+
+# ---------------------------------------------------------------- 退出清理
+# 2026-12-12 教训：脚本如果死在"ISO-L2 已把 eth0 关掉"的窗口里（SSH 会话被判死
+# 会 SIGHUP 掉子进程），板子会停在"链路 UP、无地址"状态——ping 不通、SSH 进不去，
+# 只能重启。所以任何退出路径（正常/^C/SIGTERM）都要跑一次 teardown 把网口恢复。
+cleanup_on_exit() {
+    local rc=$?
+    trap - EXIT INT TERM
+    mt_intruder_stop
+    paper_stress_stop 2>/dev/null || true
+    if [ "${MT_SKIP_ENV:-0}" != "1" ] && [ -n "${ENV_SETUP_DONE:-}" ]; then
+        paper_env_teardown || true
+    fi
+    rm -f "$LOCK"
+    return "$rc"
 }
 
 # ---------------------------------------------------------------- 主流程
 main() {
     preflight
-    trap 'rm -f "$LOCK"' EXIT
+    trap cleanup_on_exit EXIT INT TERM
     : >"$LOCK"
 
     echo "════ W5 多任务测量 STAMP=$STAMP ════"
     echo "  baseline:    $BASELINES"
     echo "  measure:     $MEASURE_KINDS"
     echo "  runs×时长:   ${PAPER_RUNS} × ${WIN_SEC}s（两臂等长窗口：DURATION_SEC+MT_SETTLE_SEC）"
-    echo "  CPU:         $MT_CPU   PRE_IDLE=${PRE_IDLE_SEC:-90}s"
+    echo "  CPU:         $MT_CPU   PRE_IDLE=${MT_PRE_IDLE_SEC:-${PRE_IDLE_SEC:-90}}s"
     echo "  skip_env:    $MT_SKIP_ENV   reuse_build: $MT_REUSE_BUILD"
     echo "  CSV:         $CSV"
 

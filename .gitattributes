@@ -9,6 +9,7 @@
 *.c          text eol=lf
 *.h          text eol=lf
 *.json       text eol=lf
+*.csv        text eol=lf
 *.md         text eol=lf
 Makefile     text eol=lf
 Make.defs    text eol=lf

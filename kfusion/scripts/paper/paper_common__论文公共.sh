@@ -68,6 +68,10 @@ paper_append_csv() {
 
 paper_env_setup() {
     local kind="${1:-soak}"
+    # 第二个参数可覆盖 PRE_IDLE_SEC：profile 会把 PRE_IDLE_SEC 定成 90，
+    # 多 cell 矩阵里每格白等 90 s（30 格 ≈ 45 min）。tier 档只有 5 档、干扰源
+    # 本身已把核打满，10–15 s 足够稳定。
+    local idle_override="${2:-}"
     local _saved_script_dir="${SCRIPT_DIR:-}"
     local deploy
     deploy="$(dirname "${BASH_SOURCE[0]}")/../deploy"
@@ -83,7 +87,7 @@ paper_env_setup() {
     [ -n "$_saved_script_dir" ] && SCRIPT_DIR="$_saved_script_dir"
     env_setup_host >/dev/null 2>&1 || true
     env_mark_setup_done
-    env_pre_measure_idle "${PRE_IDLE_SEC:-60}"
+    env_pre_measure_idle "${idle_override:-${PRE_IDLE_SEC:-60}}"
 }
 
 paper_env_teardown() {
