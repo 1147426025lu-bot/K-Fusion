@@ -160,35 +160,31 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
  * 只要上表任何一条边漏登、age 与声明不等、或 prio 违反 RM，就直接返回 -1。
  * ========================================================================= */
 
-/* 两处"看着像边、其实不是"，写在这里免得后来人当漏登处理：
+/* 这里原来有两张手写表（mt_job_io[] 与 mt_dep_edges[]，M1a 版）。
+ *
+ * M1b 起改为**从任务函数体抽取生成**：`ir/mt_contract__任务契约抽取.py` 对 job 的
+ * 执行体做调用闭包，收集对非 static 跨文件全局的读写，把"写者 → 每个读者"配成边，
+ * 再按 period/phase/let 算名义最坏 age，输出 mt_contract_generated__任务契约自动生成.h。
+ * 生成物入库、可 diff；改了任务函数体或时序参数就要重新生成：
+ *
+ *     python3 ir/mt_contract__任务契约抽取.py --check     # 与生成物比对，漂移即退出码 1
+ *     python3 ir/mt_contract__任务契约抽取.py --emit-header \
+ *         examples/plc_multitask__多任务示例/mt_contract_generated__任务契约自动生成.h
+ *
+ * 与 M1a 手写表的两处差异（都是手写表里**标注性**的项，不是边）：
  *   · sensor_fusion 的 g_sensors 是 tasks.c 里的 static，只有它自己读写 ——
- *     列进来只为标明数据来源，不产生跨任务边。
- *   · stats_heap 读的 g_mt_task_runs 由 let_wrap_* 在 dispatch 内累加，
- *     是运行时计数而不是某个 job 的产出 —— 没有生产者 job，也就没有边。
- *     它的"滞后"没有意义（单调递增，晚读只少几次计数）。 */
-static const struct mt_job_io mt_job_io[MT_LET_JOB_COUNT] = {
-	[0] = { .name = "supervisor",   .reads = { NULL }, .writes = { NULL } },
-	[1] = { .name = "sensor_fusion",.reads = { "g_sensors", NULL }, .writes = { "g_fused_temp", NULL } },
-	[2] = { .name = "pid_control",  .reads = { "g_fused_temp", NULL }, .writes = { "g_pid_output", "g_alarm_active", NULL } },
-	[3] = { .name = "watchdog",     .reads = { "g_alarm_active", NULL }, .writes = { "g_alarm_edges", NULL } },
-	[4] = { .name = "alarm_log",    .reads = { "g_fused_temp", "g_pid_output", "g_alarm_active", NULL }, .writes = { NULL } },
-	[5] = { .name = "stats_heap",   .reads = { "g_mt_task_runs", NULL }, .writes = { NULL } },
-};
+ *     抽取规则只认跨文件全局，故不再列入。它本来就不产生跨任务边。
+ *   · stats_heap 读的 g_mt_task_runs 是运行时计数，没有生产者 job ——
+ *     归入 R4 记账白名单，同样不再列入。
+ * 两者都不参与边集合，故 mt_dep_edges 与 M1a 完全一致（5 条、age 逐项相同），
+ * 运行时行为不变（板上逐拍等价已验，见 docs §5.16）。
+ *
+ * 判据不变，仍是 fail-closed：mt_dep_check_config() 在 setup 时用同一算法复核
+ * 每条边（prod 真写 / cons 真读 / age 与配置一致 / 无漏登），加上 RM 检查，
+ * 任何一条不符就返回 -1 拒绝启动。
+ * ========================================================================= */
 
-/* max_age_ns 由 period/phase/let_ns 精确推出，改任何一个参数都必须同步改这里，
- * 否则 mt_dep_check_config() 直接拒启动（这就是"声明"的意义）。 */
-static const struct mt_dep_edge mt_dep_edges[] = {
-	{ .var = "g_fused_temp",   .prod = "sensor_fusion", .cons = "pid_control", .max_age_ns = 2000000ULL },
-	{ .var = "g_fused_temp",   .prod = "sensor_fusion", .cons = "alarm_log",   .max_age_ns = 7000000ULL },
-	{ .var = "g_pid_output",   .prod = "pid_control",   .cons = "alarm_log",   .max_age_ns = 10000000ULL },
-	/* 这条是 6 job 里最坏的：pid 20 ms 产一次，watchdog 5 ms 读四次 →
-	 * 最坏读到 15 ms 前的值（3 个自身周期）。收窄的唯一办法是把 pid 周期
-	 * 缩到 10 ms 或让 watchdog 自算告警，属设计变更（见 docs §5.12 缺口）。 */
-	{ .var = "g_alarm_active", .prod = "pid_control",   .cons = "watchdog",    .max_age_ns = 15000000ULL },
-	{ .var = "g_alarm_active", .prod = "pid_control",   .cons = "alarm_log",   .max_age_ns = 10000000ULL },
-};
-
-#define MT_DEP_EDGE_COUNT (sizeof(mt_dep_edges) / sizeof(mt_dep_edges[0]))
+#include "mt_contract_generated__任务契约自动生成.h"
 
 static const char *mt_io_has(const char *const *list, const char *var)
 {

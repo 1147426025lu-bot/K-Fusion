@@ -56,6 +56,10 @@ HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_SRC = os.path.join(
     HERE, "..", "examples", "plc_multitask__多任务示例",
     "plc_multitask_scheduler__调度器.c")
+# M1b 起两张表由编译器抽取生成，调度器里只剩 #include
+DEFAULT_HDR = os.path.join(
+    HERE, "..", "examples", "plc_multitask__多任务示例",
+    "mt_contract_generated__任务契约自动生成.h")
 
 LOOP_MS = 1  # 与 plc_multitask__多任务.h 的 MT_LOOP_MS 一致
 
@@ -263,7 +267,9 @@ def check_fp(jobs):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--src", default=DEFAULT_SRC, help="调度器源码路径")
+    ap.add_argument("--src", default=DEFAULT_SRC, help="调度器源码路径（取 mt_let_jobs）")
+    ap.add_argument("--hdr", default=DEFAULT_HDR,
+                    help="契约生成头（M1b 起 mt_job_io[]/mt_dep_edges[] 在这里）")
     ap.add_argument("--horizon", type=int, default=16, help="每个消费者看前多少拍")
     ap.add_argument("--legacy", action="store_true",
                     help="按 -DMT_LEGACY_PRIO 那支判（复现 M1a 之前的 FP 顺序）")
@@ -274,8 +280,17 @@ def main():
         with open(args.src, encoding="utf-8") as f:
             text = _strip_prio_branch(f.read(), args.legacy)
         jobs = parse_jobs(text)
-        io = parse_io(text)
-        declared = parse_edges(text)
+        # 表可能还在调度器里（M1a 之前），也可能已移到生成头（M1b 之后）
+        try:
+            io = parse_io(text)
+            declared = parse_edges(text)
+            table_src = args.src
+        except ParseError:
+            with open(args.hdr, encoding="utf-8") as f:
+                hdr_text = f.read()
+            io = parse_io(hdr_text)
+            declared = parse_edges(hdr_text)
+            table_src = args.hdr
     except (OSError, ParseError) as e:
         print("解析失败：%s" % e, file=sys.stderr)
         return 2
@@ -286,7 +301,8 @@ def main():
     dmap = {(e["prod"], e["cons"], e["var"]): e for e in declared}
 
     print("== 数据边判定（按绝对释放时刻，age = t_cons − t_commit）==")
-    print("  源码：%s" % os.path.relpath(args.src))
+    print("  作业表：%s" % os.path.relpath(args.src))
+    print("  依赖表：%s" % os.path.relpath(table_src))
     print("  job 数 %d，跨任务边 %d 条（来自 mt_job_io[] 的 reads/writes）"
           % (len(jobs), len(rows)))
     print()
