@@ -1,7 +1,11 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
- * 输入：examples/plc_multitask__多任务示例/mt_jobs.plan.json
+ * 输入：mt_jobs.plan.json
  * 输入内容 sha256[:16] = 5e36e713a82df86a
+ *
+ * 这里只写文件名不写路径：同一份 plan 从不同 cwd（比如自测里用
+ * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则
+ * --mt-jobs-check 会把「调用方式不同」误判成「表漂移」。
  *
  * 这是 6 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。
  * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，
@@ -9,7 +13,7 @@
  *
  * 漂移即失败：
  *   python3 scripts/fusion_codegen__生成融合代码.py \
- *       examples/plc_multitask__多任务示例/mt_jobs.plan.json \
+ *       <plan.json> \
  *       --mt-jobs-check <本文件>
  */
 #ifndef MT_JOBS_GENERATED_H

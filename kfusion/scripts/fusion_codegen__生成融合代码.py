@@ -32,6 +32,7 @@
 import argparse
 import io
 import json
+import os
 import sys
 
 
@@ -156,8 +157,12 @@ def mt_jobs_emit(plan, args):
     A = L.append
     A("/* 自动生成，请勿手改。")
     A(" * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out")
-    A(" * 输入：%s" % args.plan)
+    A(" * 输入：%s" % os.path.basename(args.plan))
     A(" * 输入内容 sha256[:16] = %s" % sha)
+    A(" *")
+    A(" * 这里只写文件名不写路径：同一份 plan 从不同 cwd（比如自测里用")
+    A(" * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则")
+    A(" * --mt-jobs-check 会把「调用方式不同」误判成「表漂移」。")
     A(" *")
     A(" * 这是 %d 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。" % n)
     A(" * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，")
@@ -165,7 +170,7 @@ def mt_jobs_emit(plan, args):
     A(" *")
     A(" * 漂移即失败：")
     A(" *   python3 scripts/fusion_codegen__生成融合代码.py \\")
-    A(" *       %s \\" % args.plan)
+    A(" *       <plan.json> \\")
     A(" *       --mt-jobs-check <本文件>")
     A(" */")
     A("#ifndef MT_JOBS_GENERATED_H")

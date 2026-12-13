@@ -917,7 +917,7 @@ expect_grep "说清 let 越界" "$(cat "$TMP/out.txt")" "必须在"
 # 于是它从未被判过 let_overrun，dmesg 一切正常 —— 判据静默消失。
 # 两条断言：①入库表里的值是真的 800 µs；②0 只能由显式声明产生。
 expect_grep "supervisor 的 let 是真实值 800 µs（不是 0）" \
-    "$(sed -n '/name = "supervisor"/,+4p' "$TMP/mt_jobs.h")" ".let_ns = 800000ULL"
+    "$(sed -n '/name = "supervisor"/,+5p' "$TMP/mt_jobs.h")" ".let_ns = 800000ULL"
 
 "$PY" - "$MT_PLAN" "$TMP/mt_let0.json" <<'PYEOF'
 import io, json, sys
