@@ -63,6 +63,7 @@ static void mt_print_summary(int exit_code)
 	       g_mt_period.cycles, g_mt_task_runs, g_alarm_edges,
 	       MT_LET_JOB_COUNT, exit_code);
 	printf("MtTrace: entries=%u\n", plc_let_trace_count());
+	mt_cell_print_summary();
 	fflush(stdout);
 	plc_let_print_summary(stdout, &g_mt_let, MT_PAPER_BASELINE, exit_code);
 }
@@ -111,8 +112,9 @@ int main(void)
 	}
 
 	printf("mt: exit tick=%lu task_runs=%lu alarm=%d temp=%d pid=%d\n",
-	       g_mt_tick, g_mt_task_runs, g_alarm_active,
-	       plc_fix32_to_int(g_fused_temp), plc_fix32_to_int(g_pid_output));
+	       g_mt_tick, g_mt_task_runs, (int)g_alarm_active.v,
+	       plc_fix32_to_int((plc_fix32_t)g_fused_temp.v),
+	       plc_fix32_to_int((plc_fix32_t)g_pid_output.v));
 
 #ifndef PLC_FUSED_BUILD
 	/* 用户态臂：逐拍轨迹落盘（fused 臂走 debugfs，见通用宿主 fused_mt_trace）。

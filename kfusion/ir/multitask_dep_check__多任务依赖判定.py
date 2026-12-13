@@ -306,9 +306,10 @@ def main():
     print("  job 数 %d，跨任务边 %d 条（来自 mt_job_io[] 的 reads/writes）"
           % (len(jobs), len(rows)))
     print()
-    hdr = "%-16s %-14s %-12s %10s %8s  %s"
-    print(hdr % ("变量", "生产者", "消费者", "最坏 age", "折合拍数", "判定"))
-    print("-" * 96)
+    hdr = "%-16s %-14s %-12s %10s %8s %10s  %s"
+    print(hdr % ("变量", "生产者", "消费者", "最坏 age", "折合拍数",
+                 "运行上界", "判定"))
+    print("-" * 108)
     bad = 0
     for r in rows:
         if r["verdict"] == "no_data":
@@ -316,8 +317,12 @@ def main():
             continue
         note = ("same_period ✅" if r["verdict"] == "same_period"
                 else "prev_period ⚠")
+        # 运行上界：声明的 age 按"let 结束才可见"算，实现是"算完即发布"，
+        # 故实测 age 的最坏值 = 声明 + 生产者 let（M1c 的运行时判据取这个上界）
+        let_prod = next((j["let_us"] for j in jobs if j["name"] == r["prod"]), 0.0)
         print(hdr % (r["var"], r["prod"], r["cons"],
-                     "%.0f µs" % r["age_max"], "%.2f" % r["stale_periods"], note))
+                     "%.0f µs" % r["age_max"], "%.2f" % r["stale_periods"],
+                     "%.0f µs" % (r["age_max"] + let_prod), note))
         key = (r["prod"], r["cons"], r["var"])
         d = dmap.get(key)
         if d is None:
@@ -351,6 +356,9 @@ def main():
 
     print()
     print("== 说明 ==")
+    print("  · 「运行上界」= age + 生产者 let：声明按 LET 提交语义（let 结束才可见），")
+    print("    实现是算完即发布，所以实测 age 的最坏值是上界那一列；")
+    print("    运行时 mt_cell_observe() 用它判 over（超了=生产者晚提交/丢拍）。")
     print("  · age 是**名义**值（不超期、无抖动）；超期看 let_overruns，")
     print("    抖动看逐拍 trace 的 late/exec 分位。")
     print("  · 本脚本不判可调度性：LET 下 let_ns 是提交期限而非执行时间，")

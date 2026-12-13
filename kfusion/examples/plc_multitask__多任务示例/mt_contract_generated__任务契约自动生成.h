@@ -1,7 +1,7 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/ir/mt_contract__任务契约抽取.py --emit-header
  * 输入：调度器.c + 任务集.c + 主程序.c（supervisor 的执行体在主程序里）
- * 输入内容 sha256[:16] = a75b141ab44be1ad
+ * 输入内容 sha256[:16] = c2f364622758c41b
  *
  * 规则：只统计任务集里**非 static** 的跨文件全局；锁与运行时计数
  * （g_mt_task_runs, g_mt_tick）不计；同一变量多写者直接报错。

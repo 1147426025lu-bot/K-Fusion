@@ -19,6 +19,35 @@ extern volatile int shutdown;
 static struct plc_let_trace_ent plc_let_trace_ring[PLC_LET_TRACE_SLOTS];
 static uint32_t plc_let_trace_seq;
 
+/* dispatch 上下文：给版本化单元打戳/定归属。只在 dispatch 内改写，
+ * 单线程语义下无并发；写 NULL 表示"当前不在某个 job 体内"。 */
+static int64_t plc_let_s_dispatch_ns;
+static const char *plc_let_s_current_job;
+
+int64_t plc_let_dispatch_ns(void)
+{
+	return plc_let_s_dispatch_ns;
+}
+
+const char *plc_let_current_job(void)
+{
+	return plc_let_s_current_job;
+}
+
+int64_t plc_let_jitter_max_ns(const struct plc_let_runtime *rt,
+			      const char *job_name)
+{
+	unsigned i;
+
+	if (!rt || !job_name)
+		return 0;
+	for (i = 0; i < rt->job_count; i++) {
+		if (rt->jobs[i].name && strcmp(rt->jobs[i].name, job_name) == 0)
+			return rt->state[i].stats.release_jitter_max_ns;
+	}
+	return 0;
+}
+
 static void plc_let_trace_record(unsigned job_id, int64_t release_ns,
 				 int64_t dispatch_ns, int64_t finish_ns)
 {
@@ -209,6 +238,11 @@ static void plc_let_dispatch(struct plc_let_runtime *rt, int job_id, int64_t now
 	int64_t t0, t1;
 	uint64_t exec_ns;
 
+	/* 先发布上下文再跑 job 体：job 体内的版本化单元读 plc_let_dispatch_ns()
+	 * 作为"本拍可见时刻"。放在 fn 之前，所以读到的一定是本拍，不会跨拍。 */
+	plc_let_s_dispatch_ns = now;
+	plc_let_s_current_job = job->name;
+
 	plc_let_stat_release_jitter(&js->stats, now - release_ns);
 
 	if (job->fn)
@@ -220,6 +254,8 @@ static void plc_let_dispatch(struct plc_let_runtime *rt, int job_id, int64_t now
 	plc_let_stat_exec(&js->stats, exec_ns, job->let_ns, release_ns, t1,
 			  job->period_ns);
 	plc_let_trace_record((unsigned)job_id, release_ns, now, t1);
+
+	plc_let_s_current_job = NULL;
 
 	if (job->period_ns)
 		js->next_release_ns = release_ns + (int64_t)job->period_ns;

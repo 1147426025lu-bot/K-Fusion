@@ -77,6 +77,25 @@ struct plc_let_trace_ent {
 	int64_t  finish_ns;
 };
 
+/* ---------------------------------------------------------------------------
+ * 当前 dispatch 的上下文（供版本化单元打戳/归属，不参与调度决策）
+ *
+ *   plc_let_dispatch_ns()  本拍 dispatch 的起始时刻。
+ *                          数据"何时可见"以此为戳：job 体开始执行时取，
+ *                          与 trace 的 dispatch_ns 同源，不额外读时钟。
+ *   plc_let_current_job()  正在执行的 job 名（dispatch 期间有效）。
+ *                          读者/写者的归属由运行时给出，不由调用点自报 ——
+ *                          job 名写错在编译期发现不了，只能靠运行时真值。
+ * ------------------------------------------------------------------------- */
+int64_t plc_let_dispatch_ns(void);
+const char *plc_let_current_job(void);
+
+/* 某个 job 到当前为止的最大 release 抖动（ns）。用于把"数据年龄"的上界
+ * 抬高到调度抖动允许的量级：age 的上界 = 名义 age + 生产者 let + 双方抖动。
+ * 名字不存在返回 0。 */
+int64_t plc_let_jitter_max_ns(const struct plc_let_runtime *rt,
+			      const char *job_name);
+
 unsigned plc_let_trace_count(void);
 int  plc_let_trace_get(unsigned idx, struct plc_let_trace_ent *out);
 void plc_let_trace_reset(void);

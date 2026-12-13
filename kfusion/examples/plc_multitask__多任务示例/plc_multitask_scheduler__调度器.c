@@ -366,3 +366,135 @@ int mt_let_run(void)
 {
 	return plc_let_run(&g_mt_let);
 }
+
+/* ===========================================================================
+ * 版本化单元：读侧记账（M1c）
+ *
+ * 声明的 max_age 是**算**出来的（LET 提交语义：commit = release + let），
+ * 实测 age 是**测**出来的（读者时刻 − 发布时刻）。两者差一个生产者 let：
+ * 实现是"算完立即发布"，而模型假定"let 窗口结束才可见"。所以判据取
+ *
+ *     实测 age <= max_age + let_prod + (jitter_cons + jitter_prod)
+ *
+ * 抖动项是代数恒等（dispatch_c − dispatch_p 展开），用运行时实测的最大抖动
+ * 自适应，只留 50 µs 下限覆盖启动瞬态。超过它只可能是真故障：生产者这一拍
+ * 晚提交（超期/丢拍），或读者被推迟到别的拍。
+ * ========================================================================= */
+struct mt_cell_obs {
+	const struct mt_dep_edge *edge;
+	uint64_t reads;
+	uint64_t torn;		/* seq 双读不一致（读到半新半旧） */
+	uint64_t over;		/* age 超过 max_age + let_prod + 双方抖动 */
+	int64_t  max_age_ns;
+	int64_t  max_excess_ns;
+	int64_t  last_limit_ns;
+};
+
+static struct mt_cell_obs mt_cell_obs[MT_DEP_EDGE_COUNT];
+static uint64_t mt_cell_undeclared;
+
+static int mt_edge_lookup(const char *var, const char *cons)
+{
+	/* 单变量 MRU：连续读通常来自同一消费者，命中只需 2 次 strcmp。
+	 * 不能按指针比：调用点的字面量与生成头里的字面量地址不同。 */
+	static const char *cached_var;
+	static const char *cached_cons;
+	static int cached_idx = -1;
+	int i;
+
+	if (cached_idx >= 0 && strcmp(var, cached_var) == 0 &&
+	    strcmp(cons, cached_cons) == 0)
+		return cached_idx;
+	for (i = 0; i < (int)MT_DEP_EDGE_COUNT; i++) {
+		if (strcmp(mt_dep_edges[i].var, var) == 0 &&
+		    strcmp(mt_dep_edges[i].cons, cons) == 0) {
+			cached_var = var;
+			cached_cons = cons;
+			cached_idx = i;
+			return i;
+		}
+	}
+	cached_idx = -1;
+	return -1;
+}
+
+void mt_cell_observe(const char *var, const char *cons,
+		     int64_t ts_ns, uint32_t seq0, uint32_t seq1,
+		     int64_t now_ns)
+{
+	const struct mt_dep_edge *e;
+	struct mt_cell_obs *o;
+	int64_t age, limit, slack;
+	int idx, pi;
+
+	if (!var || !cons)
+		return;
+	idx = mt_edge_lookup(var, cons);
+	if (idx < 0) {
+		/* 读了没声明的变量：M1b 的静态门禁该拦住，运行时再兜一层 */
+		mt_cell_undeclared++;
+		return;
+	}
+	o = &mt_cell_obs[idx];
+	e = &mt_dep_edges[idx];
+	if (seq0 != seq1)
+		o->torn++;
+	if (seq0 == 0 || ts_ns <= 0)	/* 启动预热：该变量还没发布过 */
+		return;
+
+	age = now_ns - ts_ns;
+	if (age < 0)
+		age = 0;		/* 同拍内先发布后读，理论不会为负 */
+	pi = mt_find_job(e->prod);
+
+	/* 上界 = 声明的名义 age（LET 提交语义）+ 生产者 let（实现是算完即发布）
+	 *      + 双方实测最大抖动（代数恒等，见文件头）。 */
+	slack = plc_let_jitter_max_ns(&g_mt_let, e->prod) +
+		plc_let_jitter_max_ns(&g_mt_let, e->cons);
+	if (slack < (int64_t)MT_CELL_SLACK_FLOOR_US * 1000)
+		slack = (int64_t)MT_CELL_SLACK_FLOOR_US * 1000;
+	limit = (int64_t)e->max_age_ns +
+		(pi >= 0 ? (int64_t)mt_let_jobs[pi].let_ns : 0) + slack;
+	o->last_limit_ns = limit;
+
+	o->reads++;
+	if (age > o->max_age_ns)
+		o->max_age_ns = age;
+	if (age > limit) {
+		o->over++;
+		if (age - limit > o->max_excess_ns)
+			o->max_excess_ns = age - limit;
+	}
+}
+
+void mt_cell_print_summary(void)
+{
+	uint64_t reads = 0, torn = 0, over = 0;
+	unsigned i;
+
+	for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
+		reads += mt_cell_obs[i].reads;
+		torn += mt_cell_obs[i].torn;
+		over += mt_cell_obs[i].over;
+	}
+	printf("MtCell: reads=%llu torn=%llu over=%llu undeclared=%llu edges=%u\n",
+	       (unsigned long long)reads, (unsigned long long)torn,
+	       (unsigned long long)over, (unsigned long long)mt_cell_undeclared,
+	       (unsigned)MT_DEP_EDGE_COUNT);
+	for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
+		const struct mt_cell_obs *o = &mt_cell_obs[i];
+		const struct mt_dep_edge *e = &mt_dep_edges[i];
+
+		if (!o->reads && !o->torn)
+			continue;
+		printf("MtCellEdge: %s %s->%s reads=%llu age_max_us=%lld "
+		       "limit_us=%lld over=%llu excess_max_us=%lld\n",
+		       e->var, e->prod, e->cons,
+		       (unsigned long long)o->reads,
+		       (long long)(o->max_age_ns / 1000),
+		       (long long)(o->last_limit_ns / 1000),
+		       (unsigned long long)o->over,
+		       (long long)(o->max_excess_ns / 1000));
+	}
+	fflush(stdout);
+}

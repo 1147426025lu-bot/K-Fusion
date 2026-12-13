@@ -184,6 +184,12 @@ CALL_RE = re.compile(r"(?<![\w.])([A-Za-z_]\w*)\s*\(")
 KEYWORDS = {"if", "while", "for", "switch", "return", "sizeof", "do", "else", "case"}
 
 
+# R7：版本化单元的读写由宏表达（M1c）。语义是"第一参数是数据变量"，
+# 与普通赋值的区别只在写法，所以在这里显式声明，别让通用标识符扫描猜。
+CELL_PUB_RE = re.compile(r"MT_CELL_PUBLISH\s*\(\s*([A-Za-z_]\w*)")
+CELL_RD_RE = re.compile(r"MT_CELL_READ\s*\(\s*([A-Za-z_]\w*)")
+
+
 def scan_access(stmts, universe):
     """返回 (reads, writes)，只保留 universe 里的名字。"""
     reads, writes = set(), set()
@@ -203,10 +209,17 @@ def scan_access(stmts, universe):
             for mm in rx.finditer(stmt):
                 w.add(mm.group(1) if mm.group(1) else mm.group(2))
 
+        pub = {m.group(1) for m in CELL_PUB_RE.finditer(stmt)}
+        rd = {m.group(1) for m in CELL_RD_RE.finditer(stmt)}
+        writes |= {n for n in pub if n in universe}
+        reads |= {n for n in rd if n in universe}
+
         names = set(re.findall(r"(?<![\w.])([A-Za-z_]\w*)", body_after))
         names |= set(re.findall(r"(?<![\w])([A-Za-z_]\w*)\s*\[", body))  # 数组下标表达式里的
         for name in names:
             if name in universe:
+                if name in pub:
+                    continue      # 宏的第一个参数是写目标，不是读
                 if name in w:
                     writes.add(name)
                 reads.add(name)

@@ -1020,7 +1020,63 @@ performance@1.8 GHz）复跑一格：`.ko` **88480 B**（与复建一致）、la
 
 ---
 
+### 5.17 跨任务数据版本化：年龄从"算"变成"测"（M1c，2026-12-13）
+
+**问题。** §5.14/§5.16 之后，数据边与最坏滞后都是**声明**（`mt_dep_edges[].max_age_ns`
+由 period/phase/let 推出）。声明能防"改了配置忘改表"，但防不了三件事：消费者不知道手上
+这份值属于哪一拍；生产者某一拍晚提交时消费者静默读旧值；同一条边到底重复读了几次同版本，
+只能从配置推。
+
+**做法。** 三个跨任务变量（`g_fused_temp` / `g_pid_output` / `g_alarm_active`）换成版本化单元
+`struct mt_cell { int64_t v; uint32_t seq; int64_t ts_ns; }`，读写走两个宏：`MT_CELL_PUBLISH`
+（值→时间戳→序号）与 `MT_CELL_READ`（seq→值/时间戳→seq 双读判撕裂）。抽取器加规则 R7：
+两个宏的第一参数按"写/读"归类，其余扫描规则不变，所以 M1b 的契约表一条边都没动（`--check` rc=0）。
+
+**判据。** 声明的 `max_age` 按 LET 提交语义算（commit = release + let），实现是"算完立即发布"，
+故实测年龄必然多一个生产者 let；再加调度抖动（`dispatch_c − dispatch_p` 展开），得
+
+```
+实测 age ≤ max_age + let_prod + (jitter_c + jitter_p)
+```
+
+抖动项用运行时实测最大值自适应，唯一人工常数是 50 µs 下限（覆盖启动最初几拍）。超过只可能是
+真故障。`multitask_dep_check` 同步输出「运行上界」列（不含抖动项，故略保守）。
+
+**结果（用户态 4 s / 内核臂 8 s×2 轮，over 均为 0）**
+
+| 边 | 声明 | 运行上界 | 实测（用户态 / 内核） |
+|---|---|---|---|
+| `g_fused_temp` sensor→pid | 2 ms | 5 ms | 5.006 / 5.006 ms |
+| `g_fused_temp` sensor→alarm | 7 ms | 10 ms | 0.005 / 0.000 ms |
+| `g_alarm_active` pid→watchdog | 15 ms | 20 ms | **20.004 / 20.004 ms** |
+| `g_alarm_active` pid→alarm | 10 ms | 15 ms | 15.005 / 15.002 ms |
+| `g_pid_output` pid→alarm | 10 ms | 15 ms | 15.005 / 15.001 ms |
+
+`torn=0`、`undeclared=0`。两臂差 ≤ 5 µs，说明 cell 的时钟成本没有改写测量结果。
+
+**一处必须更正 §5.14 的说法。** 我在 §5.14 写过"先前口径 20 ms / 4 拍是错的，按 commit 算是 15 ms"。
+现在要分两层：**声明语义**（let 结束才可见）→ 名义 15 ms，这是表里该填的数；**实现物理年龄**
+（算完即发布，watchdog 在 t=25 ms 那拍先于 pid）→ 实测 20.00 ms。两者都对，差别是定义。
+所以"看门狗对告警的响应上界"应当写 20 ms（实现事实），设计余量按 15 ms 核对（声明模型）。
+M1c 把这句话从争论变成了两个可复现的数。
+
+**注入测试（判据 fail-loud）。** `-DMT_INJECT_PID_DELAY_US=20000`：用户态 over **249/250**、
+excess 19.96 ms；内核臂 over **299/300**、excess 9.93 ms。正常批是 0/1396 与 0/2241。
+
+**边界。** `torn` 恒 0 且不是"测得 0"——单工作线程下写者与读者是同一条执行流，结构上不可能撕裂，
+它保留是为了将来多执行线程/跨域，当前不构成证据（也没造正例）。判据只抓"比上界还晚"，
+小于抖动量的晚提交仍被吸收。cell 每次读写多一次 `clock_gettime`（20–40 ns），单任务高精度实验
+不要套用。`cell_over`/`cell_age_max` 尚未进合并 CSV（只在本格 `.log` 的 `MtCell` 行）。
+
+- 代码：`examples/plc_multitask__多任务示例/mt_cell__版本化单元.h`、`plc_multitask_tasks__任务集.c`、
+  `plc_multitask_scheduler__调度器.c`（`mt_cell_observe` / `mt_cell_print_summary`）
+- 运行时：`plc_let_dispatch_ns()` / `plc_let_current_job()` / `plc_let_jitter_max_ns()`（`plc_let__LET.c`）
+- 报告：`results/paper/RESULT__数据版本化_M1c_20261213.md`
+
+---
+
 ## 6. 缺口与下一步（按性价比排序）
+
 
 | 优先级 | 缺口 | 补什么 |
 |---|---|---|
@@ -1041,7 +1097,8 @@ performance@1.8 GHz）复跑一格：`.ko` **88480 B**（与复建一致）、la
 | ~~1~~ | ~~两批多任务数据的 .ko 审计~~ | ✅ **2026-12-13 已做（§5.15）**：两批之间无内核代码变更（`05d1a43` 零 C 源）；每批单一 `run_id`、提交发生在批次结束后；`.ko` 含 `ff8fa53` 引入的三个 fail-loud 特征（`fused_prio` 参数 / 5 列 trace / `chunk_us` 参数）；用 `ff8fa53` 源码复建得 `.ko` **88480 B**、sha `a1b6dace…`，同条件复现 p50 **7.25**（记录 7.45）、abs_max **21.84**（记录 22.7）。**结论：数据可信，不重跑。** 改进项：批次把 `.ko` sha256 写进 CSV 新列 |
 | **2** | **批次产物未记 `.ko` 指纹** | `run_paper_multitask` 只在 stdout 打印字节数，不进 CSV。加 `ko_sha256` / `ko_size` 列，审计不必再靠"特征反推 + 单 run_id"推断 |
 | ~~1~~ | ~~多任务依赖靠手写两张表~~ | ✅ **2026-12-13 已做（§5.16，M1b）**：`ir/mt_contract__任务契约抽取.py` 从任务函数体抽出读写集合、自动配边、按 period/phase/let 算 age，生成 `mt_contract_generated__…h`；调度器里的 `mt_job_io[]`/`mt_dep_edges[]` 手写表删除。`--check` 是与入库生成头的漂移门禁（注入未声明的读 → `rc=1`）。交替 A/B：周期逐 job 全等、p50 差 <5%、每拍组合分布 8%（800 µs/1 ms 边界二值化）。**剩余**：多写者仲裁（现 R5 直接拒） |
-| **2** | **M1c 版本化缓冲** | 现在跨任务传值靠"锁 + 全局变量 + 声明滞后"，消费者无法判断读到的是第几拍。计划给每个跨任务变量加 `{version, cycle_id, ts}`，消费者按 `cycle_id` 校验（§5.16 的边表就是它的声明源） |
+| ~~2~~ | ~~M1c 版本化缓冲~~ | ✅ **2026-12-13 已做（§5.17）**：`struct mt_cell{v,seq,ts_ns}` + `MT_CELL_PUBLISH/READ`，三个跨任务变量换成 cell；判据 `age ≤ max_age + let_prod + (jitter_c + jitter_p)`（代数恒等 + 50 µs 下限）。实测：正常批 over=0（用户态 1396 次读 / 内核 2241 次），注入 pid 晚 20 ms 时 over=249/250（用户态）、299/300（内核）。**副产物**：`g_alarm_active→watchdog` 实测 **20.00 ms**，与 §5.14 声明的 15 ms 是两个定义下的两个数（§5.17 已更正口径）。**剩余**：`cell_over` 进合并 CSV（会波及 summarize + 3 个出图脚本） |
+| **2** | **codegen 到内核那条链仍断着** | `fusion_codegen --threads` 只产 pthread；`.ko` 那条路的 manifest 指向**手写** demo。M1b 只自动了"表"，没自动"任务发现 + 生成可编译任务集"。要做：让 codegen 直接产出 `struct plc_let_job[]` + 任务体，走现有 ignite。风险在 Pass 对 `job->fn` 函数指针表的处理（现靠 `PLC_FUSION_UNMAPPED_POLICY=keep`） |
 
 ---
 

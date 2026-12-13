@@ -4,6 +4,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 #include <unistd.h>
 
 #include "plc_multitask__多任务.h"
@@ -11,13 +12,25 @@
 
 unsigned long g_mt_task_runs;
 unsigned long g_alarm_edges;
-int g_alarm_active;
-plc_fix32_t g_fused_temp;
-plc_fix32_t g_pid_output;
+/* M1c：三个跨任务变量带版本戳（见 mt_cell__版本化单元.h） */
+struct mt_cell g_alarm_active;
+struct mt_cell g_fused_temp;
+struct mt_cell g_pid_output;
+
+/* 负向测试用：把 pid 的生产推迟 N µs，验证"消费者拿到过旧数据"能被测出来。
+ * 默认 0 = 不注入。sleep 而非忙等，因为它要模拟的是"这一拍没按时提交"，
+ * 不是"算得慢"。（内核臂里 clock_nanosleep 由 Pass 映射到 plc_clock_nanosleep） */
+#ifndef MT_INJECT_PID_DELAY_US
+#define MT_INJECT_PID_DELAY_US 0
+#endif
 
 void mt_state_init(void)
 {
-	g_fused_temp = PLC_FIX32(48.0);
+	/* seq=0 表示"从未发布"：首拍读侧跳过 age 判据（启动预热），
+	 * 否则 ts_ns=0 会让第一拍算出一个天文数字的 age。 */
+	g_fused_temp.v = (int64_t)PLC_FIX32(48.0);
+	memset(&g_pid_output, 0, sizeof(g_pid_output));
+	memset(&g_alarm_active, 0, sizeof(g_alarm_active));
 }
 
 static plc_fix32_t g_sensors[4] = {
@@ -74,7 +87,7 @@ void task_sensor_fusion(void)
 	scaled = (plc_fix32_t)plc_fix_mul_i64(drift, PLC_FIX32(0.1), 32);
 
 	pthread_mutex_lock(&g_state_lock);
-	g_fused_temp = fused + scaled;
+	MT_CELL_PUBLISH(g_fused_temp, fused + scaled);
 	pthread_mutex_unlock(&g_state_lock);
 }
 
@@ -82,8 +95,18 @@ void task_pid_control(void)
 {
 	plc_fix32_t measured, err, deriv, p_term, i_term, d_term, out;
 
+#if MT_INJECT_PID_DELAY_US > 0
+	{
+		struct timespec d;
+
+		d.tv_sec = MT_INJECT_PID_DELAY_US / 1000000;
+		d.tv_nsec = (long)(MT_INJECT_PID_DELAY_US % 1000000) * 1000L;
+		clock_nanosleep(CLOCK_MONOTONIC, 0, &d, NULL);
+	}
+#endif
+
 	pthread_mutex_lock(&g_state_lock);
-	measured = g_fused_temp;
+	MT_CELL_READ(g_fused_temp, "g_fused_temp", measured);
 	pthread_mutex_unlock(&g_state_lock);
 
 	err = g_setpoint - measured;
@@ -103,10 +126,10 @@ void task_pid_control(void)
 		out = PLC_FIX32(0.0);
 
 	pthread_mutex_lock(&g_state_lock);
-	g_pid_output = out;
-	g_alarm_active =
-		(plc_fix32_cmp(measured, g_alarm_hi) > 0 ||
-		 plc_fix32_cmp(measured, g_alarm_lo) < 0) ? 1 : 0;
+	MT_CELL_PUBLISH(g_pid_output, out);
+	MT_CELL_PUBLISH(g_alarm_active,
+			(plc_fix32_cmp(measured, g_alarm_hi) > 0 ||
+			 plc_fix32_cmp(measured, g_alarm_lo) < 0) ? 1 : 0);
 	pthread_mutex_unlock(&g_state_lock);
 }
 
@@ -119,9 +142,9 @@ void task_alarm_log(void)
 	/* 三个值必须在同一把锁里取成快照：分次读会跨拍（pid 20 ms 才更新一次，
 	 * 而 alarm_log 100 ms 一轮），日志里会出现 temp 与 alarm 不同拍的组合。 */
 	pthread_mutex_lock(&g_state_lock);
-	temp = g_fused_temp;
-	out = g_pid_output;
-	alarm = g_alarm_active;
+	MT_CELL_READ(g_fused_temp, "g_fused_temp", temp);
+	MT_CELL_READ(g_pid_output, "g_pid_output", out);
+	MT_CELL_READ(g_alarm_active, "g_alarm_active", alarm);
 	pthread_mutex_unlock(&g_state_lock);
 
 	fix32_print_parts(temp, &whole, &frac2);
@@ -150,7 +173,7 @@ void task_watchdog_poll(void)
 	int alarm_now;
 
 	pthread_mutex_lock(&g_state_lock);
-	alarm_now = g_alarm_active;
+	MT_CELL_READ(g_alarm_active, "g_alarm_active", alarm_now);
 	pthread_mutex_unlock(&g_state_lock);
 
 	if (alarm_now && !last_alarm) {

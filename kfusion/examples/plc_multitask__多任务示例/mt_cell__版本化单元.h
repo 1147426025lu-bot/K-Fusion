@@ -1,0 +1,105 @@
+/*
+ * mt_cell__版本化单元.h — 跨任务共享变量的版本化单元（M1c）
+ *
+ * 为什么需要
+ * ----------
+ * M1a/M1b 把"谁读谁写、最坏滞后多少"写成了声明，但那是**算**出来的，不是
+ * **测**出来的：消费者拿到的值属于哪一拍、这一拍的数据究竟有多旧，运行时
+ * 一无所知。声明错了（改了 period 忘改 age、生产者悄悄超期）没人发现。
+ *
+ * 本单元给每个跨任务变量加三样东西：
+ *   v      值（统一存 int64，定点与 int 共用，读出按调用点类型回转）
+ *   seq    发布序号（0 = 从未发布；单调递增，回退即异常）
+ *   ts_ns  发布时刻（在真正写值的那一行取时钟）
+ *
+ * 于是"数据年龄"从声明变成可观测量：读者拿到 ts_ns，与自己的读时刻相减，
+ * 就是这一拍**实测**的 age，可与声明的 max_age 直接对照。
+ *
+ * 三个必须写死的约定
+ * ------------------
+ * 1) 时间戳在**真正发布/读取的那一行**取（clock_gettime；内核臂由 Pass 映射到
+ *    plc_ktime_get_ts）。不能用"本拍 dispatch 时刻"代替 —— 那等于假定 job 体
+ *    开头就写好值，job 体内任何前置耗时都被藏掉：注入 20 ms 延迟时会得出
+ *    "age 只涨 27 µs" 的假象（本轮实测踩过）。代价是每次多一次时钟读取，
+ *    约 20–40 ns，相对 let 预算可忽略。
+ * 2) 归属名取 plc_let_current_job()，不允许调用点自报。job 名写错在编译期
+ *    发现不了，只能靠运行时真值。
+ * 3) seq 在最后写。读者按 seq→值→seq 双读判撕裂：两次 seq 不同说明读到
+ *    半新半旧（生产者抢占/多核），这种读不能当有效样本，单独计 torn。
+ *
+ * 判据（上界为什么是 max_age + let + 双方抖动）
+ * --------------------------------------------
+ * 声明的 max_age 按 LET 提交语义算：数据到**生产者 let 窗口结束**才可见，
+ * 即 commit = release + let。而当前实现是"算完立即发布"（exec 通常 <1 µs），
+ * 所以实测 age ≈ 声明 + 生产者 let（最坏）。这不是 bug，是"声明的提交语义"
+ * 与"实现的发布时刻"相差一个 let 预算。
+ *
+ * 再加调度抖动。dispatch_c − dispatch_p 按定义展开：
+ *     = (release_c − release_p) + (jitter_c − jitter_p)
+ * 而 |jitter_c − jitter_p| ≤ jitter_c + jitter_p，所以
+ *
+ *     实测 age <= max_age + let_prod + (jitter_c + jitter_p)
+ *
+ * 这是**代数恒等**，不是拍的阈值：抖动用运行时实测的最大值，判据自适应。
+ * 唯一的人工常数是 50 µs 下限，只为覆盖启动最初几拍（那时 jitter_max 还是 0，
+ * 而唤醒路径本来就有几十 µs 量级）。
+ *
+ * 超过它只能有一个原因，都是真故障：生产者这一拍晚提交（超期/丢拍），
+ * 或读者被推迟到别的拍。此时计 over 并报超出量。
+ */
+#ifndef MT_CELL_H
+#define MT_CELL_H
+
+#include <stdint.h>
+#include <time.h>
+
+#include "plc_fixed__定点Q.h"
+#include "plc_let__LET.h"
+
+#ifndef MT_CELL_SLACK_FLOOR_US
+#define MT_CELL_SLACK_FLOOR_US 50	/* 仅覆盖启动瞬态，见上文 */
+#endif
+
+struct mt_cell {
+	int64_t  v;
+	uint32_t seq;
+	int64_t  ts_ns;
+};
+
+static inline int64_t mt_cell_now_ns(void)
+{
+	struct timespec ts;
+
+	if (clock_gettime(CLOCK_MONOTONIC, &ts) != 0)
+		return 0;
+	return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
+}
+
+/* 生产者：值 → 时间戳 → 序号（序号最后写，读者见 seq 变即三项已就绪） */
+#define MT_CELL_PUBLISH(c, val) do {					\
+	(c).v = (int64_t)(val);						\
+	(c).ts_ns = mt_cell_now_ns();					\
+	(c).seq = (c).seq + 1u;						\
+} while (0)
+
+/* 消费者：seq → 值/时间戳 → seq，双读判撕裂后交运行时记账 */
+#define MT_CELL_READ(c, nm, out) do {					\
+	uint32_t _mt_s0 = (c).seq;					\
+	int64_t  _mt_v = (c).v;						\
+	int64_t  _mt_ts = (c).ts_ns;					\
+	uint32_t _mt_s1 = (c).seq;					\
+	(out) = (__typeof__(out))_mt_v;					\
+	mt_cell_observe((nm), plc_let_current_job(), _mt_ts, _mt_s0, _mt_s1, \
+			mt_cell_now_ns());				\
+} while (0)
+
+/* 读侧记账：按 (var, cons) 找到声明边，累加计数与最大 age。
+ * seq0 == 0 表示从未发布（启动预热），不计 age；seq0 != seq1 计 torn。 */
+void mt_cell_observe(const char *var, const char *cons,
+		     int64_t ts_ns, uint32_t seq0, uint32_t seq1,
+		     int64_t now_ns);
+
+/* 汇总一行（MtCell: ...），无违规时也应打印，避免"没打印 = 没跑"的歧义。 */
+void mt_cell_print_summary(void);
+
+#endif /* MT_CELL_H */

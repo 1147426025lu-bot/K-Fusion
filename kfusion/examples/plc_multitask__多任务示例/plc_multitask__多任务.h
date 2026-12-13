@@ -7,6 +7,7 @@
 #include <pthread.h>
 #include "plc_fixed__定点Q.h"
 #include "plc_let__LET.h"
+#include "mt_cell__版本化单元.h"
 
 #define MT_MAX_PRIO     8
 #define MT_TASK_COUNT   4
@@ -37,14 +38,17 @@ struct mt_dep_edge {
 #define MT_RUN_LOOPS    500
 #endif
 
-/* 全局状态（manifest 导出） */
+/* 全局状态（manifest 导出）
+ *
+ * M1c 起三个跨任务变量是版本化单元（值 + 发布序号 + 发布时刻），不再是裸标量：
+ * 消费者能拿到"这一拍的数据是哪一拍产的"，运行时据此实测数据年龄。 */
 extern volatile int shutdown;
 extern unsigned long g_mt_tick;
 extern unsigned long g_mt_task_runs;
 extern unsigned long g_alarm_edges;
-extern int g_alarm_active;
-extern plc_fix32_t g_fused_temp;
-extern plc_fix32_t g_pid_output;
+extern struct mt_cell g_alarm_active;
+extern struct mt_cell g_fused_temp;
+extern struct mt_cell g_pid_output;
 
 extern pthread_mutex_t g_state_lock;
 extern struct plc_let_runtime g_mt_let;
