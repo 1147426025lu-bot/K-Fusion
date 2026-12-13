@@ -1108,6 +1108,17 @@ expect_grep "汇总出「构建身份」节" "$(cat "$TMP/fp_sum.md")" "构建�
 expect_grep "fused 的 sha 被读出来（前 16 位）" "$(cat "$TMP/fp_sum.md")" "${FP_SHA:0:16}"
 expect_grep "userspace 的空被读成「不适用」而非缺失" "$(cat "$TMP/fp_sum.md")" "不适用"
 
+# 批内出现两个 sha = 中途重建过 → 这批不能当一次实验。整条判据就值这一句
+DUP_CSV="$TMP/fp_dup.csv"
+DUP_SHA="$(printf 'a%.0s' $(seq 1 64))"
+{
+    head -n 1 "$FP_CSV"
+    sed -n 2p "$FP_CSV"
+    sed -n 2p "$FP_CSV" | awk -F, -v s="$DUP_SHA" 'BEGIN{OFS=","}{$16=s; print}'
+} >"$DUP_CSV"
+expect_rc "混了两个 sha 的批次也能汇总" 0 "$PY" "$PSUM" --csv "$DUP_CSV" --out "$TMP/fp_dup.md"
+expect_grep "批内两个 sha ⇒ 喊「不止一个」" "$(cat "$TMP/fp_dup.md")" "不止一个"
+
 # 静态接线：批次脚本必须真把该臂的 .ko 传给 CSV
 expect_grep "run_paper_multitask 只给 fused 臂传 .ko" \
     "$(cat "$PMT")" 'ko_for_row="$KO"' 'paper_append_csv "$CSV"' '"$ko_for_row"'

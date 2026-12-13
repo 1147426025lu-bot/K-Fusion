@@ -1262,6 +1262,67 @@ M1c 口径把"声明提交时刻 vs 实现发布时刻"写清楚，否则等于�
 
 ---
 
+### 5.21 批次产物的指纹进 CSV：审计从"特征反推"变成"一次比对"（M5，2026-12-13）
+
+**§5.15 的审计有四次是同一件事。** 每批数据跑完，都要重新回答"这堆数字是哪份源码
+构建的 `.ko` 跑出来的"。当时能用的四条证据是：两批之间没有 `.c` 变更、每批单一 `run_id`、
+`.ko` 里有三个 fail-loud 特征、用当时源码复建得到**同样的字节数**。这套推理救下了
+12-08 / 12-12 两批，但它有两个结构性弱点：① 每批都要重做一遍；② 字节数相同**不能**
+排除"两个不同版本恰好同长"——`.ko` 的大小对代码改动非常不敏感（§5.19 改一个常量只差 8 B）。
+
+**改法：把指纹写进每一行。** CSV 末尾加 `ko_sha256` / `ko_size`，`paper_append_csv` 的
+第 11 参收该臂的被测产物路径。审计于是退化成一句：**同批次内 fused 各行的 sha 必须唯一，
+且等于该提交源码构建出的 sha**。只要有一个格子不同，就是中途重建过。
+
+四个设计约束，每个都对应一个会静默失效的坑：
+
+| 约束 | 为什么 | 背后的坑 |
+|---|---|---|
+| 每格现算，不缓存 | 中途重建会在**同一批次**里留下两个 sha | 缓存成批次常量 ⇒ 恰好把要抓的信号抹平 |
+| 空 = 不适用，不是未知 | userspace 臂没有 `.ko` | 把空当 0 或当"缺数据"都会让汇总说谎 |
+| 旧表头**不补列**，且要喊出来 | 按位置读的脚本会整体错位 | 静默丢指纹 ⇒ 以为记了，其实没记 |
+| sha 只认 64 位小写十六进制 | GNU coreutils 在 Windows 路径下给**整行**加前缀 `\` | 63 位 + 前导 `\` 的"sha"看着像真的 |
+
+第 2、3 条在汇总侧各有一个反向判据：整批全空 ⇒ 标"迁移前旧批次"（不许再声称"一个 sha"）；
+批内有值而某行空 ⇒ 标"该格漏记"（这是真问题，不是历史）。批内两个 sha ⇒ 整批作废。
+
+**一个把门禁关掉的写法。** 表头判定最初写成 `head -n 1 f | grep -q ko_sha256`。在
+`set -o pipefail` 下，`grep -q` 命中即退，`head` 可能吃 SIGPIPE，**整条管道返回非 0**，
+于是 `if` 判成"没有这两列"——指纹一列不写，脚本却一切正常、不报错。改用 bash 内置
+`IFS= read -r hdr <"$f"` 后无子进程可失败。这和 `FORCE_REBUILD_KERNEL_O=0`（§5.14）
+是同一类错误：**门禁自己失效时，比没有门禁更危险。**
+
+**历史数据怎么处理。** 唯一允许的原地变更：表头补两列、每行补两个空字段。写回前逐行核对
+"前 15 列拼接后完全相同"，不通过就整批放弃；`newline=""` 写文件——Windows 的文本模式会把
+`\n` 翻成 `\r\n`，让"只加两个字段"变成 61 行全改（第一次就踩到了，`git diff` 61/61）。
+所有消费者（`paper_summarize_multitask`、`paper_plot_results`）都是 `DictReader`，已核过，
+没有按位置读的。
+
+**证据（Pi4B / 5.15.49-rt47 / performance 1.8 GHz / CPU3；烟测格，只验通路不验时延）。**
+
+| 判据 | 观测 | 结论 |
+|---|---|---|
+| 真 `.ko` vs CSV | 板端 `sha256sum test/plc_multitask_mod.ko` = `53aced4d…7b74`、106552 B；CSV 行 `ko_sha256` / `ko_size` 逐字相同，`NF=17` | 写进去的是真指纹，不是占位 |
+| userspace 臂 | 同一脚本、同一 CSV 结构，`BASELINES=userspace` | 两列 `,,` 留空 —— 空 = 不适用 |
+| 批内两个 sha | 把一行 sha 改成 64 个 `a` 再汇总 | 输出「**fused 在同一批次里用了不止一个 `.ko`** —— 中途重建过，这批不能当一次实验用」 |
+| 迁移不动数字 | 正式 `paper_multitask_merged.csv` 60 行 | 迁移后逐行前缀比对全等、行数 61→61、二次干跑报"跳过"（幂等） |
+| 回归 | 板上全量自测 | **185 / 0**（第 38 节新增 22 项） |
+
+**仍然没有的。** ① userspace 臂的**二进制**没有指纹（它的身份只能由提交号确定），
+所以"userspace 与 fused 是不是同一份源码"仍要靠提交号；② 迁移前 60 行永久空白，
+那批数据仍只能用 §5.15 那套推理；③ 指纹只证明"跑的是这个 `.ko`"，不证明"这个 `.ko`
+是从某提交构建的"——后者要靠构建侧把提交号写进产物（§6 第 6 项）。
+
+- 脚本：`scripts/paper/paper_common__论文公共.sh`（`paper_sha256_file` / `paper_append_csv`）
+- 批次：`scripts/paper/run_paper_multitask__论文多任务.sh`（`MT_CSV` 可改写目标）
+- 迁移：`scripts/paper/csv_fp_migrate__补指纹列.py`（干跑默认，`--apply` 才写）
+- 汇总：`scripts/paper/paper_summarize_multitask__多任务汇总.py`（「构建身份」表）
+- 自测：`fusion_selftest__自测.sh` 第 38 节
+- 报告：`results/paper/RESULT__批次ko指纹入CSV_M5_20261213.md`
+
+
+---
+
 ## 6. 缺口与下一步（按性价比排序）
 
 
@@ -1282,7 +1343,7 @@ M1c 口径把"声明提交时刻 vs 实现发布时刻"写清楚，否则等于�
 | ~~9~~ | ~~负载 × 多任务 A 档~~ | ✅ **2026-12-08 已做（§5.12）**：6 job / 1 ms 主周期 / 单核cyclic executive，三臂（userspace FIFO99 / fused FIFO99 / fused CFS）× soak/stress × 3 轮 × 130 s。fused 的 p50 低 23–29%、p99.9 低 21–23%，6 格全同向（Bonferroni 后 0.031）；`fused_cfs/fused` = 2.07–2.38×（p50）。<br>✅ **2026-12-12 已补（§5.13）**：多任务 × §5.11 的 5 档工作集梯度，3 臂 × 5 档 × 2 轮。台阶仍在 `l2_512k`；fused/userspace 的 p50 比全程 0.59–0.70 **不收窄**（与单任务 6.4×→4.3× 相反，因两臂共用唤醒骨架）。**剩余**：C 档内核态高精度多任务 |
 | ~~1~~ | ~~多任务数据依赖显式化~~ | ✅ **2026-12-12 已做（§5.14，M1a）**：5 条跨任务边写成 `(var, prod, cons, max_age)` 声明 + `mt_job_io[]` 读写表，`mt_dep_check_config()` 在 `mt_let_setup()` 里 fail-closed（漏登/age 不符/RM 违反 → 拒启动）；C 与 Python 两份独立实现互校。查出两个真缺陷：`pid→watchdog` 的 `g_alarm_active` 最坏 **15 ms 陈旧**（3 个看门狗周期）、FP 违反 RM（watchdog 5 ms 排在 sensor 10 ms 之后）。A/B（`-DMT_LEGACY_PRIO` 单变量）证明重排不伤 late、exec 最紧仍有 136× 余量 |
 | ~~1~~ | ~~两批多任务数据的 .ko 审计~~ | ✅ **2026-12-13 已做（§5.15）**：两批之间无内核代码变更（`05d1a43` 零 C 源）；每批单一 `run_id`、提交发生在批次结束后；`.ko` 含 `ff8fa53` 引入的三个 fail-loud 特征（`fused_prio` 参数 / 5 列 trace / `chunk_us` 参数）；用 `ff8fa53` 源码复建得 `.ko` **88480 B**、sha `a1b6dace…`，同条件复现 p50 **7.25**（记录 7.45）、abs_max **21.84**（记录 22.7）。**结论：数据可信，不重跑。** 改进项：批次把 `.ko` sha256 写进 CSV 新列 |
-| **2** | **批次产物未记 `.ko` 指纹** | `run_paper_multitask` 只在 stdout 打印字节数，不进 CSV。加 `ko_sha256` / `ko_size` 列，审计不必再靠"特征反推 + 单 run_id"推断 |
+| ~~2~~ | ~~批次产物未记 `.ko` 指纹~~ | ✅ **2026-12-13 已做（§5.21，M5）**：CSV 末尾两列 `ko_sha256` / `ko_size`，每格现算（批内出现两个 sha = 中途重建，整批作废）；旧表头**不补列**并喊出来（按位置读会错位）；历史 60 行原地补空字段、前 15 列逐行原样；汇总出「构建身份」表并区分"迁移前未记录"与"该格漏记"。板端烟测：CSV 里的 sha 与 `sha256sum test/plc_multitask_mod.ko` 逐字相同（106552 B / `53aced4d…`）；全量自测 **185/0**。**剩余**：userspace 臂的二进制无指纹；迁移前 60 行永久空白；"`.ko` ← 某提交"仍要靠构建侧写提交号（§6 第 6 项） |
 | ~~1~~ | ~~多任务依赖靠手写两张表~~ | ✅ **2026-12-13 已做（§5.16，M1b）**：`ir/mt_contract__任务契约抽取.py` 从任务函数体抽出读写集合、自动配边、按 period/phase/let 算 age，生成 `mt_contract_generated__…h`；调度器里的 `mt_job_io[]`/`mt_dep_edges[]` 手写表删除。`--check` 是与入库生成头的漂移门禁（注入未声明的读 → `rc=1`）。交替 A/B：周期逐 job 全等、p50 差 <5%、每拍组合分布 8%（800 µs/1 ms 边界二值化）。**剩余**：多写者仲裁（现 R5 直接拒） |
 | ~~2~~ | ~~M1c 版本化缓冲~~ | ✅ **2026-12-13 已做（§5.17）**：`struct mt_cell{v,seq,ts_ns}` + `MT_CELL_PUBLISH/READ`，三个跨任务变量换成 cell；判据 `age ≤ max_age + let_prod + (jitter_c + jitter_p)`（代数恒等 + 50 µs 下限）。实测：正常批 over=0（用户态 1396 次读 / 内核 2241 次），注入 pid 晚 20 ms 时 over=249/250（用户态）、299/300（内核）。**副产物**：`g_alarm_active→watchdog` 实测 **20.00 ms**，与 §5.14 声明的 15 ms 是两个定义下的两个数（§5.17 已更正口径）。**剩余**：`cell_over` 进合并 CSV（会波及 summarize + 3 个出图脚本） |
 | ~~2~~ | ~~codegen 到内核那条链仍断着~~ | ✅ **2026-12-13 已做（§5.18，M2）**：`fusion_codegen --mt-jobs-out` 从 `mt_jobs.plan.json` 生成 `mt_jobs_generated__任务时序表.h`，scheduler.c 里的手写 `mt_let_jobs[]` 删除；`--mt-jobs-check` 是漂移门禁（改 plan 不重生成 → rc=1）。`.ko` **102664 B**，`strings` 命中 plan 指纹 `mt-jobs:2e3d1aa129c4c6bb`（old 臂 0 命中）；交替 A/B 6 轮 over/torn/undeclared/let_overrun 全 0、逐边年龄差 ≤2 µs。**剩余**：任务体仍手写（plan 表达不了 PID/融合/告警）；`kf_task_desc` 的 `deadline/exec_budget` 两字段仍未加（`let_read/let_write` 已由 §5.20 补上） |

@@ -1,0 +1,457 @@
+[108513.678041] PLCFusion: loaded generic host (run_main=1, entry=main)
+[108513.678080] PLCFusion: worker policy=FIFO prio=99 cpu=3
+[108513.678090] PLCFusion: running fused main() argc=1
+[108513.678099] mt-jobs: source=mt-jobs:d906a3f1c5a5cc1c jobs=6
+[108513.678102] mt-dep: 5 条数据边已声明，RM 顺序成立，检查通过
+[108513.678104] mt-let: 6 个 job 都有 let 判据（最紧 supervisor=800.000 us）
+[108513.678109] mt: start STRICT LET 6 jobs (loops=until-shutdown)
+[108513.763268] mt: tick=85 temp=49.43 pid=0 alarm=0
+[108513.863268] mt: tick=185 temp=49.45 pid=0 alarm=0
+[108513.963269] mt: tick=285 temp=49.47 pid=1 alarm=0
+[108514.063271] mt: tick=385 temp=49.50 pid=1 alarm=0
+[108514.163273] mt: tick=485 temp=49.52 pid=1 alarm=0
+[108514.263274] mt: tick=585 temp=49.54 pid=1 alarm=0
+[108514.363275] mt: tick=685 temp=49.56 pid=1 alarm=0
+[108514.463277] mt: tick=785 temp=49.59 pid=1 alarm=0
+[108514.563278] mt: tick=885 temp=49.61 pid=1 alarm=0
+[108514.663280] mt: tick=985 temp=49.63 pid=1 alarm=0
+[108514.763281] mt: tick=1085 temp=49.65 pid=1 alarm=0
+[108514.863283] mt: tick=1185 temp=49.68 pid=1 alarm=0
+[108514.963284] mt: tick=1285 temp=49.70 pid=1 alarm=0
+[108515.063286] mt: tick=1385 temp=49.72 pid=1 alarm=0
+[108515.163287] mt: tick=1485 temp=49.74 pid=1 alarm=0
+[108515.263290] mt: tick=1585 temp=49.77 pid=1 alarm=0
+[108515.363291] mt: tick=1685 temp=49.79 pid=1 alarm=0
+[108515.463292] mt: tick=1785 temp=49.81 pid=1 alarm=0
+[108515.563293] mt: tick=1885 temp=49.83 pid=1 alarm=0
+[108515.663295] mt: tick=1985 temp=49.86 pid=1 alarm=0
+[108515.763297] mt: tick=2085 temp=49.88 pid=1 alarm=0
+[108515.863298] mt: tick=2185 temp=49.90 pid=1 alarm=0
+[108515.963299] mt: tick=2285 temp=49.92 pid=1 alarm=0
+[108516.063301] mt: tick=2385 temp=49.95 pid=1 alarm=0
+[108516.163303] mt: tick=2485 temp=49.97 pid=1 alarm=0
+[108516.263304] mt: tick=2585 temp=49.99 pid=1 alarm=0
+[108516.363305] mt: tick=2685 temp=50.01 pid=1 alarm=0
+[108516.463307] mt: tick=2785 temp=50.04 pid=1 alarm=0
+[108516.563308] mt: tick=2885 temp=50.06 pid=1 alarm=0
+[108516.663310] mt: tick=2985 temp=50.08 pid=1 alarm=0
+[108516.663319] mt: heap_stats runs=483 tick=2985
+[108516.763311] mt: tick=3085 temp=50.10 pid=1 alarm=0
+[108516.863313] mt: tick=3185 temp=50.13 pid=1 alarm=0
+[108516.963314] mt: tick=3285 temp=50.15 pid=1 alarm=0
+[108517.063316] mt: tick=3385 temp=50.17 pid=1 alarm=0
+[108517.163317] mt: tick=3485 temp=50.19 pid=1 alarm=0
+[108517.263319] mt: tick=3585 temp=50.22 pid=1 alarm=0
+[108517.363320] mt: tick=3685 temp=50.24 pid=1 alarm=0
+[108517.463322] mt: tick=3785 temp=50.26 pid=1 alarm=0
+[108517.563323] mt: tick=3885 temp=50.28 pid=1 alarm=0
+[108517.663325] mt: tick=3985 temp=50.31 pid=1 alarm=0
+[108517.763327] mt: tick=4085 temp=50.33 pid=0 alarm=0
+[108517.863333] mt: tick=4185 temp=50.35 pid=0 alarm=0
+[108517.963330] mt: tick=4285 temp=50.37 pid=0 alarm=0
+[108518.063331] mt: tick=4385 temp=50.40 pid=0 alarm=0
+[108518.163334] mt: tick=4485 temp=50.42 pid=0 alarm=0
+[108518.263334] mt: tick=4585 temp=50.44 pid=0 alarm=0
+[108518.363336] mt: tick=4685 temp=50.46 pid=0 alarm=0
+[108518.463339] mt: tick=4785 temp=50.49 pid=0 alarm=0
+[108518.563339] mt: tick=4885 temp=50.51 pid=0 alarm=0
+[108518.663341] mt: tick=4985 temp=50.53 pid=0 alarm=0
+[108518.763342] mt: tick=5085 temp=50.55 pid=0 alarm=0
+[108518.863344] mt: tick=5185 temp=50.58 pid=0 alarm=0
+[108518.963346] mt: tick=5285 temp=50.60 pid=0 alarm=0
+[108519.063347] mt: tick=5385 temp=50.62 pid=0 alarm=0
+[108519.163348] mt: tick=5485 temp=50.64 pid=0 alarm=0
+[108519.263350] mt: tick=5585 temp=50.67 pid=0 alarm=0
+[108519.363351] mt: tick=5685 temp=50.69 pid=0 alarm=0
+[108519.463353] mt: tick=5785 temp=50.71 pid=0 alarm=0
+[108519.563355] mt: tick=5885 temp=50.73 pid=0 alarm=0
+[108519.663356] mt: tick=5985 temp=50.76 pid=0 alarm=0
+[108519.763357] mt: tick=6085 temp=50.78 pid=0 alarm=0
+[108519.863359] mt: tick=6185 temp=50.80 pid=0 alarm=0
+[108519.963360] mt: tick=6285 temp=50.82 pid=0 alarm=0
+[108520.063362] mt: tick=6385 temp=50.85 pid=0 alarm=0
+[108520.163363] mt: tick=6485 temp=50.87 pid=0 alarm=0
+[108520.163374] mt: heap_stats runs=1050 tick=6485
+[108520.263365] mt: tick=6585 temp=50.89 pid=0 alarm=0
+[108520.363366] mt: tick=6685 temp=50.91 pid=0 alarm=0
+[108520.463368] mt: tick=6785 temp=50.94 pid=0 alarm=0
+[108520.563368] mt: tick=6885 temp=50.96 pid=0 alarm=0
+[108520.663369] mt: tick=6985 temp=50.98 pid=0 alarm=0
+[108520.763371] mt: tick=7085 temp=51.00 pid=0 alarm=0
+[108520.863372] mt: tick=7185 temp=51.03 pid=0 alarm=0
+[108520.963373] mt: tick=7285 temp=51.05 pid=0 alarm=0
+[108521.063375] mt: tick=7385 temp=51.07 pid=0 alarm=0
+[108521.163376] mt: tick=7485 temp=51.09 pid=0 alarm=0
+[108521.263378] mt: tick=7585 temp=51.12 pid=0 alarm=0
+[108521.363380] mt: tick=7685 temp=51.14 pid=0 alarm=0
+[108521.463381] mt: tick=7785 temp=51.16 pid=0 alarm=0
+[108521.563382] mt: tick=7885 temp=51.18 pid=0 alarm=0
+[108521.663386] mt: tick=7985 temp=51.21 pid=0 alarm=0
+[108521.763386] mt: tick=8085 temp=51.23 pid=0 alarm=0
+[108521.863388] mt: tick=8185 temp=51.25 pid=0 alarm=0
+[108521.963389] mt: tick=8285 temp=51.27 pid=0 alarm=0
+[108522.063391] mt: tick=8385 temp=51.30 pid=0 alarm=0
+[108522.163392] mt: tick=8485 temp=51.32 pid=0 alarm=0
+[108522.263394] mt: tick=8585 temp=51.34 pid=0 alarm=0
+[108522.363395] mt: tick=8685 temp=51.36 pid=0 alarm=0
+[108522.463397] mt: tick=8785 temp=51.39 pid=0 alarm=0
+[108522.563398] mt: tick=8885 temp=51.41 pid=0 alarm=0
+[108522.663400] mt: tick=8985 temp=51.43 pid=0 alarm=0
+[108522.763401] mt: tick=9085 temp=51.45 pid=0 alarm=0
+[108522.863403] mt: tick=9185 temp=51.48 pid=0 alarm=0
+[108522.963404] mt: tick=9285 temp=51.50 pid=0 alarm=0
+[108523.063406] mt: tick=9385 temp=51.52 pid=0 alarm=0
+[108523.163407] mt: tick=9485 temp=51.54 pid=0 alarm=0
+[108523.263409] mt: tick=9585 temp=51.57 pid=0 alarm=0
+[108523.363410] mt: tick=9685 temp=51.59 pid=0 alarm=0
+[108523.463412] mt: tick=9785 temp=51.61 pid=0 alarm=0
+[108523.563413] mt: tick=9885 temp=51.63 pid=0 alarm=0
+[108523.663415] mt: tick=9985 temp=51.66 pid=0 alarm=0
+[108523.663425] mt: heap_stats runs=1617 tick=9985
+[108523.763417] mt: tick=10085 temp=51.68 pid=0 alarm=0
+[108523.863419] mt: tick=10185 temp=51.70 pid=0 alarm=0
+[108523.963420] mt: tick=10285 temp=51.72 pid=0 alarm=0
+[108524.063421] mt: tick=10385 temp=51.75 pid=0 alarm=0
+[108524.163423] mt: tick=10485 temp=51.77 pid=0 alarm=0
+[108524.263425] mt: tick=10585 temp=51.79 pid=0 alarm=0
+[108524.363426] mt: tick=10685 temp=51.81 pid=0 alarm=0
+[108524.463428] mt: tick=10785 temp=51.84 pid=0 alarm=0
+[108524.563429] mt: tick=10885 temp=51.86 pid=0 alarm=0
+[108524.663431] mt: tick=10985 temp=51.88 pid=0 alarm=0
+[108524.763432] mt: tick=11085 temp=51.90 pid=0 alarm=0
+[108524.863435] mt: tick=11185 temp=51.93 pid=0 alarm=0
+[108524.963435] mt: tick=11285 temp=51.95 pid=0 alarm=0
+[108525.063436] mt: tick=11385 temp=51.97 pid=0 alarm=0
+[108525.163438] mt: tick=11485 temp=51.99 pid=0 alarm=0
+[108525.263440] mt: tick=11585 temp=52.02 pid=0 alarm=0
+[108525.363441] mt: tick=11685 temp=52.04 pid=0 alarm=0
+[108525.463442] mt: tick=11785 temp=52.06 pid=0 alarm=0
+[108525.563444] mt: tick=11885 temp=52.08 pid=0 alarm=0
+[108525.663445] mt: tick=11985 temp=52.11 pid=0 alarm=0
+[108525.763447] mt: tick=12085 temp=52.13 pid=0 alarm=0
+[108525.863448] mt: tick=12185 temp=52.15 pid=0 alarm=0
+[108525.963450] mt: tick=12285 temp=52.17 pid=0 alarm=0
+[108526.063451] mt: tick=12385 temp=52.20 pid=0 alarm=0
+[108526.163453] mt: tick=12485 temp=52.22 pid=0 alarm=0
+[108526.263454] mt: tick=12585 temp=52.24 pid=0 alarm=0
+[108526.363456] mt: tick=12685 temp=52.26 pid=0 alarm=0
+[108526.463457] mt: tick=12785 temp=52.29 pid=0 alarm=0
+[108526.563459] mt: tick=12885 temp=52.31 pid=0 alarm=0
+[108526.663460] mt: tick=12985 temp=52.33 pid=0 alarm=0
+[108526.763462] mt: tick=13085 temp=52.35 pid=0 alarm=0
+[108526.863463] mt: tick=13185 temp=52.38 pid=0 alarm=0
+[108526.963465] mt: tick=13285 temp=52.40 pid=0 alarm=0
+[108527.063466] mt: tick=13385 temp=52.42 pid=0 alarm=0
+[108527.163468] mt: tick=13485 temp=52.44 pid=0 alarm=0
+[108527.163478] mt: heap_stats runs=2184 tick=13485
+[108527.263469] mt: tick=13585 temp=52.47 pid=0 alarm=0
+[108527.363471] mt: tick=13685 temp=52.49 pid=0 alarm=0
+[108527.463473] mt: tick=13785 temp=52.51 pid=0 alarm=0
+[108527.563474] mt: tick=13885 temp=52.53 pid=0 alarm=0
+[108527.663475] mt: tick=13985 temp=52.56 pid=0 alarm=0
+[108527.763477] mt: tick=14085 temp=52.58 pid=0 alarm=0
+[108527.863478] mt: tick=14185 temp=52.60 pid=0 alarm=0
+[108527.963480] mt: tick=14285 temp=52.62 pid=0 alarm=0
+[108528.063482] mt: tick=14385 temp=52.65 pid=0 alarm=0
+[108528.163483] mt: tick=14485 temp=52.67 pid=0 alarm=0
+[108528.263483] mt: tick=14585 temp=52.69 pid=0 alarm=0
+[108528.363485] mt: tick=14685 temp=52.71 pid=0 alarm=0
+[108528.463486] mt: tick=14785 temp=52.74 pid=0 alarm=0
+[108528.563488] mt: tick=14885 temp=52.76 pid=0 alarm=0
+[108528.663489] mt: tick=14985 temp=52.78 pid=0 alarm=0
+[108528.763491] mt: tick=15085 temp=52.80 pid=0 alarm=0
+[108528.863492] mt: tick=15185 temp=52.83 pid=0 alarm=0
+[108528.963494] mt: tick=15285 temp=52.85 pid=0 alarm=0
+[108529.063495] mt: tick=15385 temp=52.87 pid=0 alarm=0
+[108529.163497] mt: tick=15485 temp=52.89 pid=0 alarm=0
+[108529.263498] mt: tick=15585 temp=52.92 pid=0 alarm=0
+[108529.363500] mt: tick=15685 temp=52.94 pid=0 alarm=0
+[108529.463501] mt: tick=15785 temp=52.96 pid=0 alarm=0
+[108529.563502] mt: tick=15885 temp=52.98 pid=0 alarm=0
+[108529.663504] mt: tick=15985 temp=53.01 pid=0 alarm=0
+[108529.763505] mt: tick=16085 temp=53.03 pid=0 alarm=0
+[108529.863507] mt: tick=16185 temp=53.05 pid=0 alarm=0
+[108529.963508] mt: tick=16285 temp=53.07 pid=0 alarm=0
+[108530.063510] mt: tick=16385 temp=53.10 pid=0 alarm=0
+[108530.163511] mt: tick=16485 temp=53.12 pid=0 alarm=0
+[108530.263513] mt: tick=16585 temp=53.14 pid=0 alarm=0
+[108530.363514] mt: tick=16685 temp=53.16 pid=0 alarm=0
+[108530.463516] mt: tick=16785 temp=53.19 pid=0 alarm=0
+[108530.563517] mt: tick=16885 temp=53.21 pid=0 alarm=0
+[108530.663519] mt: tick=16985 temp=53.23 pid=0 alarm=0
+[108530.663528] mt: heap_stats runs=2751 tick=16985
+[108530.763520] mt: tick=17085 temp=53.25 pid=0 alarm=0
+[108530.863522] mt: tick=17185 temp=53.28 pid=0 alarm=0
+[108530.963523] mt: tick=17285 temp=53.30 pid=0 alarm=0
+[108531.063524] mt: tick=17385 temp=53.32 pid=0 alarm=0
+[108531.163526] mt: tick=17485 temp=53.34 pid=0 alarm=0
+[108531.263529] mt: tick=17585 temp=53.37 pid=0 alarm=0
+[108531.363531] mt: tick=17685 temp=53.39 pid=0 alarm=0
+[108531.463532] mt: tick=17785 temp=53.41 pid=0 alarm=0
+[108531.563534] mt: tick=17885 temp=53.43 pid=0 alarm=0
+[108531.663535] mt: tick=17985 temp=53.46 pid=0 alarm=0
+[108531.763537] mt: tick=18085 temp=53.48 pid=0 alarm=0
+[108531.863538] mt: tick=18185 temp=53.50 pid=0 alarm=0
+[108531.963540] mt: tick=18285 temp=53.52 pid=0 alarm=0
+[108532.063541] mt: tick=18385 temp=53.55 pid=0 alarm=0
+[108532.163543] mt: tick=18485 temp=53.57 pid=0 alarm=0
+[108532.263544] mt: tick=18585 temp=53.59 pid=0 alarm=0
+[108532.363546] mt: tick=18685 temp=53.61 pid=0 alarm=0
+[108532.463547] mt: tick=18785 temp=53.64 pid=0 alarm=0
+[108532.563549] mt: tick=18885 temp=53.66 pid=0 alarm=0
+[108532.663550] mt: tick=18985 temp=53.68 pid=0 alarm=0
+[108532.763552] mt: tick=19085 temp=53.70 pid=0 alarm=0
+[108532.863553] mt: tick=19185 temp=53.73 pid=0 alarm=0
+[108532.963555] mt: tick=19285 temp=53.75 pid=0 alarm=0
+[108533.063556] mt: tick=19385 temp=53.77 pid=0 alarm=0
+[108533.163558] mt: tick=19485 temp=53.79 pid=0 alarm=0
+[108533.263559] mt: tick=19585 temp=53.82 pid=0 alarm=0
+[108533.363561] mt: tick=19685 temp=53.84 pid=0 alarm=0
+[108533.463562] mt: tick=19785 temp=53.86 pid=0 alarm=0
+[108533.563564] mt: tick=19885 temp=53.88 pid=0 alarm=0
+[108533.663565] mt: tick=19985 temp=53.91 pid=0 alarm=0
+[108533.687805] mt: exit tick=20009 task_runs=3241 alarm=0 temp=53 pid=0
+[108533.687821] MtSummary: baseline=fused abs_max_ns=38623 min_ns=-38623 max_ns=38623 cycles=20010 task_runs=3241 alarm_edges=0 jobs=6 let=strict exit=0
+[108533.687826] MtTrace: entries=27253
+[108533.687828] MtCell: reads=5599 torn=0 over=0 undeclared=0 edges=5
+[108533.687831] MtCellEdge: g_alarm_active pid_control->alarm_log reads=200 age_max_us=15005 limit_us=15050 over=0 excess_max_us=0
+[108533.687836] MtCellEdge: g_alarm_active pid_control->watchdog reads=3999 age_max_us=20013 limit_us=20059 over=0 excess_max_us=0
+[108533.687839] MtCellEdge: g_fused_temp sensor_fusion->alarm_log reads=200 age_max_us=0 limit_us=10050 over=0 excess_max_us=0
+[108533.687843] MtCellEdge: g_fused_temp sensor_fusion->pid_control reads=1000 age_max_us=5017 limit_us=5053 over=0 excess_max_us=0
+[108533.687846] MtCellEdge: g_pid_output pid_control->alarm_log reads=200 age_max_us=15004 limit_us=15050 over=0 excess_max_us=0
+[108533.687851] MtWin: job=sensor_fusion read_lim_us=0 write_lim_us=500 read_off_max_us=0 write_off_max_us=27 order_violation=0 read_late=0 write_late=0
+[108533.687855] MtWin: job=pid_control read_lim_us=100 write_lim_us=200 read_off_max_us=27 write_off_max_us=28 order_violation=0 read_late=0 write_late=0
+[108533.687859] MtWin: job=watchdog read_lim_us=100 write_lim_us=0 read_off_max_us=33 write_off_max_us=0 order_violation=0 read_late=0 write_late=0
+[108533.687863] MtWin: job=alarm_log read_lim_us=300 write_lim_us=0 read_off_max_us=16 write_off_max_us=0 order_violation=0 read_late=0 write_late=0
+[108533.687866] MtWinTotal: declared=4/6 order_violation=0 read_late=0 write_late=0
+[108533.687870] LetSummary: baseline=fused jobs=6 releases=27253 let_overrun=0 deadline_miss=0 skipped=0 release_jitter_max_ns=38623 win_order_violation=0 win_read_late=0 win_write_late=0 exit=0
+[108533.687876] PLCFusion: fused worker done (shutdown=1)
+[108513.678041] PLCFusion: loaded generic host (run_main=1, entry=main)
+[108513.678080] PLCFusion: worker policy=FIFO prio=99 cpu=3
+[108513.678090] PLCFusion: running fused main() argc=1
+[108513.678099] mt-jobs: source=mt-jobs:d906a3f1c5a5cc1c jobs=6
+[108513.678102] mt-dep: 5 条数据边已声明，RM 顺序成立，检查通过
+[108513.678104] mt-let: 6 个 job 都有 let 判据（最紧 supervisor=800.000 us）
+[108513.678109] mt: start STRICT LET 6 jobs (loops=until-shutdown)
+[108513.763268] mt: tick=85 temp=49.43 pid=0 alarm=0
+[108513.863268] mt: tick=185 temp=49.45 pid=0 alarm=0
+[108513.963269] mt: tick=285 temp=49.47 pid=1 alarm=0
+[108514.063271] mt: tick=385 temp=49.50 pid=1 alarm=0
+[108514.163273] mt: tick=485 temp=49.52 pid=1 alarm=0
+[108514.263274] mt: tick=585 temp=49.54 pid=1 alarm=0
+[108514.363275] mt: tick=685 temp=49.56 pid=1 alarm=0
+[108514.463277] mt: tick=785 temp=49.59 pid=1 alarm=0
+[108514.563278] mt: tick=885 temp=49.61 pid=1 alarm=0
+[108514.663280] mt: tick=985 temp=49.63 pid=1 alarm=0
+[108514.763281] mt: tick=1085 temp=49.65 pid=1 alarm=0
+[108514.863283] mt: tick=1185 temp=49.68 pid=1 alarm=0
+[108514.963284] mt: tick=1285 temp=49.70 pid=1 alarm=0
+[108515.063286] mt: tick=1385 temp=49.72 pid=1 alarm=0
+[108515.163287] mt: tick=1485 temp=49.74 pid=1 alarm=0
+[108515.263290] mt: tick=1585 temp=49.77 pid=1 alarm=0
+[108515.363291] mt: tick=1685 temp=49.79 pid=1 alarm=0
+[108515.463292] mt: tick=1785 temp=49.81 pid=1 alarm=0
+[108515.563293] mt: tick=1885 temp=49.83 pid=1 alarm=0
+[108515.663295] mt: tick=1985 temp=49.86 pid=1 alarm=0
+[108515.763297] mt: tick=2085 temp=49.88 pid=1 alarm=0
+[108515.863298] mt: tick=2185 temp=49.90 pid=1 alarm=0
+[108515.963299] mt: tick=2285 temp=49.92 pid=1 alarm=0
+[108516.063301] mt: tick=2385 temp=49.95 pid=1 alarm=0
+[108516.163303] mt: tick=2485 temp=49.97 pid=1 alarm=0
+[108516.263304] mt: tick=2585 temp=49.99 pid=1 alarm=0
+[108516.363305] mt: tick=2685 temp=50.01 pid=1 alarm=0
+[108516.463307] mt: tick=2785 temp=50.04 pid=1 alarm=0
+[108516.563308] mt: tick=2885 temp=50.06 pid=1 alarm=0
+[108516.663310] mt: tick=2985 temp=50.08 pid=1 alarm=0
+[108516.663319] mt: heap_stats runs=483 tick=2985
+[108516.763311] mt: tick=3085 temp=50.10 pid=1 alarm=0
+[108516.863313] mt: tick=3185 temp=50.13 pid=1 alarm=0
+[108516.963314] mt: tick=3285 temp=50.15 pid=1 alarm=0
+[108517.063316] mt: tick=3385 temp=50.17 pid=1 alarm=0
+[108517.163317] mt: tick=3485 temp=50.19 pid=1 alarm=0
+[108517.263319] mt: tick=3585 temp=50.22 pid=1 alarm=0
+[108517.363320] mt: tick=3685 temp=50.24 pid=1 alarm=0
+[108517.463322] mt: tick=3785 temp=50.26 pid=1 alarm=0
+[108517.563323] mt: tick=3885 temp=50.28 pid=1 alarm=0
+[108517.663325] mt: tick=3985 temp=50.31 pid=1 alarm=0
+[108517.763327] mt: tick=4085 temp=50.33 pid=0 alarm=0
+[108517.863333] mt: tick=4185 temp=50.35 pid=0 alarm=0
+[108517.963330] mt: tick=4285 temp=50.37 pid=0 alarm=0
+[108518.063331] mt: tick=4385 temp=50.40 pid=0 alarm=0
+[108518.163334] mt: tick=4485 temp=50.42 pid=0 alarm=0
+[108518.263334] mt: tick=4585 temp=50.44 pid=0 alarm=0
+[108518.363336] mt: tick=4685 temp=50.46 pid=0 alarm=0
+[108518.463339] mt: tick=4785 temp=50.49 pid=0 alarm=0
+[108518.563339] mt: tick=4885 temp=50.51 pid=0 alarm=0
+[108518.663341] mt: tick=4985 temp=50.53 pid=0 alarm=0
+[108518.763342] mt: tick=5085 temp=50.55 pid=0 alarm=0
+[108518.863344] mt: tick=5185 temp=50.58 pid=0 alarm=0
+[108518.963346] mt: tick=5285 temp=50.60 pid=0 alarm=0
+[108519.063347] mt: tick=5385 temp=50.62 pid=0 alarm=0
+[108519.163348] mt: tick=5485 temp=50.64 pid=0 alarm=0
+[108519.263350] mt: tick=5585 temp=50.67 pid=0 alarm=0
+[108519.363351] mt: tick=5685 temp=50.69 pid=0 alarm=0
+[108519.463353] mt: tick=5785 temp=50.71 pid=0 alarm=0
+[108519.563355] mt: tick=5885 temp=50.73 pid=0 alarm=0
+[108519.663356] mt: tick=5985 temp=50.76 pid=0 alarm=0
+[108519.763357] mt: tick=6085 temp=50.78 pid=0 alarm=0
+[108519.863359] mt: tick=6185 temp=50.80 pid=0 alarm=0
+[108519.963360] mt: tick=6285 temp=50.82 pid=0 alarm=0
+[108520.063362] mt: tick=6385 temp=50.85 pid=0 alarm=0
+[108520.163363] mt: tick=6485 temp=50.87 pid=0 alarm=0
+[108520.163374] mt: heap_stats runs=1050 tick=6485
+[108520.263365] mt: tick=6585 temp=50.89 pid=0 alarm=0
+[108520.363366] mt: tick=6685 temp=50.91 pid=0 alarm=0
+[108520.463368] mt: tick=6785 temp=50.94 pid=0 alarm=0
+[108520.563368] mt: tick=6885 temp=50.96 pid=0 alarm=0
+[108520.663369] mt: tick=6985 temp=50.98 pid=0 alarm=0
+[108520.763371] mt: tick=7085 temp=51.00 pid=0 alarm=0
+[108520.863372] mt: tick=7185 temp=51.03 pid=0 alarm=0
+[108520.963373] mt: tick=7285 temp=51.05 pid=0 alarm=0
+[108521.063375] mt: tick=7385 temp=51.07 pid=0 alarm=0
+[108521.163376] mt: tick=7485 temp=51.09 pid=0 alarm=0
+[108521.263378] mt: tick=7585 temp=51.12 pid=0 alarm=0
+[108521.363380] mt: tick=7685 temp=51.14 pid=0 alarm=0
+[108521.463381] mt: tick=7785 temp=51.16 pid=0 alarm=0
+[108521.563382] mt: tick=7885 temp=51.18 pid=0 alarm=0
+[108521.663386] mt: tick=7985 temp=51.21 pid=0 alarm=0
+[108521.763386] mt: tick=8085 temp=51.23 pid=0 alarm=0
+[108521.863388] mt: tick=8185 temp=51.25 pid=0 alarm=0
+[108521.963389] mt: tick=8285 temp=51.27 pid=0 alarm=0
+[108522.063391] mt: tick=8385 temp=51.30 pid=0 alarm=0
+[108522.163392] mt: tick=8485 temp=51.32 pid=0 alarm=0
+[108522.263394] mt: tick=8585 temp=51.34 pid=0 alarm=0
+[108522.363395] mt: tick=8685 temp=51.36 pid=0 alarm=0
+[108522.463397] mt: tick=8785 temp=51.39 pid=0 alarm=0
+[108522.563398] mt: tick=8885 temp=51.41 pid=0 alarm=0
+[108522.663400] mt: tick=8985 temp=51.43 pid=0 alarm=0
+[108522.763401] mt: tick=9085 temp=51.45 pid=0 alarm=0
+[108522.863403] mt: tick=9185 temp=51.48 pid=0 alarm=0
+[108522.963404] mt: tick=9285 temp=51.50 pid=0 alarm=0
+[108523.063406] mt: tick=9385 temp=51.52 pid=0 alarm=0
+[108523.163407] mt: tick=9485 temp=51.54 pid=0 alarm=0
+[108523.263409] mt: tick=9585 temp=51.57 pid=0 alarm=0
+[108523.363410] mt: tick=9685 temp=51.59 pid=0 alarm=0
+[108523.463412] mt: tick=9785 temp=51.61 pid=0 alarm=0
+[108523.563413] mt: tick=9885 temp=51.63 pid=0 alarm=0
+[108523.663415] mt: tick=9985 temp=51.66 pid=0 alarm=0
+[108523.663425] mt: heap_stats runs=1617 tick=9985
+[108523.763417] mt: tick=10085 temp=51.68 pid=0 alarm=0
+[108523.863419] mt: tick=10185 temp=51.70 pid=0 alarm=0
+[108523.963420] mt: tick=10285 temp=51.72 pid=0 alarm=0
+[108524.063421] mt: tick=10385 temp=51.75 pid=0 alarm=0
+[108524.163423] mt: tick=10485 temp=51.77 pid=0 alarm=0
+[108524.263425] mt: tick=10585 temp=51.79 pid=0 alarm=0
+[108524.363426] mt: tick=10685 temp=51.81 pid=0 alarm=0
+[108524.463428] mt: tick=10785 temp=51.84 pid=0 alarm=0
+[108524.563429] mt: tick=10885 temp=51.86 pid=0 alarm=0
+[108524.663431] mt: tick=10985 temp=51.88 pid=0 alarm=0
+[108524.763432] mt: tick=11085 temp=51.90 pid=0 alarm=0
+[108524.863435] mt: tick=11185 temp=51.93 pid=0 alarm=0
+[108524.963435] mt: tick=11285 temp=51.95 pid=0 alarm=0
+[108525.063436] mt: tick=11385 temp=51.97 pid=0 alarm=0
+[108525.163438] mt: tick=11485 temp=51.99 pid=0 alarm=0
+[108525.263440] mt: tick=11585 temp=52.02 pid=0 alarm=0
+[108525.363441] mt: tick=11685 temp=52.04 pid=0 alarm=0
+[108525.463442] mt: tick=11785 temp=52.06 pid=0 alarm=0
+[108525.563444] mt: tick=11885 temp=52.08 pid=0 alarm=0
+[108525.663445] mt: tick=11985 temp=52.11 pid=0 alarm=0
+[108525.763447] mt: tick=12085 temp=52.13 pid=0 alarm=0
+[108525.863448] mt: tick=12185 temp=52.15 pid=0 alarm=0
+[108525.963450] mt: tick=12285 temp=52.17 pid=0 alarm=0
+[108526.063451] mt: tick=12385 temp=52.20 pid=0 alarm=0
+[108526.163453] mt: tick=12485 temp=52.22 pid=0 alarm=0
+[108526.263454] mt: tick=12585 temp=52.24 pid=0 alarm=0
+[108526.363456] mt: tick=12685 temp=52.26 pid=0 alarm=0
+[108526.463457] mt: tick=12785 temp=52.29 pid=0 alarm=0
+[108526.563459] mt: tick=12885 temp=52.31 pid=0 alarm=0
+[108526.663460] mt: tick=12985 temp=52.33 pid=0 alarm=0
+[108526.763462] mt: tick=13085 temp=52.35 pid=0 alarm=0
+[108526.863463] mt: tick=13185 temp=52.38 pid=0 alarm=0
+[108526.963465] mt: tick=13285 temp=52.40 pid=0 alarm=0
+[108527.063466] mt: tick=13385 temp=52.42 pid=0 alarm=0
+[108527.163468] mt: tick=13485 temp=52.44 pid=0 alarm=0
+[108527.163478] mt: heap_stats runs=2184 tick=13485
+[108527.263469] mt: tick=13585 temp=52.47 pid=0 alarm=0
+[108527.363471] mt: tick=13685 temp=52.49 pid=0 alarm=0
+[108527.463473] mt: tick=13785 temp=52.51 pid=0 alarm=0
+[108527.563474] mt: tick=13885 temp=52.53 pid=0 alarm=0
+[108527.663475] mt: tick=13985 temp=52.56 pid=0 alarm=0
+[108527.763477] mt: tick=14085 temp=52.58 pid=0 alarm=0
+[108527.863478] mt: tick=14185 temp=52.60 pid=0 alarm=0
+[108527.963480] mt: tick=14285 temp=52.62 pid=0 alarm=0
+[108528.063482] mt: tick=14385 temp=52.65 pid=0 alarm=0
+[108528.163483] mt: tick=14485 temp=52.67 pid=0 alarm=0
+[108528.263483] mt: tick=14585 temp=52.69 pid=0 alarm=0
+[108528.363485] mt: tick=14685 temp=52.71 pid=0 alarm=0
+[108528.463486] mt: tick=14785 temp=52.74 pid=0 alarm=0
+[108528.563488] mt: tick=14885 temp=52.76 pid=0 alarm=0
+[108528.663489] mt: tick=14985 temp=52.78 pid=0 alarm=0
+[108528.763491] mt: tick=15085 temp=52.80 pid=0 alarm=0
+[108528.863492] mt: tick=15185 temp=52.83 pid=0 alarm=0
+[108528.963494] mt: tick=15285 temp=52.85 pid=0 alarm=0
+[108529.063495] mt: tick=15385 temp=52.87 pid=0 alarm=0
+[108529.163497] mt: tick=15485 temp=52.89 pid=0 alarm=0
+[108529.263498] mt: tick=15585 temp=52.92 pid=0 alarm=0
+[108529.363500] mt: tick=15685 temp=52.94 pid=0 alarm=0
+[108529.463501] mt: tick=15785 temp=52.96 pid=0 alarm=0
+[108529.563502] mt: tick=15885 temp=52.98 pid=0 alarm=0
+[108529.663504] mt: tick=15985 temp=53.01 pid=0 alarm=0
+[108529.763505] mt: tick=16085 temp=53.03 pid=0 alarm=0
+[108529.863507] mt: tick=16185 temp=53.05 pid=0 alarm=0
+[108529.963508] mt: tick=16285 temp=53.07 pid=0 alarm=0
+[108530.063510] mt: tick=16385 temp=53.10 pid=0 alarm=0
+[108530.163511] mt: tick=16485 temp=53.12 pid=0 alarm=0
+[108530.263513] mt: tick=16585 temp=53.14 pid=0 alarm=0
+[108530.363514] mt: tick=16685 temp=53.16 pid=0 alarm=0
+[108530.463516] mt: tick=16785 temp=53.19 pid=0 alarm=0
+[108530.563517] mt: tick=16885 temp=53.21 pid=0 alarm=0
+[108530.663519] mt: tick=16985 temp=53.23 pid=0 alarm=0
+[108530.663528] mt: heap_stats runs=2751 tick=16985
+[108530.763520] mt: tick=17085 temp=53.25 pid=0 alarm=0
+[108530.863522] mt: tick=17185 temp=53.28 pid=0 alarm=0
+[108530.963523] mt: tick=17285 temp=53.30 pid=0 alarm=0
+[108531.063524] mt: tick=17385 temp=53.32 pid=0 alarm=0
+[108531.163526] mt: tick=17485 temp=53.34 pid=0 alarm=0
+[108531.263529] mt: tick=17585 temp=53.37 pid=0 alarm=0
+[108531.363531] mt: tick=17685 temp=53.39 pid=0 alarm=0
+[108531.463532] mt: tick=17785 temp=53.41 pid=0 alarm=0
+[108531.563534] mt: tick=17885 temp=53.43 pid=0 alarm=0
+[108531.663535] mt: tick=17985 temp=53.46 pid=0 alarm=0
+[108531.763537] mt: tick=18085 temp=53.48 pid=0 alarm=0
+[108531.863538] mt: tick=18185 temp=53.50 pid=0 alarm=0
+[108531.963540] mt: tick=18285 temp=53.52 pid=0 alarm=0
+[108532.063541] mt: tick=18385 temp=53.55 pid=0 alarm=0
+[108532.163543] mt: tick=18485 temp=53.57 pid=0 alarm=0
+[108532.263544] mt: tick=18585 temp=53.59 pid=0 alarm=0
+[108532.363546] mt: tick=18685 temp=53.61 pid=0 alarm=0
+[108532.463547] mt: tick=18785 temp=53.64 pid=0 alarm=0
+[108532.563549] mt: tick=18885 temp=53.66 pid=0 alarm=0
+[108532.663550] mt: tick=18985 temp=53.68 pid=0 alarm=0
+[108532.763552] mt: tick=19085 temp=53.70 pid=0 alarm=0
+[108532.863553] mt: tick=19185 temp=53.73 pid=0 alarm=0
+[108532.963555] mt: tick=19285 temp=53.75 pid=0 alarm=0
+[108533.063556] mt: tick=19385 temp=53.77 pid=0 alarm=0
+[108533.163558] mt: tick=19485 temp=53.79 pid=0 alarm=0
+[108533.263559] mt: tick=19585 temp=53.82 pid=0 alarm=0
+[108533.363561] mt: tick=19685 temp=53.84 pid=0 alarm=0
+[108533.463562] mt: tick=19785 temp=53.86 pid=0 alarm=0
+[108533.563564] mt: tick=19885 temp=53.88 pid=0 alarm=0
+[108533.663565] mt: tick=19985 temp=53.91 pid=0 alarm=0
+[108533.687805] mt: exit tick=20009 task_runs=3241 alarm=0 temp=53 pid=0
+[108533.687821] MtSummary: baseline=fused abs_max_ns=38623 min_ns=-38623 max_ns=38623 cycles=20010 task_runs=3241 alarm_edges=0 jobs=6 let=strict exit=0
+[108533.687826] MtTrace: entries=27253
+[108533.687828] MtCell: reads=5599 torn=0 over=0 undeclared=0 edges=5
+[108533.687831] MtCellEdge: g_alarm_active pid_control->alarm_log reads=200 age_max_us=15005 limit_us=15050 over=0 excess_max_us=0
+[108533.687836] MtCellEdge: g_alarm_active pid_control->watchdog reads=3999 age_max_us=20013 limit_us=20059 over=0 excess_max_us=0
+[108533.687839] MtCellEdge: g_fused_temp sensor_fusion->alarm_log reads=200 age_max_us=0 limit_us=10050 over=0 excess_max_us=0
+[108533.687843] MtCellEdge: g_fused_temp sensor_fusion->pid_control reads=1000 age_max_us=5017 limit_us=5053 over=0 excess_max_us=0
+[108533.687846] MtCellEdge: g_pid_output pid_control->alarm_log reads=200 age_max_us=15004 limit_us=15050 over=0 excess_max_us=0
+[108533.687851] MtWin: job=sensor_fusion read_lim_us=0 write_lim_us=500 read_off_max_us=0 write_off_max_us=27 order_violation=0 read_late=0 write_late=0
+[108533.687855] MtWin: job=pid_control read_lim_us=100 write_lim_us=200 read_off_max_us=27 write_off_max_us=28 order_violation=0 read_late=0 write_late=0
+[108533.687859] MtWin: job=watchdog read_lim_us=100 write_lim_us=0 read_off_max_us=33 write_off_max_us=0 order_violation=0 read_late=0 write_late=0
+[108533.687863] MtWin: job=alarm_log read_lim_us=300 write_lim_us=0 read_off_max_us=16 write_off_max_us=0 order_violation=0 read_late=0 write_late=0
+[108533.687866] MtWinTotal: declared=4/6 order_violation=0 read_late=0 write_late=0
+[108533.687870] LetSummary: baseline=fused jobs=6 releases=27253 let_overrun=0 deadline_miss=0 skipped=0 release_jitter_max_ns=38623 win_order_violation=0 win_read_late=0 win_write_late=0 exit=0
+[108533.687876] PLCFusion: fused worker done (shutdown=1)
+[108539.770010] PLCFusion: unloaded generic host
