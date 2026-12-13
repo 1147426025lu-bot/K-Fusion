@@ -1075,6 +1075,56 @@ excess 19.96 ms；内核臂 over **299/300**、excess 9.93 ms。正常批是 0/1
 
 ---
 
+### 5.18 时序表由编译器出口生成：plan → 头 → ignite → `.ko`（M2，2026-12-13）
+
+**问题。** §5.14–§5.17 把数据边、契约、版本化都做成了生成/实测，但 job 的**时序契约**
+（周期/相位/let/优先级/任务体）一直是 `scheduler.c` 里手写的 `mt_let_jobs[]`。于是
+"编译器 → 内核多任务"这条链是断的：`fusion_codegen --threads` 能产用户态 pthread 版，
+**不产 `.ko`**；`.ko` 里的表靠人抄，改周期要同时改 plan、C 表、契约抽取三处。
+
+**做法。** `fusion_codegen` 加一个与驱动出口互斥的出口：
+
+```
+mt_jobs.plan.json → --mt-jobs-out → mt_jobs_generated__任务时序表.h（入库）→ ignite → .ko
+```
+
+`--mt-jobs-check` 是漂移门禁（生成到内存与入库头比对，不一致 rc=1 并打印第一处差异）。
+三条纪律各有对应事故：数组顺序**严格等于** plan 的 groups 顺序（trace 的 `job` 列是下标，
+排序会让旧 trace 被静默错标）；`prio` 走 plan 给的**宏名**（否则 `-DMT_LEGACY_PRIO`
+对照臂要生成第二张表，A/B 变两变量）；RM 与 `let ≤ period` 在**生成期**就判（运行时
+门禁检查的是"跑起来之后"）。生成头带 plan 的 `sha256[:16]` 与
+`__attribute__((used))` 身份串，`mt_dep_check_config()` 通过时打印
+`mt-jobs: source=… jobs=6` —— 这是"新表到底进没进 `.ko`"的 fail-loud 证据，
+专防 `FORCE_REBUILD_KERNEL_O=0` 那类静默复用。
+
+**等价性两条独立证据。** ① `scripts/test/mt_jobs_equiv__时序表等价性.py` 把旧手写表与生成表
+都解析成字段字典，6 个 job × 7 字段 + 数组顺序**全等**；② 交替 A/B（old/gen 各 3 轮 × 25 s）：
+`over`/`torn`/`undeclared`/`let_overrun`/`deadline_miss` 六轮全 0，逐边实测年龄差 ≤2 µs
+（等于 1 µs 分桶量化），`release_jitter_max` 中位 −0.34%（3 轮不足以下结论，只报中位与极差）。
+
+| 臂 | `.ko` | `strings \| grep -c mt-jobs:` |
+|---|---|---|
+| old（f8227f7 手写表） | 102424 B（= M1c 记录） | 0 |
+| gen（生成表） | 102664 B（+240 B） | 2 |
+
+**边界。** 只生成**表**，不生成**任务体**——`task` 字段是 C 函数名，任务体仍是手写 PLC 逻辑
+（plan 表达不了 PID/融合/告警）。所以"编译器产 `.ko`"要带条件：job 表是编译器产物，
+任务体不是。仍依赖 `PLC_FUSION_UNMAPPED_POLICY=keep`（`job->fn` 间接调用解析不出唯一目标）。
+`deadline_ns`/`execution_budget_ns`/`let_read_ns`/`let_write_ns` 未加（`plc_let_job`
+没有这些字段，加了要动运行时段与 trace 语义）。
+
+**顺手发现的真 bug（本步不修）。** 手写 supervisor 的 let 是
+`MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)`，`MT_LOOP_MS=1` → 整数除法得 **0**，实际 let 一直是 0
+（0 在 `plc_let_stat_exec()` 里表示"不判超期"）。M2 照抄 0 保证单变量，要修单独做。
+
+- 生成器：`scripts/fusion_codegen__生成融合代码.py`（`--mt-jobs-out` / `--mt-jobs-check`）
+- 计划：`examples/plc_multitask__多任务示例/mt_jobs.plan.json`
+- 生成物：`examples/plc_multitask__多任务示例/mt_jobs_generated__任务时序表.h`
+- 等价性：`scripts/test/mt_jobs_equiv__时序表等价性.py`；自测第 15 节
+- 报告：`results/paper/RESULT__时序表由编译器生成_M2_20261213.md`
+
+---
+
 ## 6. 缺口与下一步（按性价比排序）
 
 
@@ -1098,7 +1148,8 @@ excess 19.96 ms；内核臂 over **299/300**、excess 9.93 ms。正常批是 0/1
 | **2** | **批次产物未记 `.ko` 指纹** | `run_paper_multitask` 只在 stdout 打印字节数，不进 CSV。加 `ko_sha256` / `ko_size` 列，审计不必再靠"特征反推 + 单 run_id"推断 |
 | ~~1~~ | ~~多任务依赖靠手写两张表~~ | ✅ **2026-12-13 已做（§5.16，M1b）**：`ir/mt_contract__任务契约抽取.py` 从任务函数体抽出读写集合、自动配边、按 period/phase/let 算 age，生成 `mt_contract_generated__…h`；调度器里的 `mt_job_io[]`/`mt_dep_edges[]` 手写表删除。`--check` 是与入库生成头的漂移门禁（注入未声明的读 → `rc=1`）。交替 A/B：周期逐 job 全等、p50 差 <5%、每拍组合分布 8%（800 µs/1 ms 边界二值化）。**剩余**：多写者仲裁（现 R5 直接拒） |
 | ~~2~~ | ~~M1c 版本化缓冲~~ | ✅ **2026-12-13 已做（§5.17）**：`struct mt_cell{v,seq,ts_ns}` + `MT_CELL_PUBLISH/READ`，三个跨任务变量换成 cell；判据 `age ≤ max_age + let_prod + (jitter_c + jitter_p)`（代数恒等 + 50 µs 下限）。实测：正常批 over=0（用户态 1396 次读 / 内核 2241 次），注入 pid 晚 20 ms 时 over=249/250（用户态）、299/300（内核）。**副产物**：`g_alarm_active→watchdog` 实测 **20.00 ms**，与 §5.14 声明的 15 ms 是两个定义下的两个数（§5.17 已更正口径）。**剩余**：`cell_over` 进合并 CSV（会波及 summarize + 3 个出图脚本） |
-| **2** | **codegen 到内核那条链仍断着** | `fusion_codegen --threads` 只产 pthread；`.ko` 那条路的 manifest 指向**手写** demo。M1b 只自动了"表"，没自动"任务发现 + 生成可编译任务集"。要做：让 codegen 直接产出 `struct plc_let_job[]` + 任务体，走现有 ignite。风险在 Pass 对 `job->fn` 函数指针表的处理（现靠 `PLC_FUSION_UNMAPPED_POLICY=keep`） |
+| ~~2~~ | ~~codegen 到内核那条链仍断着~~ | ✅ **2026-12-13 已做（§5.18，M2）**：`fusion_codegen --mt-jobs-out` 从 `mt_jobs.plan.json` 生成 `mt_jobs_generated__任务时序表.h`，scheduler.c 里的手写 `mt_let_jobs[]` 删除；`--mt-jobs-check` 是漂移门禁（改 plan 不重生成 → rc=1）。`.ko` **102664 B**，`strings` 命中 plan 指纹 `mt-jobs:2e3d1aa129c4c6bb`（old 臂 0 命中）；交替 A/B 6 轮 over/torn/undeclared/let_overrun 全 0、逐边年龄差 ≤2 µs。**剩余**：任务体仍手写（plan 表达不了 PID/融合/告警）；`kf_task_desc` 的 `deadline/exec_budget/let_read/let_write` 四字段未加（要动 `plc_let_job` 与 trace 语义） |
+| **2** | **`phase` 与 LET 读/写时刻未分离** | `plc_let_job` 只有一个 `phase_ns`（释放相位），没有"读相位/写相位"。STRICT LET 的论文表述要求"同一拍内先读后写"，现在这件事靠**执行顺序**（job 数组顺序 + prio）保证，而不是由契约声明。要补：`let_read_ns`/`let_write_ns` 进 job 表 + 运行时在 dispatch 里校验读窗早于写窗，违反 fail-closed |
 
 ---
 
