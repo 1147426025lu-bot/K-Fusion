@@ -1194,7 +1194,7 @@ expect_grep "job 描述符有发布下界字段" "$(cat "$LETH")" \
 expect_grep "下界语义写清（区间 + 为什么只能用下端）" "$(cat "$LETH")" \
     "w ∈ [let_write_min_ns, let_write_ns]" "**w 越小 age 越大**"
 expect_grep "统计里有「声明撒谎」这一项，且与 write_late 分开" "$(cat "$LETH")" \
-    "uint64_t write_early;" "一个是\"实现没做到\""
+    "uint64_t write_early;" "**声明撒谎**" "先看这里"
 expect_grep "运行时维护 write_early" "$(cat "$LETC")" \
     "off < (int64_t)js->desc->let_write_min_ns" "js->stats.write_early++"
 expect_grep "汇总行报 write_early" "$(cat "$LETC")" "win_write_early=%llu"
@@ -1202,10 +1202,11 @@ expect_grep "汇总行报 write_early" "$(cat "$LETC")" "win_write_early=%llu"
 # ② plan：生产者必须给下界，非生产者不许给
 expect_grep "两个生产者都声明了发布下界" "$(cat "$MT_PLAN")" \
     '"let_write_min_us": 5'
-if [ "$(grep -c 'let_write_min_us' "$MT_PLAN")" = 2 ]; then
+# 只数 job 里的赋值：meta.pub_note 也含这个键名，数全文件会多 1
+if [ "$(grep -c '\"let_write_min_us\": 5' "$MT_PLAN")" = 2 ]; then
     ok "只有两个写者声明下界（不写的 job 不许有区间）"
 else
-    bad "声明下界的 job 数不对：$(grep -c 'let_write_min_us' "$MT_PLAN")"
+    bad "声明下界的 job 数不对：$(grep -c '\"let_write_min_us\": 5' "$MT_PLAN")"
 fi
 expect_grep "生成表里落到 5000 ns" "$(cat "$MT_HDR")" \
     ".let_write_min_ns = 5000ULL,"
