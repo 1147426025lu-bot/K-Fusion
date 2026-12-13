@@ -1113,15 +1113,100 @@ mt_jobs.plan.json → --mt-jobs-out → mt_jobs_generated__任务时序表.h（�
 `deadline_ns`/`execution_budget_ns`/`let_read_ns`/`let_write_ns` 未加（`plc_let_job`
 没有这些字段，加了要动运行时段与 trace 语义）。
 
-**顺手发现的真 bug（本步不修）。** 手写 supervisor 的 let 是
+**顺手发现的真 bug（已由 §5.19 修掉）。** 手写 supervisor 的 let 是
 `MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)`，`MT_LOOP_MS=1` → 整数除法得 **0**，实际 let 一直是 0
-（0 在 `plc_let_stat_exec()` 里表示"不判超期"）。M2 照抄 0 保证单变量，要修单独做。
+（0 在 `plc_let_stat_exec()` 里表示"不判超期"）。M2 照抄 0 保证单变量，M3 单独修。
 
 - 生成器：`scripts/fusion_codegen__生成融合代码.py`（`--mt-jobs-out` / `--mt-jobs-check`）
 - 计划：`examples/plc_multitask__多任务示例/mt_jobs.plan.json`
 - 生成物：`examples/plc_multitask__多任务示例/mt_jobs_generated__任务时序表.h`
 - 等价性：`scripts/test/mt_jobs_equiv__时序表等价性.py`；自测第 15 节
 - 报告：`results/paper/RESULT__时序表由编译器生成_M2_20261213.md`
+
+---
+
+### 5.19 supervisor 的 let 修正：判据不能靠"恰好算成 0"消失（M3，2026-12-13）
+
+**问题不是少统计一个数，是判据静默消失。** 手写表里 supervisor 的 let 写成
+`MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)`；`MT_LOOP_MS=1` 时是整数除法 `1*8/10 = 0`，而 0 在
+`plc_let_stat_exec()` 里是"**不判超期**"的开关值：
+
+```c
+if (let_ns && exec_ns > let_ns) st->let_overruns++;
+```
+
+于是 supervisor 从未被算过 `let_overrun`，`LetSummary` 照常打印 `let_overrun=0`——那个 0
+不代表"没有超期"，只代表"根本没判"，dmesg 里也没有任何提示。设计意图是 8/10 周期 = 800 µs。
+
+**三层修法，每层能单独挡住这类错误。**
+
+| 层 | 做法 | 挡住的场景 |
+|---|---|---|
+| 值 | plan 里 `let_us: 0 → 800` | 修掉当前实例 |
+| 生成期 | `let_us=0` 必须显式写 `let_check_off=true`，否则 fail-closed | 表达式再算成 0 进不了表 |
+| 运行期 | `mt_jobs_report_let()` 启动打印判据状态 | 看 dmesg 就知道判据在不在 |
+
+**先测 exec 再填值。** 用户态臂 30 s 的 trace（`finish_ns − dispatch_ns`）：supervisor
+p50 **0.17 µs** / p99 0.19 / max **0.85 µs**（`performance` 1.8 GHz，CPU3，FIFO 99）。
+800 µs 的余量约 **940×**，填这个值不会引入新超期，也不是"故意填一个够不着的上界当装饰"。
+
+**等价性：差异集受控，不是"看起来差不多"。**
+`mt_jobs_equiv__时序表等价性.py` 新增 `--expect-diff`，旧手写表（`f8227f7`）vs 修正后的生成表：
+6 job × 7 字段 + 数组顺序，**唯一差异** `supervisor.let_ns: 0 → 800000`，与声明一致才 `rc=0`。
+
+**两版 `.ko` 的差异只看得到 `mt_let_setup`。**
+
+| | 大小 | `.text` | `mt-jobs:` 串 |
+|---|---|---|---|
+| v0（let=0） | 102 904 B | 0x6c04 | `2e3d1aa129c4c6bb` |
+| v1（let=800） | 102 880 B | 0x6c0c | `5e36e713a82df86a` |
+
+按函数切分反汇编：237 个函数同名同序；抹掉 `bl <目标>` 的地址后逐函数比，**唯一不同**
+是 `mt_let_setup`（27 → 29 条指令）。原因是 `mt_jobs_report_let()` 被内联进唯一调用点、
+`mt_let_jobs[]` 是 `static const`，`.let_ns` 成编译期常量 → v0 里 `if (j->let_ns == 0)` 恒真、
+`min_let` 比较被省掉。**这 8 B 就是这次修的东西本身**，其余 236 个函数逐条相同。
+
+**交替 A/B（3 轮 × 2 臂 × 25 s）。** 两臂 `cycles` 25006–25007、`releases` 34058–34061、
+`task_runs` 4051–4052、`alarm_edges` 1；`let_overrun`/`deadline_miss`/`skipped` 全 0；
+逐边年龄 15.001–15.003 / 20.000–20.005 / 0–5.011 / 5.002–5.011 ms，`over=0` 全 6 轮。
+**改 let 不改变任何时延或释放行为**——与"`let_ns` 只进 `plc_let_stat_exec`，不进
+`plc_let_pick_ready`/catch-up"一致。
+
+**计数器真的带电（触发器验证）。** "修完还是 0"只能证明这段负载没超期。把生成头里
+supervisor 的 `.let_ns` 临时压到 **100 ns**（< 实测 p50 0.17 µs），用户态臂跑 10 s：
+
+```
+MtSummary:  cycles=9996 task_runs=1620
+LetSummary: releases=13616 let_overrun=9996 deadline_miss=0 skipped=0
+mt-let: 6 个 job 都有 let 判据（最紧 supervisor=0.100 us）
+```
+
+`let_overrun = 9996 = cycles`：每拍都超 100 ns，一拍计一次。判据从"结构性恒 0"变成"真的在数"。
+这次触发还暴露打印把 100 ns 截断成 `0 us`，已改 `%llu.%03llu us`。
+
+**顺带恢复的一条断链（跑全量自测才暴露）。** 修完 let 跑自测，除第 15 节新断言外还有 3 条红；
+用 M2 版（`0449d34`）的脚本对照，**3 条在 M2 版同样红**，不是本步引入：
+
+| 红项 | 真因 |
+|---|---|
+| 第 13 节 `plan=0 flat=5` | 断言 grep `/* g0 \*/`，生成器现在写 `/* g0 @ 0 µs */` → 断言过时 |
+| 第 22 节「拒绝理由来自独立验证器」 | `fusion_codegen` 已无 `--dag/--require-verified`，argparse 报 unrecognized arguments |
+| 第 23 节「正常链路可跑通」 | 同上：`ecos_build.sh` 第 ④ 步调的就是这组参数 |
+
+第 22/23 是**生产链路断了**：`6362e6a`「并入 Pi 上的 Gate 4/5/6」按"Pi 树为基线"合并，
+Pi 版 codegen 没有验证闸门，本地版的 `--dag/--platforms/--platform/--contract/
+--release-cost-us/--exec-us/--require-verified` 连同 `plan_verify.verify_plan` 调用一起被删
+（该文件 88 删 / 76 增）。这正是判据"整方案合法性只认 verify 门禁"的实现。`43241e4` 按原样接回
+（保留"成本必须同源、绝不拿 0 代替"），本地三条验收：无 `--dag` 正常生成 `rc=0`；倒序方案 +
+`--require-verified` → 3 条 `EDGE_ORDER` + "拒绝生成代码"且不留产物；`ecos_build.sh` 正常链路
+`rc=0` 并落 `manifest.txt`（`built=0` 如实）。
+
+**板上全量自测：通过 146 / 失败 0**（M2 版是 138 / 4）。
+
+- 计划：`examples/plc_multitask__多任务示例/mt_jobs.plan.json`（`let_note` / `let_zero_policy`）
+- 生成期门禁：`fusion_codegen.mt_jobs_emit()`；运行期汇报：`plc_multitask_scheduler__调度器.c` 的 `mt_jobs_report_let()`
+- 证据：`results/paper/multitask/m3_let_ab/summary.txt`
+- 报告：`results/paper/RESULT__supervisor_let修正_M3_20261213.md`
 
 ---
 
@@ -1149,6 +1234,8 @@ mt_jobs.plan.json → --mt-jobs-out → mt_jobs_generated__任务时序表.h（�
 | ~~1~~ | ~~多任务依赖靠手写两张表~~ | ✅ **2026-12-13 已做（§5.16，M1b）**：`ir/mt_contract__任务契约抽取.py` 从任务函数体抽出读写集合、自动配边、按 period/phase/let 算 age，生成 `mt_contract_generated__…h`；调度器里的 `mt_job_io[]`/`mt_dep_edges[]` 手写表删除。`--check` 是与入库生成头的漂移门禁（注入未声明的读 → `rc=1`）。交替 A/B：周期逐 job 全等、p50 差 <5%、每拍组合分布 8%（800 µs/1 ms 边界二值化）。**剩余**：多写者仲裁（现 R5 直接拒） |
 | ~~2~~ | ~~M1c 版本化缓冲~~ | ✅ **2026-12-13 已做（§5.17）**：`struct mt_cell{v,seq,ts_ns}` + `MT_CELL_PUBLISH/READ`，三个跨任务变量换成 cell；判据 `age ≤ max_age + let_prod + (jitter_c + jitter_p)`（代数恒等 + 50 µs 下限）。实测：正常批 over=0（用户态 1396 次读 / 内核 2241 次），注入 pid 晚 20 ms 时 over=249/250（用户态）、299/300（内核）。**副产物**：`g_alarm_active→watchdog` 实测 **20.00 ms**，与 §5.14 声明的 15 ms 是两个定义下的两个数（§5.17 已更正口径）。**剩余**：`cell_over` 进合并 CSV（会波及 summarize + 3 个出图脚本） |
 | ~~2~~ | ~~codegen 到内核那条链仍断着~~ | ✅ **2026-12-13 已做（§5.18，M2）**：`fusion_codegen --mt-jobs-out` 从 `mt_jobs.plan.json` 生成 `mt_jobs_generated__任务时序表.h`，scheduler.c 里的手写 `mt_let_jobs[]` 删除；`--mt-jobs-check` 是漂移门禁（改 plan 不重生成 → rc=1）。`.ko` **102664 B**，`strings` 命中 plan 指纹 `mt-jobs:2e3d1aa129c4c6bb`（old 臂 0 命中）；交替 A/B 6 轮 over/torn/undeclared/let_overrun 全 0、逐边年龄差 ≤2 µs。**剩余**：任务体仍手写（plan 表达不了 PID/融合/告警）；`kf_task_desc` 的 `deadline/exec_budget/let_read/let_write` 四字段未加（要动 `plc_let_job` 与 trace 语义） |
+| ~~1~~ | ~~supervisor 的 let=0 让判据静默消失~~ | ✅ **2026-12-13 已做（§5.19，M3）**：`MT_MS_TO_NS(1*8/10)` 是整数除法 → 0，而 0 在 `plc_let_stat_exec()` 里是"不判超期"，于是该 job 从未被算过 `let_overrun` 而 dmesg 无任何提示。修三层：值 800 µs（exec p50 0.17 / max 0.85 µs，余量 ~940×）、生成期 `let_us=0` 必须显式 `let_check_off=true`、运行期 `mt_jobs_report_let()` 打印判据状态。证据：`--expect-diff` 差异集只有 `supervisor.let_ns`；两版 `.ko` 反汇编 237 个函数里只有 `mt_let_setup` 差 8 B（常量折叠）；交替 A/B 6 轮时延/释放全同；触发器 let=100 ns → `let_overrun=9996=cycles` |
+| ~~0~~ | ~~codegen 的验证闸门被合并整块丢失~~ | ✅ **2026-12-13 已恢复（§5.19）**：`6362e6a` 按"Pi 树为基线"合并时删掉 `--dag/--platforms/--platform/--contract/--release-cost-us/--exec-us/--require-verified` 与 `plan_verify.verify_plan` 调用（88 删 / 76 增），`ecos_build.sh` 与自测第 22/23 节一起红。`43241e4` 按原样接回，并保留"成本必须同源、绝不拿 0 代替"。**教训**：合并检查清单加"全量自测跑绿再提交"（"合并丢入口"已是第二次） |
 | **2** | **`phase` 与 LET 读/写时刻未分离** | `plc_let_job` 只有一个 `phase_ns`（释放相位），没有"读相位/写相位"。STRICT LET 的论文表述要求"同一拍内先读后写"，现在这件事靠**执行顺序**（job 数组顺序 + prio）保证，而不是由契约声明。要补：`let_read_ns`/`let_write_ns` 进 job 表 + 运行时在 dispatch 里校验读窗早于写窗，违反 fail-closed |
 
 ---
