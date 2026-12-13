@@ -23,6 +23,9 @@
 # 产物:
 #   results/paper/multitask/paper_multitask_merged.csv   ← 汇总脚本的输入
 #   results/paper/multitask/<STAMP>_<baseline>_<kind>_r<N>.log
+#   CSV 末尾两列 ko_sha256 / ko_size：该格被测 `.ko` 的指纹（fused 臂有值，
+#   userspace 臂留空 = 不适用）。每格现算，批次内出现两个 sha 就是中途重建。
+#   MT_CSV=<路径> 可改写 CSV 目标（烟测别污染正式表）。
 #
 # 用法:
 #   sudo PAPER_RUNS=3 DURATION_SEC=120 \
@@ -75,9 +78,12 @@ MT_PRE_IDLE_SEC="${MT_PRE_IDLE_SEC:-}"
 PRJ="$(paper_root)"
 OUT="$(paper_results_dir multitask)"
 STAMP="mt_$(date +%Y%m%d_%H%M%S)"
-CSV="$OUT/paper_multitask_merged.csv"
+# MT_CSV 可指向临时文件：烟测/通路验证不该往正式 CSV 里写 duration_min=0 的格子。
+CSV="${MT_CSV:-$OUT/paper_multitask_merged.csv}"
 USPACE_BIN="$OUT/plc_multitask_uspace"
 KO="$PRJ/test/plc_multitask_mod.ko"
+KO_SHA=""
+KO_SIZE=""
 MOD="plc_multitask_mod"
 LOCK="$OUT/.multitask.lock"
 SYS_SHUTDOWN="/sys/module/$MOD/parameters/shutdown_request"
@@ -170,7 +176,11 @@ build_fused() {
     ( cd "$PRJ" && FORCE_REBUILD_KERNEL_O=1 \
         bash scripts/ignite_fused__通用ko构建.sh "$PAPER_MANIFEST" )
     [ -f "$KO" ] || { echo "❌ 构建后仍无 $KO" >&2; return 1; }
-    echo "    → $KO ($(stat -c %s "$KO") B)"
+    # 指纹在这里取一次只为打印批次头；每格的列值由 paper_append_csv 现算
+    # （中途重建会在同一批次里留下两个 sha，那是要抓的信号，不能被缓存的旧值盖掉）。
+    KO_SHA="$(paper_sha256_file "$KO" || true)"
+    KO_SIZE="$(stat -c %s "$KO")"
+    echo "    → $KO ($KO_SIZE B, sha256=${KO_SHA:0:16}…)"
 }
 
 # ---------------------------------------------------------------- 运行
@@ -352,9 +362,16 @@ run_cell() {
     fi
 
     # 回填 CSV：duration 用分钟（与 header 字段一致），notes 记实际窗口秒数与两臂调度类
+    # 第 11 参 = 该臂被测产物路径：fused 臂是 .ko（写指纹），userspace 臂没有 .ko → 传空，
+    # CSV 里两列留空 = "不适用"，不是"未知"。
+    local ko_for_row=""
+    case "$baseline" in
+        fused|fused_cfs) ko_for_row="$KO" ;;
+    esac
     paper_append_csv "$CSV" "$STAMP" "$baseline" "$kind" \
         "${ISOLATION_LEVEL:-na}" "$idx" "$((WIN_SEC / 60))" "$log" "$rc" \
-        "window=${WIN_SEC}s uprio=${MT_USER_PRIO} fprio=${fprio_used} chunk_us=${MT_SLEEP_CHUNK_US} ${note_tier}"
+        "window=${WIN_SEC}s uprio=${MT_USER_PRIO} fprio=${fprio_used} chunk_us=${MT_SLEEP_CHUNK_US} ${note_tier}" \
+        "$ko_for_row"
 
     local abs
     abs=$(paper_parse_abs_max "$log" | cut -d'|' -f1)
@@ -397,8 +414,14 @@ main() {
     else
         [ -x "$USPACE_BIN" ] || { echo "❌ MT_REUSE_BUILD=1 但缺 $USPACE_BIN" >&2; exit 1; }
         [ -f "$KO" ] || { echo "❌ MT_REUSE_BUILD=1 但缺 $KO" >&2; exit 1; }
+        KO_SHA="$(paper_sha256_file "$KO" || true)"
+        KO_SIZE="$(stat -c %s "$KO")"
         echo "=== 复用已有产物（未重建）==="
+        echo "    → $KO ($KO_SIZE B, sha256=${KO_SHA:0:16}…)"
     fi
+
+    # 指纹进 CSV 的意义就是这一行能被审计对照：批次头的 sha 必须等于每行 ko_sha256 的集合。
+    echo "  产物指纹:    ko_size=${KO_SIZE:-?} ko_sha256=${KO_SHA:-?}"
 
     for kind in ${MEASURE_KINDS//,/ }; do
         for baseline in ${BASELINES//,/ }; do

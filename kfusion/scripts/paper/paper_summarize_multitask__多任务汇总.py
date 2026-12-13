@@ -77,6 +77,18 @@ def main() -> None:
     order = {"fused": 0, "userspace": 1}
     keys = sorted(groups.keys(), key=lambda k: (k[1], order.get(k[0], 9), k[0]))
 
+    # ---- 构建身份：同一批次里 fused 各格必须是同一个 .ko 指纹 ----
+    # 这不是统计量，是判据的前提：批次内两个 sha = 中途重建过，整批不能当一次实验。
+    has_fp_col = "ko_sha256" in (rows[0].keys() if rows else [])
+    fp: dict[str, dict[tuple[str, str], int]] = defaultdict(lambda: defaultdict(int))
+    for r in rows:
+        if not args.keep_smoke and num(r.get("duration_min", "")) == 0:
+            continue
+        b = r.get("baseline", "?")
+        sha = (r.get("ko_sha256") or "").strip()
+        size = (r.get("ko_size") or "").strip()
+        fp[b][(sha, size)] += 1
+
     lines = [
         "# W5 plc_multitask 测量汇总",
         "",
@@ -99,6 +111,62 @@ def main() -> None:
             f"| {k[0]} | {k[1]} | {len(vals)} | {us(med)} | "
             f"{us(vals[0])}–{us(vals[-1])} | {cmed} |"
         )
+
+    lines += [
+        "",
+        "## 构建身份（`ko_sha256` / `ko_size`）",
+        "",
+    ]
+    if not has_fp_col:
+        lines += [
+            "> ⚠️ 该 CSV **没有** `ko_sha256` / `ko_size` 列（2026-12-13 之前的旧表头）。",
+            "> 这批数据要审计「跑的是哪份 `.ko`」，只能回到 §5.15 那套特征反推。",
+        ]
+    elif not fp:
+        lines += ["（本批没有可计入的格子）"]
+    else:
+        lines += [
+            "| Baseline | .ko sha256 | .ko 字节 | 行数 | 结论 |",
+            "|----------|-----------|----------|------|------|",
+        ]
+        # 整批有没有指纹，决定"空"该怎么读：
+        #   整批全空 → 迁移前的旧数据，空 = 未记录
+        #   批内有值而某行空 → 那一行漏记了（真问题，不是历史）
+        batch_has_fp = any(s for b in fp for (s, _) in fp[b])
+        for b in sorted(fp, key=lambda x: (order.get(x, 9), x)):
+            for (sha, size), n in sorted(fp[b].items(), key=lambda kv: -kv[1]):
+                if not sha:
+                    if b == "userspace":
+                        verdict = "不适用（该臂不产 `.ko`）"
+                    elif batch_has_fp:
+                        verdict = "⚠️ 该格漏记指纹"
+                    else:
+                        verdict = "未记录（迁移前旧批次）"
+                    cells = ("（空）", "（空）")
+                else:
+                    verdict = "✅" if len(fp[b]) == 1 else "⚠️ 批次内出现多个 sha"
+                    cells = (f"`{sha[:16]}…`", size or "?")
+                lines.append(f"| {b} | {cells[0]} | {cells[1]} | {n} | {verdict} |")
+        dup = [b for b in fp if len({s for (s, _) in fp[b] if s}) > 1]
+        if dup:
+            lines += [
+                "",
+                f"> ⚠️ **{', '.join(dup)} 在同一批次里用了不止一个 `.ko`** —— "
+                "中途重建过，这批不能当一次实验用。",
+            ]
+        elif batch_has_fp:
+            lines += [
+                "",
+                "> 批内每个 fused 臂只有一个 sha ⇒ 整批跑的是同一份 `.ko`。"
+                "审计只需比对：本表的 sha 是否等于该提交源码构建出的 sha。",
+            ]
+        else:
+            lines += [
+                "",
+                "> 本批**一格都没记指纹**（2026-12-13 迁移前的旧数据）。空 ≠ 不适用："
+                "userspace 臂的空是「不产 `.ko`」，fused 臂的空是「当时没记」。"
+                "这批仍只能回到 §5.15 那套特征反推。",
+            ]
 
     lines += [
         "",
@@ -130,6 +198,8 @@ def main() -> None:
         "- **userspace**: gcc 原生二进制，同 CPU/优先级隔离（taskset + chrt FIFO99）",
         "- **fused**: PLCFusion `.ko`，`MT_RUN_LOOPS=0` 由 duration 结束",
         "- **soak/stress**: soak 走 L2（含断网），stress 走 L1 + hackbench(CPU0-2) 背景加压",
+        "- **ko_sha256 / ko_size**: 该格被测 `.ko` 的指纹，每格现算。fused 臂有值；"
+        "userspace 臂留空表示**不适用**（没有 `.ko`），不是未知、更不能当 0",
         "- 构造效度：多 TU 控制负载，非 cyclictest micro-benchmark",
         "",
     ]

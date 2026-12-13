@@ -1030,6 +1030,90 @@ expect_grep "故障注入点存在（写后又读必须被抓）" \
     "$(cat "$HERE/../../examples/plc_multitask__多任务示例/plc_multitask_tasks__任务集.c")" \
     "MT_INJECT_WRITE_BEFORE_READ"
 
+echo "=== 38. 批次产物指纹：.ko 的 sha256 / 字节数进 CSV（M5） ==="
+PCOMMON="$HERE/../paper/paper_common__论文公共.sh"
+PMT="$HERE/../paper/run_paper_multitask__论文多任务.sh"
+PSUM="$HERE/../paper/paper_summarize_multitask__多任务汇总.py"
+PMIG="$HERE/../paper/csv_fp_migrate__补指纹列.py"
+FP_CSV="$TMP/fp.csv"; FP_LOG="$TMP/fp.log"; FP_KO="$TMP/fp.ko"
+printf 'MtSummary: abs_max_ns=21900 min_ns=-1500 max_ns=21900 cycles=129999\n' >"$FP_LOG"
+printf 'fake-ko-for-selftest\n' >"$FP_KO"
+( source "$PCOMMON"
+  paper_csv_header "$FP_CSV"
+  paper_append_csv "$FP_CSV" mt_fp fused soak root 1 2 "$FP_LOG" 0 "notes" "$FP_KO"
+  paper_append_csv "$FP_CSV" mt_fp userspace soak root 1 2 "$FP_LOG" 0 "notes" "" ) \
+  >"$TMP/fp.out" 2>&1
+
+FP_SHA="$(sha256sum "$FP_KO" | awk '{print $1}')"
+FP_ROW="$(sed -n 2p "$FP_CSV")"
+expect_grep "表头带 ko_sha256 / ko_size" "$(head -n 1 "$FP_CSV")" "ko_sha256" "ko_size"
+expect_grep "fused 行列值 = 该 .ko 的真 sha256" "$FP_ROW" "$FP_SHA"
+FP_F16="$(printf '%s\n' "$FP_ROW" | awk -F, '{print $16}')"
+if [ "${#FP_F16}" = 64 ]; then
+    ok "sha 字段正好 64 位（前导 \\ 之类不能混进来）"
+else
+    bad "sha 字段 ${#FP_F16} 位（应为 64）：$FP_F16"
+fi
+expect_grep "userspace 臂两列留空 = 不适用（不是 0、不是未知）" "$(sed -n 3p "$FP_CSV")" ",,"
+if [ "$(awk -F, 'NF!=17{print NR}' "$FP_CSV" | tr -d '\n')" = "" ]; then
+    ok "所有行列数一致（15+2=17）"
+else
+    bad "列数与表头不一致：$(awk -F, '{print NR":"NF}' "$FP_CSV" | tr '\n' ' ')"
+fi
+
+# 旧表头（2026-12-13 之前）：必须喊出来，且**不许**补列——按位置读的脚本会整体错位
+LEG_CSV="$TMP/fp_legacy.csv"
+echo "run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes" >"$LEG_CSV"
+( source "$PCOMMON"
+  paper_csv_header "$LEG_CSV"
+  paper_append_csv "$LEG_CSV" mt_leg fused soak root 1 2 "$FP_LOG" 0 "notes" "$FP_KO" ) \
+  >"$TMP/fp_legacy.out" 2>&1
+expect_grep "旧表头会喊出来（不静默丢指纹）" "$(cat "$TMP/fp_legacy.out")" "旧表头"
+if [ "$(sed -n 2p "$LEG_CSV" | awk -F, '{print NF}')" = 15 ]; then
+    ok "旧表头不补列（行仍是 15 列）"
+else
+    bad "旧表头被补了列：$(sed -n 2p "$LEG_CSV")"
+fi
+
+# 迁移脚本：原地补两列，前 15 列一个字节都不能动
+MIG_CSV="$TMP/fp_mig.csv"
+cp "$LEG_CSV" "$MIG_CSV"
+cp "$MIG_CSV" "$TMP/fp_mig_before.csv"
+expect_rc "迁移脚本干跑通过" 0 "$PY" "$PMIG" "$MIG_CSV"
+expect_grep "干跑报出待补行数" "$(cat "$TMP/out.txt")" "待补"
+expect_rc "迁移脚本写回通过" 0 "$PY" "$PMIG" --apply "$MIG_CSV"
+if [ "$(head -n 1 "$MIG_CSV" | awk -F, '{print $(NF-1)","$NF}')" = "ko_sha256,ko_size" ]; then
+    ok "迁移后表头末两列正确"
+else
+    bad "迁移后表头不对：$(head -n 1 "$MIG_CSV")"
+fi
+PREFIX_CHK="$("$PY" - "$TMP/fp_mig_before.csv" "$MIG_CSV" <<'PYEOF'
+import sys
+old = open(sys.argv[1], encoding="utf-8").read().splitlines()
+new = open(sys.argv[2], encoding="utf-8").read().splitlines()
+if len(old) != len(new):
+    print(f"LEN_BAD {len(old)}->{len(new)}")
+    sys.exit()
+bad = [i for i, (o, n) in enumerate(zip(old, new), 1) if not n.startswith(o)]
+print("PREFIX_OK" if not bad else f"PREFIX_BAD {bad[:5]}")
+PYEOF
+)"
+expect_grep "迁移只加后缀，前 15 列逐行原样" "$PREFIX_CHK" "PREFIX_OK"
+expect_grep "迁移幂等（二次干跑报跳过）" \
+    "$( "$PY" "$PMIG" "$MIG_CSV" 2>&1 )" "跳过"
+
+# 汇总脚本：直接读列，不再靠"特征反推"
+expect_rc "汇总脚本能吃这个 CSV" 0 "$PY" "$PSUM" --csv "$FP_CSV" --out "$TMP/fp_sum.md"
+expect_grep "汇总出「构建身份」节" "$(cat "$TMP/fp_sum.md")" "构建身份"
+expect_grep "fused 的 sha 被读出来（前 16 位）" "$(cat "$TMP/fp_sum.md")" "${FP_SHA:0:16}"
+expect_grep "userspace 的空被读成「不适用」而非缺失" "$(cat "$TMP/fp_sum.md")" "不适用"
+
+# 静态接线：批次脚本必须真把该臂的 .ko 传给 CSV
+expect_grep "run_paper_multitask 只给 fused 臂传 .ko" \
+    "$(cat "$PMT")" 'ko_for_row="$KO"' 'paper_append_csv "$CSV"' '"$ko_for_row"'
+expect_grep "批次头打印指纹（人能对照）" "$(cat "$PMT")" "ko_sha256=\${KO_SHA"
+expect_grep "CSV 路径可覆盖（烟测别写进正式表）" "$(cat "$PMT")" 'MT_CSV'
+
 echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1

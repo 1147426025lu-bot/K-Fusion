@@ -14,11 +14,51 @@ paper_results_dir() {
     echo "$d/$sub"
 }
 
-paper_csv_header() {
-    local f="$1"
-    if [ ! -f "$f" ]; then
-        echo "run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes" >"$f"
+# 批次产物指纹（2026-12-13 加）。
+# 为什么必须进 CSV：§5.15 审计两批多任务数据时，只能靠"每批单一 run_id + .ko 里有三个
+# fail-loud 特征 + 用当时源码复建得同一字节数"反推"跑的是哪份代码"。那套推理能救一次
+# 数据，但每批都要重做，而且永远无法排除"两个版本字节数恰好相同"。把 `.ko` 的 sha256
+# 与字节数写进每一行，审计就退化成一次比对：同批次内 sha 必须唯一且等于源码构建的 sha。
+#
+# 列只在 fused 臂上有值。userspace 臂没有 `.ko`，两列留空——**空不是"未知"，
+# 是"不适用"**，别把空当 0，也别拿它去比大小。
+paper_sha256_file() {
+    local f="$1" h=""
+    [ -f "$f" ] || return 1
+    if command -v sha256sum >/dev/null 2>&1; then
+        h="$(sha256sum "$f" 2>/dev/null | awk '{print $1}')"
+        # GNU coreutils 在文件名含反斜杠/换行时给**整行**加前缀 `\`，于是 $1 成了
+        # "\<hash>"（Windows 路径常见）。不去掉就会往 CSV 里写 65 个字符的"sha"。
+        h="${h#\\}"
+    elif command -v openssl >/dev/null 2>&1; then
+        h="$(openssl dgst -sha256 "$f" 2>/dev/null | sed 's/.*=[[:space:]]*//')"
     fi
+    # 只认 64 位小写十六进制。宁可返回失败让调用方喊出来，也不要写一个"看起来像
+    # sha"的串——那会让审计以为指纹存在。
+    case "$h" in *[!0-9a-f]*) h="" ;; esac
+    [ "${#h}" -eq 64 ] || h=""
+    [ -n "$h" ] || return 1
+    printf '%s\n' "$h"
+}
+
+paper_csv_header() {
+    local f="$1" hdr=""
+    if [ ! -f "$f" ]; then
+        echo "run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes,ko_sha256,ko_size" >"$f"
+        return 0
+    fi
+    # 表头判定用 shell 内置读，不用 `head | grep -q`：pipefail 下 grep 提前退出会让
+    # head 吃 SIGPIPE，整条管道返回非 0 → "有列"被误判成"没列"，指纹静默消失。
+    IFS= read -r hdr <"$f" || true
+    case "$hdr" in
+        *ko_sha256*) : ;;
+        *)
+            # 旧表头（2026-12-13 之前）没有这两列。往旧文件里补列会让按位置读的脚本整体错位，
+            # 所以宁可不写指纹，也要把"这一批没有指纹"喊出来。
+            echo "⚠️ $(basename "$f") 是旧表头（无 ko_sha256/ko_size 列）；本批指纹不会写入。" >&2
+            echo "   要留指纹：先跑 csv_fp_migrate__补指纹列.py --apply \"$f\"，或换文件（MT_CSV=<新路径>）。" >&2
+            ;;
+    esac
 }
 
 paper_parse_abs_max() {
@@ -57,13 +97,35 @@ paper_parse_abs_max() {
 
 paper_append_csv() {
     local csv="$1" run_id="$2" baseline="$3" kind="$4" iso="$5" idx="$6" mins="$7"
-    local log="$8" rc="$9" notes="${10:-}"
+    local log="$8" rc="$9" notes="${10:-}" ko_file="${11:-}"
     local parsed abs_max min_ns max_ns cycles resync
     IFS='|' read -r abs_max min_ns max_ns cycles resync <<< "$(paper_parse_abs_max "$log")"
     # 列序必须与 paper_csv_header 一致：run_id(=STAMP) 在前，wall-clock 在后。
     # 2026-12-06 前的旧写法先把 date 写进第 1 列，导致表头与数据整体错位一列；
     # 那批 CSV 已归档为 paper_multitask_merged_20261206_1537.csv。
-    echo "${run_id},$(date -Iseconds),${baseline},${kind},${iso},${idx},${mins},${abs_max:-},${min_ns:-},${max_ns:-},${cycles:-},${resync:-},${rc},${log},${notes}" >>"$csv"
+    local row
+    row="${run_id},$(date -Iseconds),${baseline},${kind},${iso},${idx},${mins},${abs_max:-},${min_ns:-},${max_ns:-},${cycles:-},${resync:-},${rc},${log},${notes}"
+
+    # 指纹列：只有表头带 ko_sha256 才写（旧表头补列会让按位置读的脚本错位）。
+    # 每格现算，不缓存——中途被重建的 .ko 会在同一批次里留下两个 sha，这正是要抓的。
+    local hdr=""
+    if [ -s "$csv" ]; then
+        IFS= read -r hdr <"$csv" || true
+    fi
+    case "$hdr" in
+        *ko_sha256*)
+            local ko_sha="" ko_size=""
+            if [ -n "${ko_file:-}" ] && [ -f "$ko_file" ]; then
+                ko_sha="$(paper_sha256_file "$ko_file" || true)"
+                ko_size="$(stat -c %s "$ko_file" 2>/dev/null || true)"
+                if [ -z "$ko_sha" ] || [ -z "$ko_size" ]; then
+                    echo "⚠️ 取 $ko_file 指纹失败（sha='$ko_sha' size='$ko_size'）；该行指纹留空，请不要当'不适用'" >&2
+                fi
+            fi
+            row="${row},${ko_sha},${ko_size}"
+            ;;
+    esac
+    echo "$row" >>"$csv"
 }
 
 paper_env_setup() {
