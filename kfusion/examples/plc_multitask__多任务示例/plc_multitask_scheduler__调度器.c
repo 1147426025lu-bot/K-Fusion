@@ -270,6 +270,35 @@ int mt_dep_check_config(void)
 	}
 	declared = MT_DEP_EDGE_COUNT;
 
+	/* ⑤ 读写窗（M4）：生成期已判过，运行时再兜一层 —— 手改生成的表、
+	 * 或者旧头的 .o 被静默复用，都会在这里被挡住。
+	 * 判据：读窗不晚于写窗（写为 0 表示该 job 不写，不参与比较）；
+	 *       两者都不超过 let（没有 let 预算时窗口无意义）。 */
+	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
+		const struct plc_let_job *j = &mt_let_jobs[i];
+
+		if (!j->let_read_ns && !j->let_write_ns)
+			continue;
+		if (j->let_ns == 0) {
+			printf("mt-win: %s 声明了读写窗但 let_ns=0"
+			       "（没有 let 预算就没有窗口）\n", j->name);
+			bad = 1;
+			continue;
+		}
+		if (j->let_write_ns && j->let_read_ns > j->let_write_ns) {
+			printf("mt-win: %s 读窗 %llu us 晚于写窗 %llu us"
+			       "（同拍先读后写的契约不成立）\n", j->name,
+			       (unsigned long long)(j->let_read_ns / 1000),
+			       (unsigned long long)(j->let_write_ns / 1000));
+			bad = 1;
+		}
+		if (j->let_read_ns > j->let_ns || j->let_write_ns > j->let_ns) {
+			printf("mt-win: %s 的窗口超出 let=%llu us\n", j->name,
+			       (unsigned long long)(j->let_ns / 1000));
+			bad = 1;
+		}
+	}
+
 	/* ④ 固定优先级必须 rate-monotonic（周期越短 prio 越大） */
 	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
 		for (j = i + 1; j < MT_LET_JOB_COUNT; j++) {
@@ -488,5 +517,50 @@ void mt_cell_print_summary(void)
 		       (unsigned long long)o->over,
 		       (long long)(o->max_excess_ns / 1000));
 	}
+	fflush(stdout);
+}
+
+/* 读写窗汇总（M4）。
+ *
+ * 三件事一起报，缺一样就说不清"契约到底成不成立"：
+ *   声明值  read/write 期限（相对 release）
+ *   实测值  本 job 观测到的最大读完成/写发出偏移（同一把尺子，相对 release）
+ *   违约数  读晚于期限 / 写晚于期限 / 同一拍"写之后又读"
+ * 全部为 0 才叫"声明与实现一致"；只报声明不报实测就是纸面契约。 */
+void mt_win_print_summary(void)
+{
+	uint64_t order = 0, rl = 0, wl = 0, win_declared = 0;
+	unsigned i;
+
+	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
+		const struct plc_let_job *j = &mt_let_jobs[i];
+		struct plc_let_stats st;
+
+		plc_let_get_stats(&g_mt_let, i, &st);
+		order += st.order_violations;
+		rl += st.read_late;
+		wl += st.write_late;
+		if (j->let_read_ns || j->let_write_ns)
+			win_declared++;
+		if (!j->let_read_ns && !j->let_write_ns &&
+		    !st.order_violations && !st.read_late && !st.write_late)
+			continue;
+		printf("MtWin: job=%s read_lim_us=%llu write_lim_us=%llu "
+		       "read_off_max_us=%lld write_off_max_us=%lld "
+		       "order_violation=%llu read_late=%llu write_late=%llu\n",
+		       j->name,
+		       (unsigned long long)(j->let_read_ns / 1000),
+		       (unsigned long long)(j->let_write_ns / 1000),
+		       (long long)(g_mt_let.state[i].win_read_off_max_ns / 1000),
+		       (long long)(g_mt_let.state[i].win_write_off_max_ns / 1000),
+		       (unsigned long long)st.order_violations,
+		       (unsigned long long)st.read_late,
+		       (unsigned long long)st.write_late);
+	}
+	printf("MtWinTotal: declared=%llu/%u order_violation=%llu "
+	       "read_late=%llu write_late=%llu\n",
+	       (unsigned long long)win_declared, (unsigned)MT_LET_JOB_COUNT,
+	       (unsigned long long)order, (unsigned long long)rl,
+	       (unsigned long long)wl);
 	fflush(stdout);
 }

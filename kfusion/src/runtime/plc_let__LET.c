@@ -24,6 +24,28 @@ static uint32_t plc_let_trace_seq;
 static int64_t plc_let_s_dispatch_ns;
 static const char *plc_let_s_current_job;
 
+/* 本拍相位记账（M4）。
+ *
+ * 判据只用两类东西：**顺序**（纯计数器，无时钟）和**偏移**（复用调用点
+ * 本来就要取的时钟，不额外读钟）。版本化单元在 PUBLISH 时已经取了写时刻、
+ * 在 READ 时已经取了读时刻，把它顺手传进来即可 —— 所以这套检查对被测路径
+ * 的增量是"几个整数比较"，不是又一次 clock_gettime。
+ *
+ * 偏移的基准是 **release**，不是 dispatch：let 判据本来就是"从 release 起
+ * 多久"，两者同源才能互相比较（dispatch 抖动会原样计入窗口，这正是我们
+ * 想让它计入的地方）。
+ */
+static uint32_t plc_let_s_phase_seq;
+static uint32_t plc_let_s_phase_reads;
+static uint32_t plc_let_s_phase_writes;
+static uint32_t plc_let_s_phase_first_write;
+static uint32_t plc_let_s_phase_last_read;
+static int64_t  plc_let_s_release_ns;
+static struct plc_let_job_state *plc_let_s_cur_state;
+
+/* 探针分支里用到（定义在下面） */
+static int64_t plc_let_now_ns(void);
+
 int64_t plc_let_dispatch_ns(void)
 {
 	return plc_let_s_dispatch_ns;
@@ -32,6 +54,69 @@ int64_t plc_let_dispatch_ns(void)
 const char *plc_let_current_job(void)
 {
 	return plc_let_s_current_job;
+}
+
+void plc_let_phase_mark_at(unsigned kind, int64_t now_ns)
+{
+	struct plc_let_job_state *js = plc_let_s_cur_state;
+	int64_t off = now_ns - plc_let_s_release_ns;
+
+	plc_let_s_phase_seq++;
+	if (kind == PLC_LET_PHASE_WRITE) {
+		plc_let_s_phase_writes++;
+		if (!plc_let_s_phase_first_write)
+			plc_let_s_phase_first_write = plc_let_s_phase_seq;
+		if (js) {
+			if (off > js->win_write_off_max_ns)
+				js->win_write_off_max_ns = off;
+			/* 声明的写期限：数据必须在这之前发出去（早发合法，晚发违约） */
+			if (js->desc->let_write_ns && off > (int64_t)js->desc->let_write_ns)
+				js->stats.write_late++;
+		}
+	} else {
+		plc_let_s_phase_reads++;
+		plc_let_s_phase_last_read = plc_let_s_phase_seq;
+		if (js) {
+			if (off > js->win_read_off_max_ns)
+				js->win_read_off_max_ns = off;
+			if (js->desc->let_read_ns && off > (int64_t)js->desc->let_read_ns)
+				js->stats.read_late++;
+		}
+	}
+}
+
+void plc_let_phase_mark(unsigned kind)
+{
+	plc_let_phase_mark_at(kind, plc_let_now_ns());
+}
+
+uint32_t plc_let_phase_reads(void)
+{
+	return plc_let_s_phase_reads;
+}
+
+uint32_t plc_let_phase_writes(void)
+{
+	return plc_let_s_phase_writes;
+}
+
+static void plc_let_phase_reset(void)
+{
+	plc_let_s_phase_seq = 0;
+	plc_let_s_phase_reads = 0;
+	plc_let_s_phase_writes = 0;
+	plc_let_s_phase_first_write = 0;
+	plc_let_s_phase_last_read = 0;
+}
+
+/* job 体返回后判"本拍是否先读后写"。
+ * 违反 = 存在一次读发生在首个写之后 —— 那次读可能看到本 job 本拍刚写出的值，
+ * 快照就不再是拍首一致快照。这是"读窗早于写窗"的实现版本判据。 */
+static void plc_let_phase_check(struct plc_let_job_state *js)
+{
+	if (plc_let_s_phase_first_write &&
+	    plc_let_s_phase_last_read > plc_let_s_phase_first_write)
+		js->stats.order_violations++;
 }
 
 int64_t plc_let_jitter_max_ns(const struct plc_let_runtime *rt,
@@ -241,7 +326,10 @@ static void plc_let_dispatch(struct plc_let_runtime *rt, int job_id, int64_t now
 	/* 先发布上下文再跑 job 体：job 体内的版本化单元读 plc_let_dispatch_ns()
 	 * 作为"本拍可见时刻"。放在 fn 之前，所以读到的一定是本拍，不会跨拍。 */
 	plc_let_s_dispatch_ns = now;
+	plc_let_s_release_ns = release_ns;
 	plc_let_s_current_job = job->name;
+	plc_let_s_cur_state = js;
+	plc_let_phase_reset();
 
 	plc_let_stat_release_jitter(&js->stats, now - release_ns);
 
@@ -249,6 +337,8 @@ static void plc_let_dispatch(struct plc_let_runtime *rt, int job_id, int64_t now
 		job->fn(job->ctx);
 
 	t1 = plc_let_now_ns();
+	plc_let_phase_check(js);
+	plc_let_s_cur_state = NULL;
 	t0 = now;
 	exec_ns = (uint64_t)(t1 - t0);
 	plc_let_stat_exec(&js->stats, exec_ns, job->let_ns, release_ns, t1,
@@ -363,6 +453,9 @@ void plc_let_aggregate_stats(const struct plc_let_runtime *rt,
 		sum.deadline_misses += st->deadline_misses;
 		sum.skipped += st->skipped;
 		sum.exec_max_ns += st->exec_max_ns;
+		sum.order_violations += st->order_violations;
+		sum.read_late += st->read_late;
+		sum.write_late += st->write_late;
 		if (st->release_jitter_max_ns > sum.release_jitter_max_ns)
 			sum.release_jitter_max_ns = st->release_jitter_max_ns;
 	}
@@ -394,7 +487,9 @@ void plc_let_print_summary(FILE *out, const struct plc_let_runtime *rt,
 	plc_let_aggregate_stats(rt, &agg);
 	fprintf(out,
 		"LetSummary: baseline=%s jobs=%u releases=%llu let_overrun=%llu "
-		"deadline_miss=%llu skipped=%llu release_jitter_max_ns=%lld exit=%d\n",
+		"deadline_miss=%llu skipped=%llu release_jitter_max_ns=%lld "
+		"win_order_violation=%llu win_read_late=%llu win_write_late=%llu "
+		"exit=%d\n",
 		baseline ? baseline : "app",
 		rt->job_count,
 		(unsigned long long)agg.releases,
@@ -402,6 +497,9 @@ void plc_let_print_summary(FILE *out, const struct plc_let_runtime *rt,
 		(unsigned long long)agg.deadline_misses,
 		(unsigned long long)agg.skipped,
 		(long long)agg.release_jitter_max_ns,
+		(unsigned long long)agg.order_violations,
+		(unsigned long long)agg.read_late,
+		(unsigned long long)agg.write_late,
 		exit_code);
 	fflush(out);
 }

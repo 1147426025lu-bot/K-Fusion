@@ -27,6 +27,19 @@ struct plc_let_job {
 	uint64_t let_ns;
 	unsigned prio;
 	unsigned flags;
+	/* 读/写窗（相对 release 的偏移，M4）。
+	 *
+	 * 语义：本 job 在本拍里的**所有读**必须在 let_read_ns 之前完成，
+	 * **所有写**必须在 let_write_ns 之后发生。契约要求
+	 * let_read_ns <= let_write_ns —— 读窗与写窗不重叠，于是"同一拍内
+	 * 先读后写"由**声明**保证，而不是靠任务体的语句顺序 + 数组下标 + prio
+	 * 这三件互不相干的事情凑巧对齐。
+	 *
+	 * 两项都为 0 = 未声明：只做运行时顺序检查（不判窗口偏移），
+	 * 供没有跨任务变量的例子与历史配置兼容。
+	 * 单独一项为 0 是合法的：只有写没有读的 job 读窗为空，反之写窗为空。 */
+	uint64_t let_read_ns;
+	uint64_t let_write_ns;
 };
 
 struct plc_let_stats {
@@ -36,12 +49,24 @@ struct plc_let_stats {
 	uint64_t skipped;
 	int64_t  release_jitter_max_ns;
 	uint64_t exec_max_ns;
+	/* 同一拍内"某次读发生在首个写之后"的次数（M4）。
+	 * 这类读可能看到本 job 刚写出的值，快照就不再是拍首一致快照。
+	 * 只在 job 体内真的读+写时才可能非 0。 */
+	uint64_t order_violations;
+	/* 声明窗口的违约次数（M4）：读完成晚于 let_read_ns / 写发出晚于
+	 * let_write_ns。两项都是**上界**（早完成合法），只在声明了窗口的
+	 * job 上才可能非 0。 */
+	uint64_t read_late;
+	uint64_t write_late;
 };
 
 struct plc_let_job_state {
 	const struct plc_let_job *desc;
 	int64_t next_release_ns;
 	struct plc_let_stats stats;
+	/* 实测的最大偏移（相对 release），供报告对照声明值；不参与判定 */
+	int64_t win_read_off_max_ns;
+	int64_t win_write_off_max_ns;
 };
 
 struct plc_let_runtime {
@@ -89,6 +114,32 @@ struct plc_let_trace_ent {
  * ------------------------------------------------------------------------- */
 int64_t plc_let_dispatch_ns(void);
 const char *plc_let_current_job(void);
+
+/* ---------------------------------------------------------------------------
+ * 本拍相位记账（M4）
+ *
+ * 版本化单元在每次读/写时各调一次。判据只用两类东西：
+ *   顺序 —— 纯计数器，不读时钟。违反 = 存在一次读发生在首个写之后
+ *           （last_read_seq > first_write_seq），那次读可能看到本 job 本拍
+ *           刚写出的值，快照不再一致，计 order_violations。
+ *   偏移 —— **复用调用点本来就要取的时钟**（PUBLISH 取写时刻、READ 取读时刻），
+ *           所以整套检查对被测路径的增量只是几个整数比较。
+ *
+ * 偏移基准是 **release**（与 let 判据同源），于是"读完成期限 / 写发出期限"
+ * 与"let 期限"是同一把尺子，dispatch 抖动被如实计入再比较。
+ *
+ * 声明版本是 plc_let_job.let_read_ns/let_write_ns（生成期校验读窗早于写窗）；
+ * 这里是实现版本的同一件事。两者都成立才叫"契约成立"，只有声明叫纸面契约。
+ * ------------------------------------------------------------------------- */
+#define PLC_LET_PHASE_READ  0u
+#define PLC_LET_PHASE_WRITE 1u
+
+/* 调用点已经取了时刻时用这个，避免二次读钟 */
+void plc_let_phase_mark_at(unsigned kind, int64_t now_ns);
+/* 没有现成时刻时用这个（自己取一次） */
+void plc_let_phase_mark(unsigned kind);
+uint32_t plc_let_phase_reads(void);
+uint32_t plc_let_phase_writes(void);
 
 /* 某个 job 到当前为止的最大 release 抖动（ns）。用于把"数据年龄"的上界
  * 抬高到调度抖动允许的量级：age 的上界 = 名义 age + 生产者 let + 双方抖动。

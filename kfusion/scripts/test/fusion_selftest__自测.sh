@@ -944,5 +944,92 @@ expect_rc "显式 let_check_off=true ⇒ 放行" 0 \
     "$PY" "$CODEGEN" "$TMP/mt_let0b.json" --mt-jobs-out "$TMP/mt_let0b.h"
 
 echo
+echo "=== 16. 读写窗：把「同拍先读后写」从语句顺序变成契约（M4） ==="
+
+# ① 入库表里的值是真的，不是「声明了但没进表」
+expect_grep "pid_control 的读窗 = 100 µs、写窗 = 200 µs" \
+    "$(sed -n '/name = "pid_control"/,+8p' "$TMP/mt_jobs.h")" \
+    ".let_read_ns = 100000ULL" ".let_write_ns = 200000ULL"
+expect_grep "watchdog 只读不写：写窗为 0" \
+    "$(sed -n '/name = "watchdog"/,+8p' "$TMP/mt_jobs.h")" \
+    ".let_read_ns = 100000ULL" ".let_write_ns = 0ULL"
+expect_grep "未声明窗口的 job 两项都是 0" \
+    "$(sed -n '/name = "supervisor"/,+8p' "$TMP/mt_jobs.h")" \
+    ".let_read_ns = 0ULL" ".let_write_ns = 0ULL"
+
+# ② 读窗晚于写窗：契约不成立，必须在生成期拒
+"$PY" - "$MT_PLAN" "$TMP/mt_win_order.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "pid_control":
+        g["let_read_us"], g["let_write_us"] = 300, 200
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "读窗晚于写窗 ⇒ 拒" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_win_order.json" --mt-jobs-out "$TMP/mt_win_order.h"
+expect_grep "说清「读窗晚于写窗」" "$(cat "$TMP/out.txt")" "读窗晚于写窗"
+
+# ③ 只声明一半：另一半是「未声明」还是「零」说不清
+"$PY" - "$MT_PLAN" "$TMP/mt_win_half.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "pid_control":
+        g.pop("let_write_us", None)
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "只给 let_read_us ⇒ 拒（必须成对声明）" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_win_half.json" --mt-jobs-out "$TMP/mt_win_half.h"
+expect_grep "说清必须成对" "$(cat "$TMP/out.txt")" "成对声明"
+
+# ④ 没有 let 预算就没有窗口可言
+"$PY" - "$MT_PLAN" "$TMP/mt_win_nol.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "pid_control":
+        g["let_us"] = 0
+        g["let_check_off"] = True
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "声明窗口但 let_us=0 ⇒ 拒" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_win_nol.json" --mt-jobs-out "$TMP/mt_win_nol.h"
+expect_grep "说清没有 let 就没有窗口" "$(cat "$TMP/out.txt")" "没有"
+
+# ⑤ 写窗超出 let：提交时刻落到下一拍，数据年龄语义就变了
+"$PY" - "$MT_PLAN" "$TMP/mt_win_wide.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "pid_control":
+        g["let_write_us"] = 9000   # let 是 5000
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "let_write_us > let_us ⇒ 拒" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_win_wide.json" --mt-jobs-out "$TMP/mt_win_wide.h"
+expect_grep "说清写窗越界" "$(cat "$TMP/out.txt")" "超出 let"
+
+# ⑥ 运行时侧接线：cell 的发布/读取必须真的打相位标记，否则声明永远是纸面契约
+expect_grep "MT_CELL_PUBLISH 打写标记（复用已取的写时刻）" \
+    "$(cat "$HERE/../../examples/plc_multitask__多任务示例/mt_cell__版本化单元.h")" \
+    "plc_let_phase_mark_at(PLC_LET_PHASE_WRITE"
+expect_grep "MT_CELL_READ 打读标记（复用已取的读时刻）" \
+    "$(cat "$HERE/../../examples/plc_multitask__多任务示例/mt_cell__版本化单元.h")" \
+    "plc_let_phase_mark_at(PLC_LET_PHASE_READ"
+expect_grep "dispatch 里每拍清零相位计数" \
+    "$(cat "$HERE/../../src/runtime/plc_let__LET.c")" \
+    "plc_let_phase_reset()" "plc_let_phase_check(js)"
+expect_grep "LetSummary 报顺序违约与窗口违约" \
+    "$(cat "$HERE/../../src/runtime/plc_let__LET.c")" \
+    "win_order_violation=" "win_read_late=" "win_write_late="
+expect_grep "启动自检也复核窗口（手改生成表/复用陈旧 .o 挡在这里）" \
+    "$(cat "$HERE/../../examples/plc_multitask__多任务示例/plc_multitask_scheduler__调度器.c")" \
+    "mt-win: " "读窗"
+expect_grep "故障注入点存在（写后又读必须被抓）" \
+    "$(cat "$HERE/../../examples/plc_multitask__多任务示例/plc_multitask_tasks__任务集.c")" \
+    "MT_INJECT_WRITE_BEFORE_READ"
+
+echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1

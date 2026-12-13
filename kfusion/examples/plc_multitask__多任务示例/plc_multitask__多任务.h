@@ -60,6 +60,10 @@ int  mt_let_run(void);
  * 0 = 通过；-1 = 声明与配置不符（调用方应拒绝启动）。 */
 int  mt_dep_check_config(void);
 
+/* 读写窗汇总（M4）：每个声明了窗口的 job 报声明期限 / 实测最大偏移 /
+ * 三类违约（读晚、写晚、同拍"写后又读"）。收尾打印一次。 */
+void mt_win_print_summary(void);
+
 void task_sensor_fusion(void);
 void task_pid_control(void);
 void task_alarm_log(void);

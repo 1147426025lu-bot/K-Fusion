@@ -64,6 +64,7 @@ static void mt_print_summary(int exit_code)
 	       MT_LET_JOB_COUNT, exit_code);
 	printf("MtTrace: entries=%u\n", plc_let_trace_count());
 	mt_cell_print_summary();
+	mt_win_print_summary();
 	fflush(stdout);
 	plc_let_print_summary(stdout, &g_mt_let, MT_PAPER_BASELINE, exit_code);
 }

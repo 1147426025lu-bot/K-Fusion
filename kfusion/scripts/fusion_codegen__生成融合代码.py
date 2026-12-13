@@ -121,6 +121,38 @@ def mt_jobs_emit(plan, args):
         if phase_ns < 0 or phase_ns >= period_ns:
             raise SystemExit("job %s: release_phase_us=%r 必须在 [0, period_us=%r) 内"
                              % (job, phase_us, period_us))
+
+        # ---- 读/写窗（M4）--------------------------------------------------
+        # 声明式契约：本拍所有读在 let_read_ns 前完成，所有写在 let_write_ns
+        # 之后发生，且读窗与写窗不重叠（read <= write）。不加这两项时运行期
+        # 只做顺序检查（计数器），"同拍先读后写"就仍然只是任务体的语句顺序。
+        read_us = g.get("let_read_us", 0)
+        write_us = g.get("let_write_us", 0)
+        read_ns = int(round(float(read_us) * 1000.0))
+        write_ns = int(round(float(write_us) * 1000.0))
+        if (g.get("let_read_us") is None) != (g.get("let_write_us") is None):
+            raise SystemExit(
+                "job %s: let_read_us 与 let_write_us 必须成对声明（只给一半时"
+                "另一半是「未声明」还是「零」说不清，读窗写窗的先后就没法判）"
+                % job)
+        if read_ns or write_ns:
+            if let_ns == 0:
+                raise SystemExit(
+                    "job %s: 声明了读写窗但 let_us=0 —— 没有 let 预算就没有"
+                    "「窗口」可言（窗口是 let 内的划分）" % job)
+            if read_ns < 0 or write_ns < 0:
+                raise SystemExit("job %s: 读写窗不能为负" % job)
+            if write_ns and read_ns > write_ns:
+                raise SystemExit(
+                    "job %s: let_read_us=%r > let_write_us=%r —— 读窗晚于写窗，"
+                    "「同一拍先读后写」的契约不成立（读会看到本拍刚写的值）"
+                    % (job, read_us, write_us))
+            if write_ns > let_ns:
+                raise SystemExit(
+                    "job %s: let_write_us=%r 超出 let_us=%r —— 写发生在 let 之外，"
+                    "提交时刻就落到下一拍了，数据年龄语义随之改变"
+                    % (job, write_us, let_us))
+
         if prio is None:
             raise SystemExit("job %s 缺 prio（RM 自检需要数值，不能只给宏名）" % job)
         if not prio_macro:
@@ -133,6 +165,7 @@ def mt_jobs_emit(plan, args):
             "job": job, "task": task, "period_ns": period_ns,
             "phase_ns": phase_ns, "let_ns": let_ns, "prio": int(prio),
             "prio_macro": prio_macro, "flag": flags_map[flags],
+            "read_ns": read_ns, "write_ns": write_ns,
         })
 
     # RM 自检：周期短的 prio 必须严格更大。相等也不放过 —— 同拍就绪时
@@ -164,7 +197,10 @@ def mt_jobs_emit(plan, args):
     A(" * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则")
     A(" * --mt-jobs-check 会把「调用方式不同」误判成「表漂移」。")
     A(" *")
-    A(" * 这是 %d 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。" % n)
+    A(" * 这是 %d 个 LET job 的时序契约（周期/相位/let/读写窗/优先级/任务体）。" % n)
+    A(" * 读写窗是相对 release 的上界：所有读要在 let_read_ns 前完成、所有写要在")
+    A(" * let_write_ns 前发出，且读窗不晚于写窗。0 表示该侧没有读（或没有写）。")
+    A(" * 两项都 0 = 未声明窗口，运行期只判「同拍是否先读后写」这一条顺序。")
     A(" * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，")
     A(" * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。")
     A(" *")
@@ -196,6 +232,8 @@ def mt_jobs_emit(plan, args):
         A("\t\t.period_ns = %dULL," % r["period_ns"])
         A("\t\t.phase_ns = %dULL," % r["phase_ns"])
         A("\t\t.let_ns = %dULL," % r["let_ns"])
+        A("\t\t.let_read_ns = %dULL," % r["read_ns"])
+        A("\t\t.let_write_ns = %dULL," % r["write_ns"])
         A("\t\t.prio = %s," % r["prio_macro"])
         A("\t\t.flags = %s," % r["flag"])
         A("\t},")

@@ -75,22 +75,29 @@ static inline int64_t mt_cell_now_ns(void)
 	return (int64_t)ts.tv_sec * 1000000000LL + (int64_t)ts.tv_nsec;
 }
 
-/* 生产者：值 → 时间戳 → 序号（序号最后写，读者见 seq 变即三项已就绪） */
+/* 生产者：值 → 时间戳 → 序号（序号最后写，读者见 seq 变即三项已就绪）
+ * 末尾打一个写标记，把它刚取的 ts_ns 顺手传进去：运行时据此判"本拍是否
+ * 先读后写"与"写是否晚于声明期限"，**不额外读钟**。 */
 #define MT_CELL_PUBLISH(c, val) do {					\
+	int64_t _mt_w = mt_cell_now_ns();				\
 	(c).v = (int64_t)(val);						\
-	(c).ts_ns = mt_cell_now_ns();					\
+	(c).ts_ns = _mt_w;						\
 	(c).seq = (c).seq + 1u;						\
+	plc_let_phase_mark_at(PLC_LET_PHASE_WRITE, _mt_w);		\
 } while (0)
 
-/* 消费者：seq → 值/时间戳 → seq，双读判撕裂后交运行时记账 */
+/* 消费者：seq → 值/时间戳 → seq，双读判撕裂后交运行时记账
+ * 读时刻只取一次，既用于 age 也用于读窗判定。 */
 #define MT_CELL_READ(c, nm, out) do {					\
 	uint32_t _mt_s0 = (c).seq;					\
 	int64_t  _mt_v = (c).v;						\
 	int64_t  _mt_ts = (c).ts_ns;					\
 	uint32_t _mt_s1 = (c).seq;					\
+	int64_t  _mt_now = mt_cell_now_ns();				\
 	(out) = (__typeof__(out))_mt_v;					\
 	mt_cell_observe((nm), plc_let_current_job(), _mt_ts, _mt_s0, _mt_s1, \
-			mt_cell_now_ns());				\
+			_mt_now);					\
+	plc_let_phase_mark_at(PLC_LET_PHASE_READ, _mt_now);		\
 } while (0)
 
 /* 读侧记账：按 (var, cons) 找到声明边，累加计数与最大 age。

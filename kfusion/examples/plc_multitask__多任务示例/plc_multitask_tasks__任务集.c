@@ -24,6 +24,14 @@ struct mt_cell g_pid_output;
 #define MT_INJECT_PID_DELAY_US 0
 #endif
 
+/* 负向测试用（M4）：把 pid 的"先读后写"倒过来 —— 先发布一个值，再读输入。
+ * 这样那次读有可能看到本 job 本拍刚写出的值（快照不再一致），运行时的
+ * 顺序判据必须计 order_violations。默认 0 = 不注入。
+ * 值本身用 1.0 定点，故意与真实输出不同，便于在日志里认出注入臂。 */
+#ifndef MT_INJECT_WRITE_BEFORE_READ
+#define MT_INJECT_WRITE_BEFORE_READ 0
+#endif
+
 void mt_state_init(void)
 {
 	/* seq=0 表示"从未发布"：首拍读侧跳过 age 判据（启动预热），
@@ -103,6 +111,13 @@ void task_pid_control(void)
 		d.tv_nsec = (long)(MT_INJECT_PID_DELAY_US % 1000000) * 1000L;
 		clock_nanosleep(CLOCK_MONOTONIC, 0, &d, NULL);
 	}
+#endif
+
+#if MT_INJECT_WRITE_BEFORE_READ > 0
+	/* 故障注入：先写后读。运行时按"首个写之后仍有读"判违约。 */
+	pthread_mutex_lock(&g_state_lock);
+	MT_CELL_PUBLISH(g_pid_output, PLC_FIX32(1.0));
+	pthread_mutex_unlock(&g_state_lock);
 #endif
 
 	pthread_mutex_lock(&g_state_lock);

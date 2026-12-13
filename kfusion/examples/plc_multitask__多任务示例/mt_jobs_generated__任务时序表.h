@@ -1,13 +1,16 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
  * 输入：mt_jobs.plan.json
- * 输入内容 sha256[:16] = 5e36e713a82df86a
+ * 输入内容 sha256[:16] = d906a3f1c5a5cc1c
  *
  * 这里只写文件名不写路径：同一份 plan 从不同 cwd（比如自测里用
  * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则
  * --mt-jobs-check 会把「调用方式不同」误判成「表漂移」。
  *
- * 这是 6 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。
+ * 这是 6 个 LET job 的时序契约（周期/相位/let/读写窗/优先级/任务体）。
+ * 读写窗是相对 release 的上界：所有读要在 let_read_ns 前完成、所有写要在
+ * let_write_ns 前发出，且读窗不晚于写窗。0 表示该侧没有读（或没有写）。
+ * 两项都 0 = 未声明窗口，运行期只判「同拍是否先读后写」这一条顺序。
  * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，
  * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。
  *
@@ -21,7 +24,7 @@
 
 #include "plc_let__LET.h"
 
-#define MT_JOBS_SOURCE_SHA "5e36e713a82df86a"
+#define MT_JOBS_SOURCE_SHA "d906a3f1c5a5cc1c"
 
 #if !defined(MT_LET_JOB_COUNT)
 #define MT_LET_JOB_COUNT 6
@@ -38,6 +41,8 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.period_ns = 1000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 800000ULL,
+		.let_read_ns = 0ULL,
+		.let_write_ns = 0ULL,
 		.prio = MT_PRIO_SUPERVISOR,
 		.flags = 0,
 	},
@@ -48,6 +53,8 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.period_ns = 10000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 3000000ULL,
+		.let_read_ns = 0ULL,
+		.let_write_ns = 500000ULL,
 		.prio = MT_PRIO_SENSOR,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -58,6 +65,8 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.period_ns = 20000000ULL,
 		.phase_ns = 5000000ULL,
 		.let_ns = 5000000ULL,
+		.let_read_ns = 100000ULL,
+		.let_write_ns = 200000ULL,
 		.prio = MT_PRIO_PID,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -68,6 +77,8 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.period_ns = 5000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 2000000ULL,
+		.let_read_ns = 100000ULL,
+		.let_write_ns = 0ULL,
 		.prio = MT_PRIO_WATCHDOG,
 		.flags = 0,
 	},
@@ -78,6 +89,8 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.period_ns = 100000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 15000000ULL,
+		.let_read_ns = 300000ULL,
+		.let_write_ns = 0ULL,
 		.prio = MT_PRIO_ALARM,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -88,6 +101,8 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.period_ns = 500000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 30000000ULL,
+		.let_read_ns = 0ULL,
+		.let_write_ns = 0ULL,
 		.prio = MT_PRIO_STATS,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
