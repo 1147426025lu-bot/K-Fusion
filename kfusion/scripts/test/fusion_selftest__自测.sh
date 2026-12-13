@@ -1137,8 +1137,9 @@ LETH="$HERE/../../include/plc_let__LET.h"
 LETC="$HERE/../../src/runtime/plc_let__LET.c"
 CONTRACT="$HERE/../../examples/plc_multitask__多任务示例/mt_contract_generated__任务契约自动生成.h"
 
-# ① 上界的形状：+ (let − w_min)，而不是 + let_write
-expect_grep "上界用实测最早发布收紧（let − w_min）" "$(cat "$SCHED")" \
+# ① 上界的形状：+ (let − w 的下界)，而不是 + let_write。
+#    M6 把 w 的下界从「实测」升级为「声明」；实测只剩 min=0 时的兜底。
+expect_grep "上界用 w 的下界收紧（不是 let_write）" "$(cat "$SCHED")" \
     "wmin = g_mt_let.state[pi].win_write_off_min_ns" \
     "prod_term = letp - (wmin > 0 ? wmin : 0)"
 expect_grep "写清方向：发布越早 age 越大，所以只能用下界" "$(cat "$SCHED")" \
@@ -1146,8 +1147,8 @@ expect_grep "写清方向：发布越早 age 越大，所以只能用下界" "$(
 expect_grep "对照臂开关存在（单变量 A/B）" "$(cat "$SCHED")" "MT_AGE_LIMIT_LEGACY"
 expect_grep "反例臂开关存在（把写窗直接接进上界的后果可实测）" "$(cat "$SCHED")" \
     "MT_AGE_LIMIT_USE_WIN" "prod_term = (int64_t)mt_let_jobs[pi].let_write_ns"
-expect_grep "无样本时退化成旧的 + let（只松不紧）" "$(cat "$SCHED")" \
-    "退化成 M1c 的 \"+ let_p\""
+expect_grep "min=0 时退化为实测兜底（只松不紧）" "$(cat "$SCHED")" \
+    "/* M5b：实测兜底 */"
 
 # ② 声明模型不许跟着改：max_age 的口径仍是 commit = release + let
 expect_grep "名义 age 仍按 let 算（不按写窗算）" "$(cat "$SCHED")" \
@@ -1176,13 +1177,80 @@ expect_grep "setup 时把「几条边有写窗」喊出来" "$(cat "$SCHED")" "m
 expect_grep "job 状态里有 w_min 字段" "$(cat "$LETH")" "win_write_off_min_ns"
 expect_grep "写标记处维护 w_min" "$(cat "$LETC")" \
     "if (!js->win_write_off_min_ns || off < js->win_write_off_min_ns)"
-expect_grep "逐边汇报给出 limit 的三个来源" "$(cat "$SCHED")" \
-    "prod_let_us=%llu prod_wmin_us=%lld"
+expect_grep "逐边汇报给出 limit 的全部来源" "$(cat "$SCHED")" \
+    "pub_us=%lld..%llu pub_src=%s wmin_us=%lld"
 
 # ⑥ 头文件里的推导与判据一致（同一份口径，别两处写两样）
 expect_grep "单元头文件给出同一上界" "$(cat "$CELLH")" \
     "(let_p − w_min) + (jitter_c + jitter_p)" \
     "方向别弄反"
+
+echo
+echo "=== 40. 发布区间 [min,max] 进契约：上界从「实测」变「声明」（M6） ==="
+
+# ① 契约字段：w 的下界是声明出来的，不是运行时冒出来的
+expect_grep "job 描述符有发布下界字段" "$(cat "$LETH")" \
+    "uint64_t let_write_min_ns;"
+expect_grep "下界语义写清（区间 + 为什么只能用下端）" "$(cat "$LETH")" \
+    "w ∈ [let_write_min_ns, let_write_ns]" "**w 越小 age 越大**"
+expect_grep "统计里有「声明撒谎」这一项，且与 write_late 分开" "$(cat "$LETH")" \
+    "uint64_t write_early;" "一个是\"实现没做到\""
+expect_grep "运行时维护 write_early" "$(cat "$LETC")" \
+    "off < (int64_t)js->desc->let_write_min_ns" "js->stats.write_early++"
+expect_grep "汇总行报 write_early" "$(cat "$LETC")" "win_write_early=%llu"
+
+# ② plan：生产者必须给下界，非生产者不许给
+expect_grep "两个生产者都声明了发布下界" "$(cat "$MT_PLAN")" \
+    '"let_write_min_us": 5'
+if [ "$(grep -c 'let_write_min_us' "$MT_PLAN")" = 2 ]; then
+    ok "只有两个写者声明下界（不写的 job 不许有区间）"
+else
+    bad "声明下界的 job 数不对：$(grep -c 'let_write_min_us' "$MT_PLAN")"
+fi
+expect_grep "生成表里落到 5000 ns" "$(cat "$MT_HDR")" \
+    ".let_write_min_ns = 5000ULL,"
+
+# ③ 生成期四条拒绝 —— 真跑生成器，不靠 grep
+"$PY" - "$MT_PLAN" "$TMP" "$CODEGEN" >"$TMP/pub_probe.out" <<'PYEOF'
+import json, os, subprocess, sys
+plan, tmp, codegen = sys.argv[1], sys.argv[2], sys.argv[3]
+base = json.load(open(plan, encoding="utf-8"))
+def probe(tag, mut, expect_rc, want=None):
+    d = json.loads(json.dumps(base))
+    for g in d["groups"]:
+        if g["job"] == "sensor_fusion":
+            mut(g)
+    p = os.path.join(tmp, "pub_%s.json" % tag)
+    json.dump(d, open(p, "w", encoding="utf-8"), ensure_ascii=False)
+    r = subprocess.run([sys.executable, codegen, p, "--mt-jobs-out",
+                        os.path.join(tmp, "pub_%s.h" % tag)],
+                       capture_output=True, text=True)
+    msg = (r.stderr or r.stdout).strip()
+    okrc = (r.returncode == expect_rc)
+    okmsg = (want is None) or (want in msg)
+    print("%s|%s|%d|%s" % (tag, "OK" if (okrc and okmsg) else "BAD",
+                           r.returncode, msg.splitlines()[-1][:100] if msg else ""))
+probe("no_min",     lambda g: g.pop("let_write_min_us"),        1, "必须显式给出")
+probe("gt_max",     lambda g: g.update(let_write_min_us=600),   1, "区间为空")
+probe("no_max",     lambda g: g.update(let_write_us=0),         1, "没有上界")
+probe("zero_ok",    lambda g: g.update(let_write_min_us=0),     0)
+PYEOF
+while IFS='|' read -r tag verdict rc msg; do
+    if [ "$verdict" = "OK" ]; then ok "生成期：$tag（rc=$rc）"
+    else bad "生成期：$tag → rc=$rc $msg"; fi
+done <"$TMP/pub_probe.out"
+
+# ④ 门禁与打印
+expect_grep "门禁 ⑤ 判「区间为空」" "$(cat "$SCHED")" "的发布区间为空"
+expect_grep "门禁 ⑤ 判「有下端没上端」" "$(cat "$SCHED")" "但没有上界"
+expect_grep "⑥ 统计「多少条边声明了下界」" "$(cat "$SCHED")" \
+    "声明了发布下界" "pub_ok"
+expect_grep "setup 阶段逐边打静态上界（可离线复核）" "$(cat "$SCHED")" \
+    "limit_floor=" "pub=[%lld,%llu]us"
+expect_grep "逐边汇报区分 pub_src=decl/meas" "$(cat "$SCHED")" \
+    "pi >= 0 && mt_prod_pub_min_ns(pi) ? \"decl\" : \"meas\""
+expect_grep "表可替换（反例臂只能换表，不能换判据）" "$(cat "$SCHED")" \
+    "#ifndef MT_JOBS_HEADER" "#include MT_JOBS_HEADER"
 
 echo
 echo "通过 $PASS / 失败 $FAIL"

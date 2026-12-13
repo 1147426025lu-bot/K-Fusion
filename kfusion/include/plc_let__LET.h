@@ -29,17 +29,41 @@ struct plc_let_job {
 	unsigned flags;
 	/* 读/写窗（相对 release 的偏移，M4）。
 	 *
-	 * 语义：本 job 在本拍里的**所有读**必须在 let_read_ns 之前完成，
-	 * **所有写**必须在 let_write_ns 之后发生。契约要求
-	 * let_read_ns <= let_write_ns —— 读窗与写窗不重叠，于是"同一拍内
-	 * 先读后写"由**声明**保证，而不是靠任务体的语句顺序 + 数组下标 + prio
-	 * 这三件互不相干的事情凑巧对齐。
+	 * 语义：本 job 在本拍里的**所有读**必须在 let_read_ns **之前**完成，
+	 * **所有写**必须在 let_write_ns **之前**发出（两项都是**上界**，早完成
+	 * 合法）。契约要求 let_read_ns <= let_write_ns —— 读窗与写窗不重叠，
+	 * 于是"同一拍内先读后写"由**声明**保证，而不是靠任务体的语句顺序 +
+	 * 数组下标 + prio 这三件互不相干的事情凑巧对齐。
 	 *
 	 * 两项都为 0 = 未声明：只做运行时顺序检查（不判窗口偏移），
 	 * 供没有跨任务变量的例子与历史配置兼容。
 	 * 单独一项为 0 是合法的：只有写没有读的 job 读窗为空，反之写窗为空。 */
 	uint64_t let_read_ns;
 	uint64_t let_write_ns;
+
+	/* 发布区间下界（M6）：本拍数据的写发出偏移 w 满足
+	 *     w ∈ [let_write_min_ns, let_write_ns]        （相对 release）
+	 *
+	 * 为什么年龄上界需要它
+	 * -------------------
+	 * 实测 age = t_c − ts，而 ts = release + w，于是
+	 *     age = 名义 age + (let − w) + 抖动
+	 * **w 越小 age 越大**：发布得越早，读者手上那份数据看起来越旧。
+	 * 所以约束 age 的上界只能用 w 的**下界**；let_write_ns 是上界，
+	 * 方向相反（代入即放松 let − let_write）。
+	 *
+	 * M5b 用的是**实测最早发布**（job_state.win_write_off_min_ns），问题有三：
+	 * 上界要跑起来才有、随观测时长漂（running min 只会越来越小 ⇒ 越来越松）、
+	 * 且审计时必须带着 trace 才能复核。改为**声明**之后上界在 setup 阶段
+	 * 就是一个常量，可离线复核。
+	 *
+	 * 声明的诚实性由运行期 write_early 反向守卫：实测 w < 本值即违约。
+	 * 也就是说 min 与上界是配对的两半 —— 单独任一半都不成立：
+	 * 没有 min 就没有收紧依据，没有 write_early 就可以随便填 min 把上界压死。
+	 *
+	 * 0 = 未声明下界（唯一**可证**的下界只有 release 时刻本身）。此时上界
+	 * 退回 M5b 的实测路径，只会更松、不会更紧。 */
+	uint64_t let_write_min_ns;
 };
 
 struct plc_let_stats {
@@ -58,6 +82,12 @@ struct plc_let_stats {
 	 * job 上才可能非 0。 */
 	uint64_t read_late;
 	uint64_t write_late;
+	/* 发布早于声明下界的次数（M6）：实测 w < let_write_min_ns。
+	 * 这不是"发布太早"的故障 —— 发布早本来就是好事 —— 而是**声明撒谎**：
+	 * 那个下界不再成立，年龄上界里"减 min"这一项就失去依据（上界偏紧，
+	 * 会误判超期）。它与 over 同时出现时，先看这里：over 可能只是声明错，
+	 * 不是实现坏。 */
+	uint64_t write_early;
 };
 
 struct plc_let_job_state {
@@ -68,10 +98,13 @@ struct plc_let_job_state {
 	int64_t win_read_off_max_ns;
 	int64_t win_write_off_max_ns;
 	/* 实测的**最早**一次写发出偏移（M5b），0 = 还没有样本。
-	 * 年龄上界要减掉它：age = 名义 age + (let − w) + 抖动，发布越早 age 越大，
-	 * 所以收上界只能用 w 的**下界**，声明的 let_write_ns 是上界、方向相反。
-	 * 0 同时是"无样本"哨兵 —— 偏移恒 ≥ 0，用 == 0 判首样本不会错；
-	 * 退化时上界就是旧行为（+ let），只会更松、不会更紧。 */
+	 *
+	 * M6 起它不再参与判定，只作**对照**：声明的 let_write_min_ns 才是上界
+	 * 里那一项的来源。两者一起打出来才能回答"声明的下界离实测有多远"——
+	 * 差得太多说明声明留了没必要的余量（上界白松），差成负数说明声明撒谎
+	 * （write_early 会同时非 0）。
+	 *
+	 * 保留它是为了历史兼容：未声明下界的配置仍走这条实测路径（只松不紧）。 */
 	int64_t win_write_off_min_ns;
 };
 

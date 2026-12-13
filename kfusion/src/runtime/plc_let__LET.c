@@ -69,15 +69,23 @@ void plc_let_phase_mark_at(unsigned kind, int64_t now_ns)
 		if (js) {
 			if (off > js->win_write_off_max_ns)
 				js->win_write_off_max_ns = off;
-			/* 最早一次写发出（M5b）：版本化单元的年龄上界要用它。
+			/* 最早一次写发出（M5b）：M6 起只作对照，不再参与判定。
 			 * 0 是"还没有样本"的哨兵，偏移恒 ≥0 所以不会与首个真实样本混淆；
 			 * 若某次写恰好落在 release 那一纳秒，这里会继续当作无样本 ——
-			 * 后果只是上界保持旧行为（更松），不会变紧。 */
+			 * 后果只是对照值偏保守，不影响判据。 */
 			if (!js->win_write_off_min_ns || off < js->win_write_off_min_ns)
 				js->win_write_off_min_ns = off;
 			/* 声明的写期限：数据必须在这之前发出去（早发合法，晚发违约） */
 			if (js->desc->let_write_ns && off > (int64_t)js->desc->let_write_ns)
 				js->stats.write_late++;
+			/* 声明的发布下界（M6）：实测比声明的还早就说明**声明撒谎**。
+			 * 发布早本身不是故障，故障是"上界里减 min 这一项失去依据"——
+			 * 那条上界会比真实需要更紧，进而把正常情况判成超期。
+			 * 所以这一项与 write_late 分开计：一个是"实现没做到"，
+			 * 一个是"声明说错了"，处置完全不同。 */
+			if (js->desc->let_write_min_ns &&
+			    off < (int64_t)js->desc->let_write_min_ns)
+				js->stats.write_early++;
 		}
 	} else {
 		plc_let_s_phase_reads++;
@@ -495,7 +503,7 @@ void plc_let_print_summary(FILE *out, const struct plc_let_runtime *rt,
 		"LetSummary: baseline=%s jobs=%u releases=%llu let_overrun=%llu "
 		"deadline_miss=%llu skipped=%llu release_jitter_max_ns=%lld "
 		"win_order_violation=%llu win_read_late=%llu win_write_late=%llu "
-		"exit=%d\n",
+		"win_write_early=%llu exit=%d\n",
 		baseline ? baseline : "app",
 		rt->job_count,
 		(unsigned long long)agg.releases,
@@ -506,6 +514,7 @@ void plc_let_print_summary(FILE *out, const struct plc_let_runtime *rt,
 		(unsigned long long)agg.order_violations,
 		(unsigned long long)agg.read_late,
 		(unsigned long long)agg.write_late,
+		(unsigned long long)agg.write_early,
 		exit_code);
 	fflush(out);
 }

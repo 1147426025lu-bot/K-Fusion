@@ -1,16 +1,22 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
  * 输入：mt_jobs.plan.json
- * 输入内容 sha256[:16] = d906a3f1c5a5cc1c
+ * 输入内容 sha256[:16] = cdd7539338b0a7f4
  *
  * 这里只写文件名不写路径：同一份 plan 从不同 cwd（比如自测里用
  * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则
  * --mt-jobs-check 会把「调用方式不同」误判成「表漂移」。
  *
- * 这是 6 个 LET job 的时序契约（周期/相位/let/读写窗/优先级/任务体）。
+ * 这是 6 个 LET job 的时序契约（周期/相位/let/读写窗/发布区间/优先级/任务体）。
  * 读写窗是相对 release 的上界：所有读要在 let_read_ns 前完成、所有写要在
  * let_write_ns 前发出，且读窗不晚于写窗。0 表示该侧没有读（或没有写）。
  * 两项都 0 = 未声明窗口，运行期只判「同拍是否先读后写」这一条顺序。
+ *
+ * 发布区间 [let_write_min_ns, let_write_ns] 是写发出偏移 w 的声明范围（M6）。
+ * 上端由 write_late 判，下端由 write_early 判。上端只证明「不算晚」，下端才是
+ * 年龄上界的依据：age = 名义 age + (let − w) + 抖动，w 越小 age 越大，所以
+ * 收紧只能用**下端**。把上端代进去是把上界放松 (let − let_write)，方向相反。
+ * 下界写 0 = 只承诺 w ≥ release 时刻本身（trivial 可证），此时上界退回实测路径。
  * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，
  * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。
  *
@@ -24,7 +30,7 @@
 
 #include "plc_let__LET.h"
 
-#define MT_JOBS_SOURCE_SHA "d906a3f1c5a5cc1c"
+#define MT_JOBS_SOURCE_SHA "cdd7539338b0a7f4"
 
 #if !defined(MT_LET_JOB_COUNT)
 #define MT_LET_JOB_COUNT 6
@@ -43,6 +49,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.let_ns = 800000ULL,
 		.let_read_ns = 0ULL,
 		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
 		.prio = MT_PRIO_SUPERVISOR,
 		.flags = 0,
 	},
@@ -55,6 +62,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.let_ns = 3000000ULL,
 		.let_read_ns = 0ULL,
 		.let_write_ns = 500000ULL,
+		.let_write_min_ns = 5000ULL,
 		.prio = MT_PRIO_SENSOR,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -67,6 +75,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.let_ns = 5000000ULL,
 		.let_read_ns = 100000ULL,
 		.let_write_ns = 200000ULL,
+		.let_write_min_ns = 5000ULL,
 		.prio = MT_PRIO_PID,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -79,6 +88,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.let_ns = 2000000ULL,
 		.let_read_ns = 100000ULL,
 		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
 		.prio = MT_PRIO_WATCHDOG,
 		.flags = 0,
 	},
@@ -91,6 +101,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.let_ns = 15000000ULL,
 		.let_read_ns = 300000ULL,
 		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
 		.prio = MT_PRIO_ALARM,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -103,6 +114,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.let_ns = 30000000ULL,
 		.let_read_ns = 0ULL,
 		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
 		.prio = MT_PRIO_STATS,
 		.flags = PLC_LET_SKIP_MISSED,
 	},

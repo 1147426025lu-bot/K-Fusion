@@ -88,8 +88,14 @@ static void let_wrap_watchdog(void *ctx)
  *
  * include 位置在 prio 宏之后：生成表里的 .prio 引用 MT_PRIO_*，而那两个定义
  * 块是 -DMT_LEGACY_PRIO 对照臂的唯一差异点，必须先生效。
+ *
+ * 路径可覆盖（MT_JOBS_HEADER）：反例臂要跑"声明写错了"的表，只能换表，
+ * 不能换运行时里的判据 —— 后者才叫单变量实验。默认仍是入库的那份。
  * ========================================================================= */
-#include "mt_jobs_generated__任务时序表.h"
+#ifndef MT_JOBS_HEADER
+#define MT_JOBS_HEADER "mt_jobs_generated__任务时序表.h"
+#endif
+#include MT_JOBS_HEADER
 
 /* ===========================================================================
  * 跨任务数据边声明（唯一真值）
@@ -175,6 +181,13 @@ static uint64_t mt_prod_write_win_ns(int pi)
 	return pi >= 0 ? mt_let_jobs[pi].let_write_ns : 0;
 }
 
+/* 生产者的**声明发布下界**（0 = 只承诺 w ≥ release，即 trivial 可证）。
+ * 年龄上界要靠它收紧：age = 名义 age + (let − w) + 抖动，w 越小 age 越大。 */
+static uint64_t mt_prod_pub_min_ns(int pi)
+{
+	return pi >= 0 ? mt_let_jobs[pi].let_write_min_ns : 0;
+}
+
 /* 名义最坏 age（µs）：消费者前 horizon 拍里 age 的最大值。
  * 与 Python 版同一算法；两边独立实现，一致才说明表没写错。
  *
@@ -218,6 +231,7 @@ int mt_dep_check_config(void)
 	unsigned declared = 0;
 	unsigned rm_violations = 0;
 	unsigned win_ok = 0;	/* ①⑥ 用：多少条边的生产者声明了写窗 */
+	unsigned pub_ok = 0;	/* ⑥（M6）：其中多少条还声明了发布下界 */
 	int bad = 0;
 
 	/* ① job 名字与 io 表按索引对齐 */
@@ -315,11 +329,35 @@ int mt_dep_check_config(void)
 			       (unsigned long long)(j->let_ns / 1000));
 			bad = 1;
 		}
+		/* 发布区间（M6）：w ∈ [min, max]。下端 > 上端 = 空区间；
+		 * 有下端却没有上端 = 这个 job 声称"发布在某时刻之后"却不说何时之前，
+		 * 上界那一侧就没有判据（write_late 永远不响）。 */
+		if (j->let_write_min_ns) {
+			if (!j->let_write_ns) {
+				printf("mt-win: %s 声明了发布下界 %llu us 但没有上界"
+				       "（write_late 无判据）\n", j->name,
+				       (unsigned long long)(j->let_write_min_ns / 1000));
+				bad = 1;
+			} else if (j->let_write_min_ns > j->let_write_ns) {
+				printf("mt-win: %s 的发布区间为空：min %llu us > max %llu us\n",
+				       j->name,
+				       (unsigned long long)(j->let_write_min_ns / 1000),
+				       (unsigned long long)(j->let_write_ns / 1000));
+				bad = 1;
+			}
+			if (j->let_write_min_ns > j->let_ns) {
+				printf("mt-win: %s 的发布下界 %llu us 超出 let %llu us"
+				       "（不可能落在本拍内）\n", j->name,
+				       (unsigned long long)(j->let_write_min_ns / 1000),
+				       (unsigned long long)(j->let_ns / 1000));
+				bad = 1;
+			}
+		}
 	}
 
 	/* ⑥ 年龄上界要用到"发布时刻"，所以边上每个生产者必须有声明写窗（M5b）
 	 *
-	 * 运行时上界 = 名义 age + (let_p − 实测最早发布 w_min) + 双方抖动。
+	 * 运行时上界 = 名义 age + (let_p − w 的下界) + 双方抖动。
 	 * 这个式子成立的前提是"发布落在 [0, let_write_p] 内"——也就是 M4 的写窗
 	 * 契约（越界由 write_late 判）。生产者不声明写窗时，w 没有任何区间可依，
 	 * 上界里那一段就退化成"减一个实测最小值"，说不清它在约束什么。
@@ -327,6 +365,10 @@ int mt_dep_check_config(void)
 	 * **方向别弄反**：不能把上界里的 let 换成 let_write。let_write 是 w 的
 	 * **上界**，而 age 随 w 变小而变大，代入等于放松 (let − let_write) µs ——
 	 * 本用例 sensor 2500 µs、pid 4800 µs，足够把 2 ms 的边放宽到 4.5 ms。
+	 *
+	 * M6：写窗升级为**发布区间** [min, max]。下界 min 才是收紧项的来源。
+	 * min 为 0 时不拒启（那是"只承诺 trivial 下界"，合法），但要打出来：
+	 * 这条边的上界将退回 M5b 的实测路径，即"要跑起来才有、随观测时长漂"。
 	 */
 	for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
 		const struct mt_dep_edge *e = &mt_dep_edges[i];
@@ -341,6 +383,12 @@ int mt_dep_check_config(void)
 			continue;
 		}
 		win_ok++;
+		if (!mt_prod_pub_min_ns(pi)) {
+			printf("mt-age: 边 %s: 生产者 %s 的发布下界=0，"
+			       "上界退回实测最早发布（静态不可复核）\n", e->var, e->prod);
+			continue;
+		}
+		pub_ok++;
 	}
 
 	/* ④ 固定优先级必须 rate-monotonic（周期越短 prio 越大） */
@@ -377,11 +425,36 @@ int mt_dep_check_config(void)
 		else
 			printf("mt-dep: %u 条数据边已声明，RM 顺序成立，检查通过\n",
 			       declared);
-		/* 年龄上界的两个前提各打一行：声明（生产者写窗）与实测（最早发布）。
-		 * 只打一个数字等于纸面契约 —— 声明在 setup 时已知，实测在运行后才有。 */
-		printf("mt-age: %u/%u 条边的生产者已声明写窗，"
-		       "上界 = 名义 age + (let − 实测最早发布) + 双方抖动\n",
-		       win_ok, (unsigned)MT_DEP_EDGE_COUNT);
+		/* 年龄上界的两个前提各打一行：声明（生产者写窗/发布区间）与实测（最早发布）。
+		 * 只打一个数字等于纸面契约 —— 声明在 setup 时已知，实测在运行后才有。
+		 * M6 起上界的静态部分在**这里**就能算出来（还不用跑），这正是"声明"
+		 * 相对 M5b 的"实测"的差别：可离线复核。逐边打是为了让人不必反推。 */
+		printf("mt-age: %u/%u 条边的生产者已声明写窗，%u/%u 声明了发布下界\n",
+		       win_ok, (unsigned)MT_DEP_EDGE_COUNT,
+		       pub_ok, (unsigned)MT_DEP_EDGE_COUNT);
+		for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
+			const struct mt_dep_edge *e = &mt_dep_edges[i];
+			int pi = mt_find_job(e->prod);
+			int64_t letp, pmin;
+
+			if (pi < 0)
+				continue;
+			letp = (int64_t)mt_let_jobs[pi].let_ns;
+			pmin = (int64_t)mt_prod_pub_min_ns(pi);
+			/* jitter 此时还是 0，所以这里是上界的**下确界**（跑起来只会
+			 * 因抖动而变松）。它是常量，可离线复核。 */
+			printf("mt-age: %s %s->%s nominal=%lldus pub=[%lld,%llu]us "
+			       "prod_term=%lldus limit_floor=%lldus\n",
+			       e->var, e->prod, e->cons,
+			       (long long)(e->max_age_ns / 1000),
+			       (long long)(pmin / 1000),
+			       (unsigned long long)(mt_let_jobs[pi].let_write_ns / 1000),
+			       (long long)((letp - pmin) / 1000),
+			       (long long)((e->max_age_ns + letp - pmin +
+					    (int64_t)MT_CELL_SLACK_FLOOR_US * 1000) / 1000));
+		}
+		printf("mt-age: 上界 = 名义 age + (let − 发布下界) + 双方实测抖动；"
+		       "抖动项 ≤ 0 时取 %d us 地板\n", MT_CELL_SLACK_FLOOR_US);
 	}
 	return bad ? -1 : 0;
 }
@@ -519,20 +592,29 @@ void mt_cell_observe(const char *var, const char *cons,
 		age = 0;		/* 同拍内先发布后读，理论不会为负 */
 	pi = mt_find_job(e->prod);
 
-	/* 上界 = 声明的名义 age +（生产者 let − **实测最早发布** w_min）
+	/* 上界 = 声明的名义 age +（生产者 let − **w 的下界**）
 	 *      + 双方实测最大抖动。
 	 *
-	 * 推导（w = 本拍发布偏移，w ∈ [0, let_p]；j = release 抖动）：
+	 * 推导（w = 本拍发布偏移，j = release 抖动）：
 	 *     age = t_c − ts = 名义 age + (let_p − w) + (j_c − j_p)
 	 *     ⇒ age ≤ 名义 age + (let_p − w_min) + (jit_c + jit_p)
 	 *
-	 * **发布越早，实测 age 越大** —— 所以能收紧上界的是 w 的**下界**，
-	 * 也就是实测最早发布 w_min。声明的 let_write_ns 是 w 的**上界**，拿它替换
-	 * let_p 会把上界放松 (let − let_write)，方向正好错（本用例 sensor 2500 µs、
-	 * pid 4800 µs）。声明写窗的作用不是收紧，而是把 w 钉在 [0, let_write] 内，
-	 * 让"实测 w_min"这个量有明确含义（越界由 write_late 判）。
+	 * **发布越早，实测 age 越大** —— 所以能收紧上界的是 w 的**下界**。
+	 * 声明的 let_write_ns 是 w 的**上界**，拿它替换 let_p 会把上界放松
+	 * (let − let_write)，方向正好错（本用例 sensor 2500 µs、pid 4800 µs）。
+	 * 写窗的作用不是收紧，而是把 w 钉在区间里，让"取哪个下界"这件事有意义。
 	 *
-	 * w_min 还没有样本时为 0 ⇒ 退化成 M1c 的 "+ let_p"，只会更松、不会更紧。 */
+	 * w 的下界有两个来源，优先用声明（M6）：
+	 *   声明 let_write_min_ns > 0  ⇒ 静态常量，setup 阶段就能算，可离线复核；
+	 *   min = 0（只承诺 trivial 下界）⇒ 退回 M5b 的实测最早发布（running min），
+	 *                             要跑起来才有、随观测时长只松不紧。
+	 *
+	 * **三条臂（单变量 A/B）**
+	 *   MT_AGE_LIMIT_LEGACY     = M1c 原版，prod_term = let（最松）
+	 *   MT_AGE_LIMIT_MEASURED   = M5b，用实测 w_min（不看声明）
+	 *   默认                    = M6，用声明下界
+	 * 只有 LIMIT_USE_WIN 那条是**反例**（把上界代进去），论文用它证明方向。
+	 */
 	slack = plc_let_jitter_max_ns(&g_mt_let, e->prod) +
 		plc_let_jitter_max_ns(&g_mt_let, e->cons);
 	if (slack < (int64_t)MT_CELL_SLACK_FLOOR_US * 1000)
@@ -540,9 +622,16 @@ void mt_cell_observe(const char *var, const char *cons,
 	prod_term = 0;
 	if (pi >= 0) {
 		int64_t letp = (int64_t)mt_let_jobs[pi].let_ns;
+		int64_t pubmin = (int64_t)mt_prod_pub_min_ns(pi);
 		int64_t wmin = g_mt_let.state[pi].win_write_off_min_ns;
 
-		prod_term = letp - (wmin > 0 ? wmin : 0);
+		if (pubmin > 0)
+			prod_term = letp - pubmin;	/* M6：声明下界 */
+		else
+			prod_term = letp - (wmin > 0 ? wmin : 0);	/* M5b：实测兜底 */
+#ifdef MT_AGE_LIMIT_MEASURED
+		prod_term = letp - (wmin > 0 ? wmin : 0);	/* A/B：M5b 基线 */
+#endif
 #ifdef MT_AGE_LIMIT_LEGACY
 		prod_term = letp;	/* A/B 对照臂：M1c 那一版的松上界 */
 #endif
@@ -589,12 +678,14 @@ void mt_cell_print_summary(void)
 
 		if (!o->reads && !o->torn)
 			continue;
-		/* 上界的三项都打出来：名义 age 是声明，let 是生产者预算，
-		 * w_min 是实测最早发布 —— 三者决定 limit，缺一项就没法复核。 */
+		/* 上界的来源全部打出来，缺一项就没法复核：
+		 *   nominal 是声明（commit = release + let）
+		 *   pub     是生产者声明的发布区间，dec 项取它的下端
+		 *   wmin    是实测最早发布，仅作对照（M6 起不参与判定） */
 		pi = mt_find_job(e->prod);
 		printf("MtCellEdge: %s %s->%s reads=%llu age_max_us=%lld "
 		       "limit_us=%lld over=%llu excess_max_us=%lld "
-		       "prod_let_us=%llu prod_wmin_us=%lld\n",
+		       "prod_let_us=%llu pub_us=%lld..%llu pub_src=%s wmin_us=%lld\n",
 		       e->var, e->prod, e->cons,
 		       (unsigned long long)o->reads,
 		       (long long)(o->max_age_ns / 1000),
@@ -602,21 +693,28 @@ void mt_cell_print_summary(void)
 		       (unsigned long long)o->over,
 		       (long long)(o->max_excess_ns / 1000),
 		       pi >= 0 ? (unsigned long long)(mt_let_jobs[pi].let_ns / 1000) : 0ULL,
+		       pi >= 0 ? (long long)(mt_prod_pub_min_ns(pi) / 1000) : -1LL,
+		       pi >= 0 ? (unsigned long long)(mt_let_jobs[pi].let_write_ns / 1000) : 0ULL,
+		       pi >= 0 && mt_prod_pub_min_ns(pi) ? "decl" : "meas",
 		       pi >= 0 ? (long long)(g_mt_let.state[pi].win_write_off_min_ns / 1000) : -1LL);
 	}
 	fflush(stdout);
 }
 
-/* 读写窗汇总（M4）。
+/* 读写窗汇总（M4）与发布区间（M6）。
  *
  * 三件事一起报，缺一样就说不清"契约到底成不成立"：
- *   声明值  read/write 期限（相对 release）
- *   实测值  本 job 观测到的最大读完成/写发出偏移（同一把尺子，相对 release）
- *   违约数  读晚于期限 / 写晚于期限 / 同一拍"写之后又读"
- * 全部为 0 才叫"声明与实现一致"；只报声明不报实测就是纸面契约。 */
+ *   声明值  read/write 期限 + 发布区间 [min,max]（相对 release）
+ *   实测值  本 job 观测到的最大读完成/写发出偏移、**最早**写发出偏移
+ *   违约数  读晚于期限 / 写晚于期限 / 写早于声明的下界 / 同一拍"写之后又读"
+ * 全部为 0 才叫"声明与实现一致"；只报声明不报实测就是纸面契约。
+ *
+ * write_early 与 write_late 必须分开看：前者是**声明说错了**（发布比承诺的更早，
+ * 年龄上界里"减 min"失去依据），后者是**实现没做到**（发布比承诺的更晚）。
+ * 一个是改表，一个是改代码，处置完全不同。 */
 void mt_win_print_summary(void)
 {
-	uint64_t order = 0, rl = 0, wl = 0, win_declared = 0;
+	uint64_t order = 0, rl = 0, wl = 0, we = 0, win_declared = 0, pub_declared = 0;
 	unsigned i;
 
 	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
@@ -627,27 +725,36 @@ void mt_win_print_summary(void)
 		order += st.order_violations;
 		rl += st.read_late;
 		wl += st.write_late;
+		we += st.write_early;
 		if (j->let_read_ns || j->let_write_ns)
 			win_declared++;
+		if (j->let_write_min_ns)
+			pub_declared++;
 		if (!j->let_read_ns && !j->let_write_ns &&
-		    !st.order_violations && !st.read_late && !st.write_late)
+		    !st.order_violations && !st.read_late && !st.write_late &&
+		    !st.write_early)
 			continue;
-		printf("MtWin: job=%s read_lim_us=%llu write_lim_us=%llu "
+		printf("MtWin: job=%s read_lim_us=%llu pub_us=%llu..%llu "
 		       "read_off_max_us=%lld write_off_max_us=%lld "
-		       "order_violation=%llu read_late=%llu write_late=%llu\n",
+		       "write_off_min_us=%lld order_violation=%llu "
+		       "read_late=%llu write_late=%llu write_early=%llu\n",
 		       j->name,
 		       (unsigned long long)(j->let_read_ns / 1000),
+		       (unsigned long long)(j->let_write_min_ns / 1000),
 		       (unsigned long long)(j->let_write_ns / 1000),
 		       (long long)(g_mt_let.state[i].win_read_off_max_ns / 1000),
 		       (long long)(g_mt_let.state[i].win_write_off_max_ns / 1000),
+		       (long long)(g_mt_let.state[i].win_write_off_min_ns / 1000),
 		       (unsigned long long)st.order_violations,
 		       (unsigned long long)st.read_late,
-		       (unsigned long long)st.write_late);
+		       (unsigned long long)st.write_late,
+		       (unsigned long long)st.write_early);
 	}
-	printf("MtWinTotal: declared=%llu/%u order_violation=%llu "
-	       "read_late=%llu write_late=%llu\n",
+	printf("MtWinTotal: declared=%llu/%u pub_declared=%llu/%u "
+	       "order_violation=%llu read_late=%llu write_late=%llu write_early=%llu\n",
 	       (unsigned long long)win_declared, (unsigned)MT_LET_JOB_COUNT,
+	       (unsigned long long)pub_declared, (unsigned)MT_LET_JOB_COUNT,
 	       (unsigned long long)order, (unsigned long long)rl,
-	       (unsigned long long)wl);
+	       (unsigned long long)wl, (unsigned long long)we);
 	fflush(stdout);
 }

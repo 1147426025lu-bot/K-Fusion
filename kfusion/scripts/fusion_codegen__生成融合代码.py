@@ -124,8 +124,9 @@ def mt_jobs_emit(plan, args):
 
         # ---- 读/写窗（M4）--------------------------------------------------
         # 声明式契约：本拍所有读在 let_read_ns 前完成，所有写在 let_write_ns
-        # 之后发生，且读窗与写窗不重叠（read <= write）。不加这两项时运行期
-        # 只做顺序检查（计数器），"同拍先读后写"就仍然只是任务体的语句顺序。
+        # 前发出（两项都是上界，早完成合法），且读窗不晚于写窗（read <= write）。
+        # 不加这两项时运行期只做顺序检查（计数器），"同拍先读后写"就仍然只是
+        # 任务体的语句顺序。
         read_us = g.get("let_read_us", 0)
         write_us = g.get("let_write_us", 0)
         read_ns = int(round(float(read_us) * 1000.0))
@@ -153,6 +154,43 @@ def mt_jobs_emit(plan, args):
                     "提交时刻就落到下一拍了，数据年龄语义随之改变"
                     % (job, write_us, let_us))
 
+        # ---- 发布区间下界（M6）---------------------------------------------
+        # 写发出偏移 w 的区间是 [let_write_min_ns, let_write_ns]。上界这一侧
+        # M4 已经在判（write_late），下界这一侧是 M6 新加的：
+        #   年龄上界 = 名义 age + (let − w) + 抖动 ⇒ 只能用 w 的**下界**收紧；
+        #   把上界代进去是把上界放松 (let − let_write)，方向正好错。
+        # 所以 w 的下界必须显式声明，否则上界里那个减项只能取运行时实测值
+        # （M5b 的做法：要跑起来才有、随观测时长漂、审计必须带 trace）。
+        min_us = g.get("let_write_min_us")
+        min_ns = 0
+        if write_ns and min_us is None:
+            # 与 M3 的 let_us=0 同一条纪律：会改变判据的缺省值必须显式表态。
+            # "没写"和"写 0"在 C 结构里是同一个值，但含义差得远 ——
+            # 前者是"忘了"，后者是"我承诺的下界只有 release 本身（trivial）"。
+            # 允许后者（写 0.0），但必须由人写出来。
+            raise SystemExit(
+                "job %s 声明了 let_write_us=%r 但没有 let_write_min_us —— "
+                "发布区间的下界必须显式给出（只承诺 w ≥ 0 也要写 0.0）："
+                "年龄上界靠它收紧，缺省值会让「忘了填」和「故意填 0」看起来一样"
+                % (job, write_us))
+        if min_us is not None:
+            min_ns = int(round(float(min_us) * 1000.0))
+            if not write_ns:
+                raise SystemExit(
+                    "job %s: 声明了 let_write_min_us=%r 却没声明 let_write_us —— "
+                    "那是「发布区间没有上界」或者「这个 job 根本不写」，两种都"
+                    "不成立（不写的 job 不该有发布区间）" % (job, min_us))
+            if min_ns < 0:
+                raise SystemExit("job %s: let_write_min_us 不能为负" % job)
+            if min_ns > write_ns:
+                raise SystemExit(
+                    "job %s: let_write_min_us=%r > let_write_us=%r —— 发布区间"
+                    "下端晚于上端，区间为空" % (job, min_us, write_us))
+            if min_ns > let_ns:
+                raise SystemExit(
+                    "job %s: let_write_min_us=%r 超出 let_us=%r —— 下界已经在 let "
+                    "之外，那个「发布区间」不可能落在本拍内" % (job, min_us, let_us))
+
         if prio is None:
             raise SystemExit("job %s 缺 prio（RM 自检需要数值，不能只给宏名）" % job)
         if not prio_macro:
@@ -165,7 +203,7 @@ def mt_jobs_emit(plan, args):
             "job": job, "task": task, "period_ns": period_ns,
             "phase_ns": phase_ns, "let_ns": let_ns, "prio": int(prio),
             "prio_macro": prio_macro, "flag": flags_map[flags],
-            "read_ns": read_ns, "write_ns": write_ns,
+            "read_ns": read_ns, "write_ns": write_ns, "write_min_ns": min_ns,
         })
 
     # RM 自检：周期短的 prio 必须严格更大。相等也不放过 —— 同拍就绪时
@@ -197,10 +235,16 @@ def mt_jobs_emit(plan, args):
     A(" * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则")
     A(" * --mt-jobs-check 会把「调用方式不同」误判成「表漂移」。")
     A(" *")
-    A(" * 这是 %d 个 LET job 的时序契约（周期/相位/let/读写窗/优先级/任务体）。" % n)
+    A(" * 这是 %d 个 LET job 的时序契约（周期/相位/let/读写窗/发布区间/优先级/任务体）。" % n)
     A(" * 读写窗是相对 release 的上界：所有读要在 let_read_ns 前完成、所有写要在")
     A(" * let_write_ns 前发出，且读窗不晚于写窗。0 表示该侧没有读（或没有写）。")
     A(" * 两项都 0 = 未声明窗口，运行期只判「同拍是否先读后写」这一条顺序。")
+    A(" *")
+    A(" * 发布区间 [let_write_min_ns, let_write_ns] 是写发出偏移 w 的声明范围（M6）。")
+    A(" * 上端由 write_late 判，下端由 write_early 判。上端只证明「不算晚」，下端才是")
+    A(" * 年龄上界的依据：age = 名义 age + (let − w) + 抖动，w 越小 age 越大，所以")
+    A(" * 收紧只能用**下端**。把上端代进去是把上界放松 (let − let_write)，方向相反。")
+    A(" * 下界写 0 = 只承诺 w ≥ release 时刻本身（trivial 可证），此时上界退回实测路径。")
     A(" * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，")
     A(" * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。")
     A(" *")
@@ -234,6 +278,7 @@ def mt_jobs_emit(plan, args):
         A("\t\t.let_ns = %dULL," % r["let_ns"])
         A("\t\t.let_read_ns = %dULL," % r["read_ns"])
         A("\t\t.let_write_ns = %dULL," % r["write_ns"])
+        A("\t\t.let_write_min_ns = %dULL," % r["write_min_ns"])
         A("\t\t.prio = %s," % r["prio_macro"])
         A("\t\t.flags = %s," % r["flag"])
         A("\t},")

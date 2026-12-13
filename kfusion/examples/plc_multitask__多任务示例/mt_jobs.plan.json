@@ -9,7 +9,8 @@
     "rm_note": "prio 按 rate-monotonic：周期越短 prio 越大（1ms>5ms>10ms>20ms>100ms>500ms）。prio_macro 让 -DMT_LEGACY_PRIO 对照臂仍能改优先级而不动生成表。",
     "let_note": "supervisor 的 let=800 µs 是设计意图 8/10 周期。M2 之前手写表写的是 MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)，MT_LOOP_MS=1 → 整数除法 1*8/10=0，实际生效的 let 一直是 0，而 0 在 plc_let_stat_exec 里表示不判超期，所以 supervisor 从未被算过 let_overrun。M3 修正为 800 µs：实测 exec p50 0.17 µs / max 0.85 µs（30 s 用户态，performance 1.8 GHz，CPU3），余量 ~940×。let_ns 只进 plc_let_stat_exec 判定，不进调度，所以这次修正理论上不改变任何时延。",
     "let_zero_policy": "let_us=0 的语义是「不判 let 超期」，只有当 job 显式写 let_check_off=true 才允许生成 —— 防止再次出现「表达式算成 0」这种静默失去判据（生成器 fail-closed）。",
-    "win_note": "读写窗（M4）是相对 release 的上界：所有读在 let_read_us 前完成、所有写在 let_write_us 前发出，读窗不晚于写窗。0 表示该侧没有读（或没有写）；两项都缺 = 未声明，运行期只判「同拍先读后写」顺序。这里是先测后填的初值，终值以 mt_win 实测偏移 + 余量为准。"
+    "win_note": "读写窗（M4）是相对 release 的上界：所有读在 let_read_us 前完成、所有写在 let_write_us 前发出，读窗不晚于写窗。0 表示该侧没有读（或没有写）；两项都缺 = 未声明，运行期只判「同拍先读后写」顺序。这里是先测后填的初值，终值以 mt_win 实测偏移 + 余量为准。",
+    "pub_note": "发布区间 [let_write_min_us, let_write_us] 是写发出偏移 w 的声明范围（M6）。上端由 write_late 判，下端由 write_early 判。年龄上界 age = 名义 age + (let − w) + 抖动，w 越小 age 越大，所以收紧只能用**下端**；把上端当成收紧项是把上界放松 (let − let_write)，M5b 的反例臂实测过：2 ms 的边被压到 2551 µs，而实测 age 5010 µs ⇒ 每次读都判超期。下界取值依据：融合臂实测最早发布 7 µs、用户态 10–12 µs（含首拍瞬态），取 5 µs 留 2 µs 余量。声明必须诚实——实测比声明更早会被 write_early 抓住，那不叫「发布太早」的故障，叫「声明撒谎」。下界写 0 = 只承诺 w ≥ release，上界退回实测路径（只松不紧）。"
   },
   "groups": [
     {
@@ -40,7 +41,8 @@
       "prio_macro": "MT_PRIO_SENSOR",
       "flags": "skip_missed",
       "let_read_us": 0,
-      "let_write_us": 500
+      "let_write_us": 500,
+      "let_write_min_us": 5
     },
     {
       "id": "g_pid",
@@ -56,7 +58,8 @@
       "prio_macro": "MT_PRIO_PID",
       "flags": "skip_missed",
       "let_read_us": 100,
-      "let_write_us": 200
+      "let_write_us": 200,
+      "let_write_min_us": 5
     },
     {
       "id": "g_watchdog",
