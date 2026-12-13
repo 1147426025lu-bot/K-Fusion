@@ -164,7 +164,7 @@ if [ -s "$TMP/driver.c" ]; then
 else
     bad "驱动未生成：$(head -2 "$TMP/cg.txt")"
 fi
-PLAN_ROWS="$(sed -n '/kPlan\[\] = {/,/^};/p' "$TMP/driver.c" | grep -c '/\* g0 \*/')"
+PLAN_ROWS="$(sed -n '/kPlan\[\] = {/,/^};/p' "$TMP/driver.c" | grep -c '/\* g0 ')"
 FLAT_ROWS="$(sed -n '/kFlat\[\] = {/,/^};/p' "$TMP/driver.c" | grep -c '/\* stage_')"
 if [ "$PLAN_ROWS" = 1 ] && [ "$FLAT_ROWS" = 5 ]; then
     ok "plan 1 次释放 / flat 5 次释放，工作量同源"

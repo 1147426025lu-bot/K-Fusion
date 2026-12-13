@@ -333,8 +333,9 @@ static void mt_jobs_report_let(void)
 		}
 	}
 	if (!off)
-		printf("mt-let: %u 个 job 都有 let 判据（最紧 %s=%llu us）\n",
-		       (unsigned)MT_LET_JOB_COUNT, min_name, min_let / 1000ULL);
+		printf("mt-let: %u 个 job 都有 let 判据（最紧 %s=%llu.%03llu us）\n",
+		       (unsigned)MT_LET_JOB_COUNT, min_name,
+		       min_let / 1000ULL, min_let % 1000ULL);
 }
 
 int mt_let_setup(void)
