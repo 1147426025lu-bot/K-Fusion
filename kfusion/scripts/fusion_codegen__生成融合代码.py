@@ -280,6 +280,25 @@ def main():
                     help="额外生成 multi 模式：每阶段一个真线程（pthread），"
                          "按各自相位释放。用于检验「融合省下的唤醒税」在真多任务"
                          "部署下是被抵掉还是保持")
+    # ---- 验证闸门（PR9-A / P0-1）------------------------------------------
+    # 上面这一组参数在 6362e6a「并入 Pi 上的 Gate 4/5/6」时随 Pi 版整块被删，
+    # 后果是 ecos_build.sh（ECoS 严格入口）与自测第 22/23 节一起红：生产链路
+    # 调的是 --require-verified --dag --platforms --contract ...，argparse 直接
+    # 报 unrecognized arguments。判据没变，实现要接回来。
+    ap.add_argument("--dag", default=None,
+                    help="原始 DAG。给了就在生成**之前**用独立验证器复检整份方案；"
+                         "不合法直接拒绝生成（PR9-A：不能只信求解器的自述）")
+    ap.add_argument("--platforms", default=None, help="平台能力 JSON（配 --dag）")
+    ap.add_argument("--platform", default=None, help="平台名（缺省取 plan.meta.platform）")
+    ap.add_argument("--release-cost-us", type=float, default=None,
+                    help="验证时用的释放代价（缺省取 plan.meta.release_cost_us）")
+    ap.add_argument("--contract", default=None,
+                    help="时间/控制语义契约（验证绝对周期窗口用）")
+    ap.add_argument("--exec-us", default=None,
+                    help="阶段执行时间（JSON 或文件）。给了就与 plan.cost_model 核对摘要；"
+                         "不给则用方案里的 cost_model——**绝不用 0 代替**")
+    ap.add_argument("--require-verified", action="store_true",
+                    help="严格模式：方案没有验证凭据就拒绝生成（ECoS 严格入口默认开）")
     args = ap.parse_args()
 
     plan = load_json(args.plan)
@@ -292,6 +311,69 @@ def main():
     if not args.out or not args.stage_source:
         ap.error("生成驱动需要 -o/--out 与 --stage-source"
                  "（只想要 job 表就用 --mt-jobs-out/--mt-jobs-check）")
+
+    # ---- 验证闸门（PR9-A / P0-1）----
+    # 规划器自述"合法"不算证据：本脚本过去直接吃 plan.json，倒序方案也能
+    # 一路生成出可运行的驱动。现在要么现场复检，要么必须带验证凭据。
+    verified = False
+    if args.dag:
+        script_dir = os.path.dirname(os.path.abspath(__file__))
+        if script_dir not in sys.path:
+            sys.path.insert(0, script_dir)
+        ecos_dir = os.path.join(script_dir, "ecos")
+        if ecos_dir not in sys.path:
+            sys.path.insert(0, ecos_dir)
+        import plan_verify
+
+        _dag = load_json(args.dag)
+        _plats = (load_json(args.platforms).get("platforms") or []) if args.platforms else []
+        _name = args.platform or (plan.get("meta") or {}).get("platform")
+        _plat = None
+        for p in _plats:
+            if _name and p.get("name") == _name:
+                _plat = p
+                break
+        if _plat is None and len(_plats) == 1:
+            _plat = _plats[0]
+        if _plat is None:
+            raise SystemExit("--dag 需要 --platforms 与可匹配的 --platform："
+                             "没有平台能力就无法判定域合法性与时间语义")
+        _c = args.release_cost_us
+        if _c is None:
+            _c = float((plan.get("meta") or {}).get("release_cost_us") or 20.0)
+        # 成本模型必须从方案里取：以前这里传 None，等于"执行时间=0"，
+        # 于是一个真正超期的方案能在生成前复检里被判通过（P0-1）。
+        _cm = plan.get("cost_model") or {}
+        _exec = _cm.get("exec_us")
+        if _exec is not None:
+            _exec = {k: float(v) for k, v in _exec.items()}
+            if _cm.get("release_cost_us") is not None:
+                _c = float(_cm["release_cost_us"])
+        if args.exec_us:
+            _cli = (json.loads(args.exec_us)
+                    if args.exec_us.lstrip().startswith("{")
+                    else json.load(io.open(args.exec_us, encoding="utf-8")))
+            if _exec is not None:
+                _same = (sorted((k, round(float(v), 6)) for k, v in _cli.items())
+                         == sorted((k, round(float(v), 6)) for k, v in _exec.items()))
+                if not _same:
+                    raise SystemExit("--exec-us 与 plan.cost_model 不一致：\n"
+                                     "  方案 %s\n  命令行 %s\n"
+                                     "  规划/复检/生成必须用同一份成本"
+                                     % (_exec, _cli))
+            _exec = {k: float(v) for k, v in _cli.items()}
+        _contract = load_json(args.contract) if args.contract else None
+        _rep = plan_verify.verify_plan(_dag, plan, _plat, _c, _exec, None, _contract)
+        if not _rep["ok"]:
+            for e in _rep["errors"]:
+                print("❌ [%s] %s" % (e["code"], e["msg"]), file=sys.stderr)
+            raise SystemExit("方案未通过独立验证器，拒绝生成代码（PR9-A）")
+        verified = True
+    elif (plan.get("verification") or {}).get("ok") is True:
+        verified = "declared"
+    elif args.require_verified:
+        raise SystemExit("严格模式：方案没有验证凭据。请补 --dag（现场复检），"
+                         "或先用 fusion_plan 规划出带 verification 的方案")
 
     stage_names = [m for g in groups for m in g["members"]]
 
