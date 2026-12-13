@@ -67,6 +67,12 @@ struct plc_let_job_state {
 	/* 实测的最大偏移（相对 release），供报告对照声明值；不参与判定 */
 	int64_t win_read_off_max_ns;
 	int64_t win_write_off_max_ns;
+	/* 实测的**最早**一次写发出偏移（M5b），0 = 还没有样本。
+	 * 年龄上界要减掉它：age = 名义 age + (let − w) + 抖动，发布越早 age 越大，
+	 * 所以收上界只能用 w 的**下界**，声明的 let_write_ns 是上界、方向相反。
+	 * 0 同时是"无样本"哨兵 —— 偏移恒 ≥ 0，用 == 0 判首样本不会错；
+	 * 退化时上界就是旧行为（+ let），只会更松、不会更紧。 */
+	int64_t win_write_off_min_ns;
 };
 
 struct plc_let_runtime {

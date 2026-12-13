@@ -27,24 +27,31 @@
  * 3) seq 在最后写。读者按 seq→值→seq 双读判撕裂：两次 seq 不同说明读到
  *    半新半旧（生产者抢占/多核），这种读不能当有效样本，单独计 torn。
  *
- * 判据（上界为什么是 max_age + let + 双方抖动）
- * --------------------------------------------
+ * 判据（上界为什么是 max_age + (let − w_min) + 双方抖动）
+ * -----------------------------------------------------
  * 声明的 max_age 按 LET 提交语义算：数据到**生产者 let 窗口结束**才可见，
- * 即 commit = release + let。而当前实现是"算完立即发布"（exec 通常 <1 µs），
- * 所以实测 age ≈ 声明 + 生产者 let（最坏）。这不是 bug，是"声明的提交语义"
- * 与"实现的发布时刻"相差一个 let 预算。
+ * 即**声明提交时刻** commit = release + let。而实现是"算完立即发布"，
+ * 实际发布时刻 = release + w，其中 w ∈ [0, let_write]（M4 声明的写窗，
+ * 越界由 write_late 判）。于是
  *
- * 再加调度抖动。dispatch_c − dispatch_p 按定义展开：
- *     = (release_c − release_p) + (jitter_c − jitter_p)
- * 而 |jitter_c − jitter_p| ≤ jitter_c + jitter_p，所以
+ *     实测 age = 名义 age + (let_p − w) + (jitter_c − jitter_p)
  *
- *     实测 age <= max_age + let_prod + (jitter_c + jitter_p)
+ * **w 越小，实测 age 越大** —— 发布得越早，读者手上这份数据看起来越旧。
+ * 所以能收紧上界的是 w 的**下界**：运行时实测的最早发布 w_min
+ * （plc_let_job_state.win_write_off_min_ns），得
  *
- * 这是**代数恒等**，不是拍的阈值：抖动用运行时实测的最大值，判据自适应。
- * 唯一的人工常数是 50 µs 下限，只为覆盖启动最初几拍（那时 jitter_max 还是 0，
- * 而唤醒路径本来就有几十 µs 量级）。
+ *     实测 age <= max_age + (let_p − w_min) + (jitter_c + jitter_p)
  *
- * 超过它只能有一个原因，都是真故障：生产者这一拍晚提交（超期/丢拍），
+ * 抖动用运行时实测最大值，判据自适应。唯一的人工常数是 50 µs 下限，只为覆盖
+ * 启动最初几拍（那时 jitter_max 还是 0，而唤醒路径本来就有几十 µs 量级）。
+ * w_min 还没有样本时按 0 算，上界退化成 "+ let_p"，只会更松、不会更紧。
+ *
+ * **方向别弄反**：声明的 let_write_ns 是 w 的**上界**，拿它替掉 let_p 会放松
+ * (let − let_write) µs（本用例 sensor 2500 µs、pid 4800 µs，足够把 2 ms 的边
+ * 放宽到 4.5 ms）。写窗进判据的方式是"把 w 钉在 [0, let_write] 内、让 w_min
+ * 有意义"，不是直接加进上界。
+ *
+ * 超过上界只能有一个原因，都是真故障：生产者这一拍晚提交（超期/丢拍），
  * 或读者被推迟到别的拍。此时计 over 并报超出量。
  */
 #ifndef MT_CELL_H

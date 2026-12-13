@@ -1125,6 +1125,58 @@ expect_grep "run_paper_multitask 只给 fused 臂传 .ko" \
 expect_grep "批次头打印指纹（人能对照）" "$(cat "$PMT")" "ko_sha256=\${KO_SHA"
 expect_grep "CSV 路径可覆盖（烟测别写进正式表）" "$(cat "$PMT")" 'MT_CSV'
 
+echo "=== 39. 年龄上界：写窗只钉区间，收紧靠实测最早发布（M5b） ==="
+SCHED="$HERE/../../examples/plc_multitask__多任务示例/plc_multitask_scheduler__调度器.c"
+CELLH="$HERE/../../examples/plc_multitask__多任务示例/mt_cell__版本化单元.h"
+LETH="$HERE/../../include/plc_let__LET.h"
+LETC="$HERE/../../src/runtime/plc_let__LET.c"
+CONTRACT="$HERE/../../examples/plc_multitask__多任务示例/mt_contract_generated__任务契约自动生成.h"
+
+# ① 上界的形状：+ (let − w_min)，而不是 + let_write
+expect_grep "上界用实测最早发布收紧（let − w_min）" "$(cat "$SCHED")" \
+    "wmin = g_mt_let.state[pi].win_write_off_min_ns" \
+    "prod_term = letp - (wmin > 0 ? wmin : 0)"
+expect_grep "写清方向：发布越早 age 越大，所以只能用下界" "$(cat "$SCHED")" \
+    "发布越早，实测 age 越大" "是 w 的**上界**"
+expect_grep "对照臂开关存在（单变量 A/B）" "$(cat "$SCHED")" "MT_AGE_LIMIT_LEGACY"
+expect_grep "无样本时退化成旧的 + let（只松不紧）" "$(cat "$SCHED")" \
+    "退化成 M1c 的 \"+ let_p\""
+
+# ② 声明模型不许跟着改：max_age 的口径仍是 commit = release + let
+expect_grep "名义 age 仍按 let 算（不按写窗算）" "$(cat "$SCHED")" \
+    "int64_t num = t_c - (int64_t)prod->let_ns" \
+    "**这是\"声明提交时刻\"的口径：commit = release + let。不能改成 let_write。**"
+
+# ③ 契约表没动：5 条边、age 逐项原样（改了就等于放宽判据）
+expect_grep "契约表的 5 条边与 age 未变" "$(cat "$CONTRACT")" \
+    ".max_age_ns = 10000000ULL" ".max_age_ns = 15000000ULL" \
+    ".max_age_ns = 7000000ULL" ".max_age_ns = 2000000ULL"
+if [ "$(grep -c 'mt_dep_edge' "$CONTRACT")" -ge 1 ] && \
+   [ "$(grep -c '\.prod = ' "$CONTRACT")" = 5 ]; then
+    ok "边数仍是 5 条"
+else
+    bad "边数变了：$(grep -c '\.prod = ' "$CONTRACT")"
+fi
+
+# ④ 门禁：边上每个生产者必须声明写窗，否则拒启
+expect_grep "⑥ 门禁存在且说清原因" "$(cat "$SCHED")" \
+    "没有声明写窗" "年龄上界不成立"
+expect_grep "门禁可注入（证明它会拒启，不只是纸面）" "$(cat "$SCHED")" \
+    "MT_INJECT_DROP_PROD_WIN" "mt_prod_write_win_ns"
+expect_grep "setup 时把「几条边有写窗」喊出来" "$(cat "$SCHED")" "mt-age: "
+
+# ⑤ 运行时侧：w_min 真的在记（否则上界永远退化，等于没接）
+expect_grep "job 状态里有 w_min 字段" "$(cat "$LETH")" "win_write_off_min_ns"
+expect_grep "写标记处维护 w_min" "$(cat "$LETC")" \
+    "if (!js->win_write_off_min_ns || off < js->win_write_off_min_ns)"
+expect_grep "逐边汇报给出 limit 的三个来源" "$(cat "$SCHED")" \
+    "prod_let_us=%llu prod_wmin_us=%lld"
+
+# ⑥ 头文件里的推导与判据一致（同一份口径，别两处写两样）
+expect_grep "单元头文件给出同一上界" "$(cat "$CELLH")" \
+    "(let_p − w_min) + (jitter_c + jitter_p)" \
+    "方向别弄反"
+
 echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1

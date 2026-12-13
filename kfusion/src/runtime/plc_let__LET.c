@@ -69,6 +69,12 @@ void plc_let_phase_mark_at(unsigned kind, int64_t now_ns)
 		if (js) {
 			if (off > js->win_write_off_max_ns)
 				js->win_write_off_max_ns = off;
+			/* 最早一次写发出（M5b）：版本化单元的年龄上界要用它。
+			 * 0 是"还没有样本"的哨兵，偏移恒 ≥0 所以不会与首个真实样本混淆；
+			 * 若某次写恰好落在 release 那一纳秒，这里会继续当作无样本 ——
+			 * 后果只是上界保持旧行为（更松），不会变紧。 */
+			if (!js->win_write_off_min_ns || off < js->win_write_off_min_ns)
+				js->win_write_off_min_ns = off;
 			/* 声明的写期限：数据必须在这之前发出去（早发合法，晚发违约） */
 			if (js->desc->let_write_ns && off > (int64_t)js->desc->let_write_ns)
 				js->stats.write_late++;

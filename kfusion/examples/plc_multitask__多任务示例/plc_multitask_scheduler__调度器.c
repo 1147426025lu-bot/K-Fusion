@@ -163,8 +163,25 @@ static int mt_find_job(const char *name)
 	return -1;
 }
 
+/* 生产者的声明写窗（0 = 未声明）。单独抽出来只为让故障注入能改一处。 */
+static uint64_t mt_prod_write_win_ns(int pi)
+{
+#ifdef MT_INJECT_DROP_PROD_WIN
+	/* 自测注入：让"边上的生产者没有写窗"这一情形可复现。
+	 * 没有它，⑥ 只能靠 grep 证明代码存在，不能证明它会拒启。 */
+	if (pi >= 0 && strcmp(mt_let_jobs[pi].name, "pid_control") == 0)
+		return 0;
+#endif
+	return pi >= 0 ? mt_let_jobs[pi].let_write_ns : 0;
+}
+
 /* 名义最坏 age（µs）：消费者前 horizon 拍里 age 的最大值。
- * 与 Python 版同一算法；两边独立实现，一致才说明表没写错。 */
+ * 与 Python 版同一算法；两边独立实现，一致才说明表没写错。
+ *
+ * **这是"声明提交时刻"的口径：commit = release + let。不能改成 let_write。**
+ * 契约模型说"数据到 let 窗口结束才可见"，所以 max_age 是**上界**；若按写窗
+ * （更早）算，声明值会变小，而实测 age 反而更大 —— 等于悄悄放宽判据。
+ * 实现侧的"实际发布时刻 = release + w"由 mt_cell_observe() 的上界处理。 */
 static uint64_t mt_dep_nominal_age_us(const struct plc_let_job *prod,
 				      const struct plc_let_job *cons,
 				      int *no_data)
@@ -200,6 +217,7 @@ int mt_dep_check_config(void)
 	unsigned i, j;
 	unsigned declared = 0;
 	unsigned rm_violations = 0;
+	unsigned win_ok = 0;	/* ①⑥ 用：多少条边的生产者声明了写窗 */
 	int bad = 0;
 
 	/* ① job 名字与 io 表按索引对齐 */
@@ -299,6 +317,32 @@ int mt_dep_check_config(void)
 		}
 	}
 
+	/* ⑥ 年龄上界要用到"发布时刻"，所以边上每个生产者必须有声明写窗（M5b）
+	 *
+	 * 运行时上界 = 名义 age + (let_p − 实测最早发布 w_min) + 双方抖动。
+	 * 这个式子成立的前提是"发布落在 [0, let_write_p] 内"——也就是 M4 的写窗
+	 * 契约（越界由 write_late 判）。生产者不声明写窗时，w 没有任何区间可依，
+	 * 上界里那一段就退化成"减一个实测最小值"，说不清它在约束什么。
+	 *
+	 * **方向别弄反**：不能把上界里的 let 换成 let_write。let_write 是 w 的
+	 * **上界**，而 age 随 w 变小而变大，代入等于放松 (let − let_write) µs ——
+	 * 本用例 sensor 2500 µs、pid 4800 µs，足够把 2 ms 的边放宽到 4.5 ms。
+	 */
+	for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
+		const struct mt_dep_edge *e = &mt_dep_edges[i];
+		int pi = mt_find_job(e->prod);
+
+		if (pi < 0)		/* 未知作业已在 ② 报过 */
+			continue;
+		if (!mt_prod_write_win_ns(pi)) {
+			printf("mt-dep: 边 %s: 生产者 %s 没有声明写窗（let_write_us=0），"
+			       "发布时刻不可约束，年龄上界不成立\n", e->var, e->prod);
+			bad = 1;
+			continue;
+		}
+		win_ok++;
+	}
+
 	/* ④ 固定优先级必须 rate-monotonic（周期越短 prio 越大） */
 	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
 		for (j = i + 1; j < MT_LET_JOB_COUNT; j++) {
@@ -333,6 +377,11 @@ int mt_dep_check_config(void)
 		else
 			printf("mt-dep: %u 条数据边已声明，RM 顺序成立，检查通过\n",
 			       declared);
+		/* 年龄上界的两个前提各打一行：声明（生产者写窗）与实测（最早发布）。
+		 * 只打一个数字等于纸面契约 —— 声明在 setup 时已知，实测在运行后才有。 */
+		printf("mt-age: %u/%u 条边的生产者已声明写窗，"
+		       "上界 = 名义 age + (let − 实测最早发布) + 双方抖动\n",
+		       win_ok, (unsigned)MT_DEP_EDGE_COUNT);
 	}
 	return bad ? -1 : 0;
 }
@@ -392,20 +441,22 @@ int mt_let_run(void)
  * 版本化单元：读侧记账（M1c）
  *
  * 声明的 max_age 是**算**出来的（LET 提交语义：commit = release + let），
- * 实测 age 是**测**出来的（读者时刻 − 发布时刻）。两者差一个生产者 let：
- * 实现是"算完立即发布"，而模型假定"let 窗口结束才可见"。所以判据取
+ * 实测 age 是**测**出来的（读者时刻 − 发布时刻）。两者差一个 (let − w)：
+ * 模型假定"let 窗口结束才可见"，实现是"算完立即发布"，发布越早差得越多。
+ * 所以判据取
  *
- *     实测 age <= max_age + let_prod + (jitter_cons + jitter_prod)
+ *     实测 age <= max_age + (let_prod − w_min) + (jitter_cons + jitter_prod)
  *
- * 抖动项是代数恒等（dispatch_c − dispatch_p 展开），用运行时实测的最大抖动
- * 自适应，只留 50 µs 下限覆盖启动瞬态。超过它只可能是真故障：生产者这一拍
- * 晚提交（超期/丢拍），或读者被推迟到别的拍。
+ * w_min 是运行时实测的最早发布偏移（M5b）。抖动项是代数恒等
+ * （dispatch_c − dispatch_p 展开），用运行时实测的最大抖动自适应，只留 50 µs
+ * 下限覆盖启动瞬态。超过它只可能是真故障：生产者这一拍晚提交（超期/丢拍），
+ * 或读者被推迟到别的拍。方向为什么不能反，见 mt_cell__版本化单元.h 的推导。
  * ========================================================================= */
 struct mt_cell_obs {
 	const struct mt_dep_edge *edge;
 	uint64_t reads;
 	uint64_t torn;		/* seq 双读不一致（读到半新半旧） */
-	uint64_t over;		/* age 超过 max_age + let_prod + 双方抖动 */
+	uint64_t over;		/* age 超过 max_age + (let_prod − w_min) + 双方抖动 */
 	int64_t  max_age_ns;
 	int64_t  max_excess_ns;
 	int64_t  last_limit_ns;
@@ -445,7 +496,7 @@ void mt_cell_observe(const char *var, const char *cons,
 {
 	const struct mt_dep_edge *e;
 	struct mt_cell_obs *o;
-	int64_t age, limit, slack;
+	int64_t age, limit, slack, prod_term;
 	int idx, pi;
 
 	if (!var || !cons)
@@ -468,14 +519,35 @@ void mt_cell_observe(const char *var, const char *cons,
 		age = 0;		/* 同拍内先发布后读，理论不会为负 */
 	pi = mt_find_job(e->prod);
 
-	/* 上界 = 声明的名义 age（LET 提交语义）+ 生产者 let（实现是算完即发布）
-	 *      + 双方实测最大抖动（代数恒等，见文件头）。 */
+	/* 上界 = 声明的名义 age +（生产者 let − **实测最早发布** w_min）
+	 *      + 双方实测最大抖动。
+	 *
+	 * 推导（w = 本拍发布偏移，w ∈ [0, let_p]；j = release 抖动）：
+	 *     age = t_c − ts = 名义 age + (let_p − w) + (j_c − j_p)
+	 *     ⇒ age ≤ 名义 age + (let_p − w_min) + (jit_c + jit_p)
+	 *
+	 * **发布越早，实测 age 越大** —— 所以能收紧上界的是 w 的**下界**，
+	 * 也就是实测最早发布 w_min。声明的 let_write_ns 是 w 的**上界**，拿它替换
+	 * let_p 会把上界放松 (let − let_write)，方向正好错（本用例 sensor 2500 µs、
+	 * pid 4800 µs）。声明写窗的作用不是收紧，而是把 w 钉在 [0, let_write] 内，
+	 * 让"实测 w_min"这个量有明确含义（越界由 write_late 判）。
+	 *
+	 * w_min 还没有样本时为 0 ⇒ 退化成 M1c 的 "+ let_p"，只会更松、不会更紧。 */
 	slack = plc_let_jitter_max_ns(&g_mt_let, e->prod) +
 		plc_let_jitter_max_ns(&g_mt_let, e->cons);
 	if (slack < (int64_t)MT_CELL_SLACK_FLOOR_US * 1000)
 		slack = (int64_t)MT_CELL_SLACK_FLOOR_US * 1000;
-	limit = (int64_t)e->max_age_ns +
-		(pi >= 0 ? (int64_t)mt_let_jobs[pi].let_ns : 0) + slack;
+	prod_term = 0;
+	if (pi >= 0) {
+		int64_t letp = (int64_t)mt_let_jobs[pi].let_ns;
+		int64_t wmin = g_mt_let.state[pi].win_write_off_min_ns;
+
+		prod_term = letp - (wmin > 0 ? wmin : 0);
+#ifdef MT_AGE_LIMIT_LEGACY
+		prod_term = letp;	/* A/B 对照臂：M1c 那一版的松上界 */
+#endif
+	}
+	limit = (int64_t)e->max_age_ns + prod_term + slack;
 	o->last_limit_ns = limit;
 
 	o->reads++;
@@ -505,17 +577,24 @@ void mt_cell_print_summary(void)
 	for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
 		const struct mt_cell_obs *o = &mt_cell_obs[i];
 		const struct mt_dep_edge *e = &mt_dep_edges[i];
+		int pi;
 
 		if (!o->reads && !o->torn)
 			continue;
+		/* 上界的三项都打出来：名义 age 是声明，let 是生产者预算，
+		 * w_min 是实测最早发布 —— 三者决定 limit，缺一项就没法复核。 */
+		pi = mt_find_job(e->prod);
 		printf("MtCellEdge: %s %s->%s reads=%llu age_max_us=%lld "
-		       "limit_us=%lld over=%llu excess_max_us=%lld\n",
+		       "limit_us=%lld over=%llu excess_max_us=%lld "
+		       "prod_let_us=%llu prod_wmin_us=%lld\n",
 		       e->var, e->prod, e->cons,
 		       (unsigned long long)o->reads,
 		       (long long)(o->max_age_ns / 1000),
 		       (long long)(o->last_limit_ns / 1000),
 		       (unsigned long long)o->over,
-		       (long long)(o->max_excess_ns / 1000));
+		       (long long)(o->max_excess_ns / 1000),
+		       pi >= 0 ? (unsigned long long)(mt_let_jobs[pi].let_ns / 1000) : 0ULL,
+		       pi >= 0 ? (long long)(g_mt_let.state[pi].win_write_off_min_ns / 1000) : -1LL);
 	}
 	fflush(stdout);
 }
