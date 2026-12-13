@@ -1210,6 +1210,58 @@ Pi 版 codegen 没有验证闸门，本地版的 `--dag/--platforms/--platform/-
 
 ---
 
+### 5.20 读写窗：把"同拍先读后写"从语句顺序变成契约（M4，2026-12-13）
+
+**这是一条从没被声明过的契约。** STRICT LET 要求同一拍内先读后写（读拿到的是拍首
+一致快照），但在此之前，这件事靠三件互不相干的东西凑巧对齐：任务体里语句的先后、
+`mt_let_jobs[]` 的数组下标、`prio` 数值。改其中任何一个——重排语句、调优先级——都会
+静默破坏快照一致性，而 `over/torn` 仍全 0、`LetSummary` 仍干净、dmesg 一个字不提。
+`plc_let_job` 里只有释放相位 `phase_ns`，没有读/写时刻，所以"先读后写"只能算**实现巧合**。
+
+**声明侧。** `struct plc_let_job` 增 `let_read_ns` / `let_write_ns`（相对 release 的**上界**）：
+所有读要在 `let_read_ns` 前完成、所有写要在 `let_write_ns` 前发出，契约要求读窗不晚于写窗
+（写窗为 0 = 该 job 不写）。两项都 0 = 未声明，只走顺序判据。`plan` 增 `let_read_us` /
+`let_write_us`，生成器在**生成期**判四条并拒出表：成对声明、读窗不晚于写窗、
+不超 `let`、`let_us=0` 时不许有窗口。
+
+**实现侧。** dispatch 每拍清零相位计数，job 返回后判"存在读发生在首个写之后"→
+`order_violations++`；顺序判据只用计数器。偏移判据**复用调用点本来就取的时钟**
+（`PUBLISH` 已取写时刻、`READ` 已取读时刻），所以增量只是几个整数比较，不是又一次
+`clock_gettime`。基准取 **release**（与 `let` 同源），于是"读完成期限 / 写发出期限 /
+let 期限"是同一把尺子，dispatch 抖动如实计入——因为"读晚了"本来就是"这拍晚开始"的后果。
+
+**证据（performance 1.8 GHz / CPU3 / FIFO99 / chunk=0）。**
+
+| 判据 | 观测 | 结论 |
+|---|---|---|
+| 判据带电 | `-DMT_INJECT_WRITE_BEFORE_READ=1`（先发 1.0 再读）12 s | `order_violation=602`，pid 周期 20 ms ⇒ **每拍恰好一次** |
+| 不改变时延 | M3 vs M4 交替 A/B，3 轮 × 25 s × 2 臂 | cycles 25006 全同、releases 34058 vs 34058–34060；抖动中位 +1.2%（三对三，不下结论）；逐边年龄差 ≤4 µs |
+| 声明与实际一致 | 130 s 单轮（论文批长度） | 实测读偏移 27–36 µs（同批唤醒抖动 `abs_max=41.97 µs`），`read_lim=100 µs` 即抖动的 2.4–3.7 倍；三类违约全 0 |
+
+`.ko` 102888 → 106552 B，`strings` 新增 `MtWinTotal:`；`mt-jobs:` 指纹随 plan 变
+（`5e36e713…` → `d906a3f1c5a5cc1c`）。
+
+**口径三条（别混）。**
+1. 窗口是**响应上界**不是区间约束：早完成合法、晚完成违约。它和 M1c 的
+   "声明语义 15 ms / 实现 20 ms"是两件事，互不替代。
+2. **上界与观测时长绑定**：8 h 浸泡尾部 max 131.8 µs（§5.9 系列），用那批数据时
+   100 µs 读窗会被**真违约**触发——不是误报，是"跑了多久"的必然结果。换时长就要重填窗口。
+3. `order_violation` 是真判据（只有代码写错才非 0）；`read_late/write_late` 是预算判据
+   （随抖动增长，用来对照"声明的预算是否还成立"）。
+
+**边界（未做）。** ① 窗口未接进 `mt_dep_edges` 的年龄上界（仍用 `let_prod`）——要先按
+M1c 口径把"声明提交时刻 vs 实现发布时刻"写清楚，否则等于悄悄放松 age 判据；
+② 多写者仲裁仍未做（R5 直接拒），窗口只覆盖"单写者、先读后写"。
+
+- 运行时：`plc_let__LET.c`（`plc_let_phase_mark_at` / `_reset` / `_check`，`LetSummary` 三计数）
+- 单元：`examples/plc_multitask__多任务示例/mt_cell__版本化单元.h`（发布/读取各打一个标记）
+- 生成期：`fusion_codegen.mt_jobs_emit()` 四条拒绝；自测第 37 节
+- 汇报：`plc_multitask_scheduler__调度器.c` 的 `mt_win_print_summary()`（`MtWin:` / `MtWinTotal:`）
+- 证据：`results/paper/multitask/m4_win_ab/{summary.txt,soak130.txt}`
+- 报告：`results/paper/RESULT__读写窗契约_M4_20261213.md`
+
+---
+
 ## 6. 缺口与下一步（按性价比排序）
 
 
@@ -1233,10 +1285,10 @@ Pi 版 codegen 没有验证闸门，本地版的 `--dag/--platforms/--platform/-
 | **2** | **批次产物未记 `.ko` 指纹** | `run_paper_multitask` 只在 stdout 打印字节数，不进 CSV。加 `ko_sha256` / `ko_size` 列，审计不必再靠"特征反推 + 单 run_id"推断 |
 | ~~1~~ | ~~多任务依赖靠手写两张表~~ | ✅ **2026-12-13 已做（§5.16，M1b）**：`ir/mt_contract__任务契约抽取.py` 从任务函数体抽出读写集合、自动配边、按 period/phase/let 算 age，生成 `mt_contract_generated__…h`；调度器里的 `mt_job_io[]`/`mt_dep_edges[]` 手写表删除。`--check` 是与入库生成头的漂移门禁（注入未声明的读 → `rc=1`）。交替 A/B：周期逐 job 全等、p50 差 <5%、每拍组合分布 8%（800 µs/1 ms 边界二值化）。**剩余**：多写者仲裁（现 R5 直接拒） |
 | ~~2~~ | ~~M1c 版本化缓冲~~ | ✅ **2026-12-13 已做（§5.17）**：`struct mt_cell{v,seq,ts_ns}` + `MT_CELL_PUBLISH/READ`，三个跨任务变量换成 cell；判据 `age ≤ max_age + let_prod + (jitter_c + jitter_p)`（代数恒等 + 50 µs 下限）。实测：正常批 over=0（用户态 1396 次读 / 内核 2241 次），注入 pid 晚 20 ms 时 over=249/250（用户态）、299/300（内核）。**副产物**：`g_alarm_active→watchdog` 实测 **20.00 ms**，与 §5.14 声明的 15 ms 是两个定义下的两个数（§5.17 已更正口径）。**剩余**：`cell_over` 进合并 CSV（会波及 summarize + 3 个出图脚本） |
-| ~~2~~ | ~~codegen 到内核那条链仍断着~~ | ✅ **2026-12-13 已做（§5.18，M2）**：`fusion_codegen --mt-jobs-out` 从 `mt_jobs.plan.json` 生成 `mt_jobs_generated__任务时序表.h`，scheduler.c 里的手写 `mt_let_jobs[]` 删除；`--mt-jobs-check` 是漂移门禁（改 plan 不重生成 → rc=1）。`.ko` **102664 B**，`strings` 命中 plan 指纹 `mt-jobs:2e3d1aa129c4c6bb`（old 臂 0 命中）；交替 A/B 6 轮 over/torn/undeclared/let_overrun 全 0、逐边年龄差 ≤2 µs。**剩余**：任务体仍手写（plan 表达不了 PID/融合/告警）；`kf_task_desc` 的 `deadline/exec_budget/let_read/let_write` 四字段未加（要动 `plc_let_job` 与 trace 语义） |
+| ~~2~~ | ~~codegen 到内核那条链仍断着~~ | ✅ **2026-12-13 已做（§5.18，M2）**：`fusion_codegen --mt-jobs-out` 从 `mt_jobs.plan.json` 生成 `mt_jobs_generated__任务时序表.h`，scheduler.c 里的手写 `mt_let_jobs[]` 删除；`--mt-jobs-check` 是漂移门禁（改 plan 不重生成 → rc=1）。`.ko` **102664 B**，`strings` 命中 plan 指纹 `mt-jobs:2e3d1aa129c4c6bb`（old 臂 0 命中）；交替 A/B 6 轮 over/torn/undeclared/let_overrun 全 0、逐边年龄差 ≤2 µs。**剩余**：任务体仍手写（plan 表达不了 PID/融合/告警）；`kf_task_desc` 的 `deadline/exec_budget` 两字段仍未加（`let_read/let_write` 已由 §5.20 补上） |
 | ~~1~~ | ~~supervisor 的 let=0 让判据静默消失~~ | ✅ **2026-12-13 已做（§5.19，M3）**：`MT_MS_TO_NS(1*8/10)` 是整数除法 → 0，而 0 在 `plc_let_stat_exec()` 里是"不判超期"，于是该 job 从未被算过 `let_overrun` 而 dmesg 无任何提示。修三层：值 800 µs（exec p50 0.17 / max 0.85 µs，余量 ~940×）、生成期 `let_us=0` 必须显式 `let_check_off=true`、运行期 `mt_jobs_report_let()` 打印判据状态。证据：`--expect-diff` 差异集只有 `supervisor.let_ns`；两版 `.ko` 反汇编 237 个函数里只有 `mt_let_setup` 差 8 B（常量折叠）；交替 A/B 6 轮时延/释放全同；触发器 let=100 ns → `let_overrun=9996=cycles` |
 | ~~0~~ | ~~codegen 的验证闸门被合并整块丢失~~ | ✅ **2026-12-13 已恢复（§5.19）**：`6362e6a` 按"Pi 树为基线"合并时删掉 `--dag/--platforms/--platform/--contract/--release-cost-us/--exec-us/--require-verified` 与 `plan_verify.verify_plan` 调用（88 删 / 76 增），`ecos_build.sh` 与自测第 22/23 节一起红。`43241e4` 按原样接回，并保留"成本必须同源、绝不拿 0 代替"。**教训**：合并检查清单加"全量自测跑绿再提交"（"合并丢入口"已是第二次） |
-| **2** | **`phase` 与 LET 读/写时刻未分离** | `plc_let_job` 只有一个 `phase_ns`（释放相位），没有"读相位/写相位"。STRICT LET 的论文表述要求"同一拍内先读后写"，现在这件事靠**执行顺序**（job 数组顺序 + prio）保证，而不是由契约声明。要补：`let_read_ns`/`let_write_ns` 进 job 表 + 运行时在 dispatch 里校验读窗早于写窗，违反 fail-closed |
+| ~~2~~ | ~~`phase` 与 LET 读/写时刻未分离~~ | ✅ **2026-12-13 已做（§5.20，M4）**：`let_read_ns`/`let_write_ns` 进 `plc_let_job` + 生成期四条拒绝 + 运行期顺序判据（纯计数器，无额外读钟）与偏移判据（复用调用点已取的时钟，基准 = release）。注入"先写后读" → `order_violation=602`（pid 20 ms 周期，12 s ⇒ 每拍一次）；不注入 6 轮全 0；130 s 批实测读偏移 27–36 µs、`read_lim=100 µs`（抖动的 2.4–3.7 倍）。**剩余**：窗口未接进 `mt_dep_edges` 年龄上界（仍用 `let_prod`）；多写者仲裁 |
 
 ---
 
