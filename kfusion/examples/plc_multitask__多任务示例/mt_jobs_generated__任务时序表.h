@@ -1,7 +1,7 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
  * 输入：examples/plc_multitask__多任务示例/mt_jobs.plan.json
- * 输入内容 sha256[:16] = 2e3d1aa129c4c6bb
+ * 输入内容 sha256[:16] = 5e36e713a82df86a
  *
  * 这是 6 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。
  * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，
@@ -17,7 +17,7 @@
 
 #include "plc_let__LET.h"
 
-#define MT_JOBS_SOURCE_SHA "2e3d1aa129c4c6bb"
+#define MT_JOBS_SOURCE_SHA "5e36e713a82df86a"
 
 #if !defined(MT_LET_JOB_COUNT)
 #define MT_LET_JOB_COUNT 6
@@ -33,7 +33,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.ctx = NULL,
 		.period_ns = 1000000ULL,
 		.phase_ns = 0ULL,
-		.let_ns = 0ULL,
+		.let_ns = 800000ULL,
 		.prio = MT_PRIO_SUPERVISOR,
 		.flags = 0,
 	},

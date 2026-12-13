@@ -7,7 +7,8 @@
     "desc": "plc_multitask 的 6 个 LET job 时序契约：周期/相位/let/优先级/任务体。由 fusion_codegen --mt-jobs-out 生成 mt_jobs_generated__任务时序表.h，取代 scheduler.c 里手写的 mt_let_jobs[]。",
     "order_note": "groups 顺序 = 数组顺序，逐拍 trace 的 job 列就是该下标；改顺序会让旧 trace 被静默错标。调度只看 prio，不看顺序。",
     "rm_note": "prio 按 rate-monotonic：周期越短 prio 越大（1ms>5ms>10ms>20ms>100ms>500ms）。prio_macro 让 -DMT_LEGACY_PRIO 对照臂仍能改优先级而不动生成表。",
-    "let_note": "supervisor 的 let_us=0 是照抄现状，不是设计值。手写表写的是 MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)，而 MT_LOOP_MS=1 → 整数除法 1*8/10=0，实际生效的 let 一直是 0（0 在 plc_let_stat_exec 里表示不判超期）。M2 只做等价替换，不顺手修；要修单独做，否则 A/B 混进第二个变量。"
+    "let_note": "supervisor 的 let=800 µs 是设计意图 8/10 周期。M2 之前手写表写的是 MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)，MT_LOOP_MS=1 → 整数除法 1*8/10=0，实际生效的 let 一直是 0，而 0 在 plc_let_stat_exec 里表示不判超期，所以 supervisor 从未被算过 let_overrun。M3 修正为 800 µs：实测 exec p50 0.17 µs / max 0.85 µs（30 s 用户态，performance 1.8 GHz，CPU3），余量 ~940×。let_ns 只进 plc_let_stat_exec 判定，不进调度，所以这次修正理论上不改变任何时延。",
+    "let_zero_policy": "let_us=0 的语义是「不判 let 超期」，只有当 job 显式写 let_check_off=true 才允许生成 —— 防止再次出现「表达式算成 0」这种静默失去判据（生成器 fail-closed）。"
   },
   "groups": [
     {
@@ -17,7 +18,7 @@
       "task": "mt_supervisor_job",
       "period_us": 1000,
       "release_phase_us": 0,
-      "let_us": 0,
+      "let_us": 800,
       "prio": 7,
       "prio_macro": "MT_PRIO_SUPERVISOR",
       "flags": "strict"

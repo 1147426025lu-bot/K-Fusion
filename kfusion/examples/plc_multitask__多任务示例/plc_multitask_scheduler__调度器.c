@@ -308,6 +308,35 @@ int mt_dep_check_config(void)
 	return bad ? -1 : 0;
 }
 
+/* let_ns=0 不是「let 为零」，而是 plc_let_stat_exec 里的**不判超期**开关。
+ * 生成期已要求这种配置显式写 let_check_off；这里再打一行，让 dmesg 里能
+ * 直接看出「判据在不在」。M2 之前 supervisor 的 let 被整数除法算成 0，
+ * 而没有任何输出提示 —— 判据静默消失，只能靠读表发现。 */
+static void mt_jobs_report_let(void)
+{
+	unsigned i, off = 0;
+	unsigned long long min_let = 0;
+	const char *min_name = NULL;
+
+	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
+		const struct plc_let_job *j = &mt_let_jobs[i];
+
+		if (j->let_ns == 0) {
+			printf("mt-let: %s 的 let_ns=0 → 不判该 job 超期"
+			       "（plan 里显式 let_check_off 才会这样）\n", j->name);
+			off++;
+			continue;
+		}
+		if (!min_name || j->let_ns < min_let) {
+			min_let = j->let_ns;
+			min_name = j->name;
+		}
+	}
+	if (!off)
+		printf("mt-let: %u 个 job 都有 let 判据（最紧 %s=%llu us）\n",
+		       (unsigned)MT_LET_JOB_COUNT, min_name, min_let / 1000ULL);
+}
+
 int mt_let_setup(void)
 {
 	mt_state_init();
@@ -315,6 +344,7 @@ int mt_let_setup(void)
 		printf("mt: 数据边声明与作业表不符，拒绝启动\n");
 		return -1;
 	}
+	mt_jobs_report_let();
 	if (plc_let_init(&g_mt_let, mt_let_jobs, MT_LET_JOB_COUNT,
 			  PLC_LET_MODE_STRICT) != 0) {
 		printf("mt: plc_let_init failed\n");

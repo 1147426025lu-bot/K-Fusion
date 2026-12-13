@@ -912,6 +912,37 @@ expect_rc "let_us > period_us ⇒ 拒" 1 \
     "$PY" "$CODEGEN" "$TMP/mt_let.json" --mt-jobs-out "$TMP/mt_let.h"
 expect_grep "说清 let 越界" "$(cat "$TMP/out.txt")" "必须在"
 
+# let=0 在 plc_let_stat_exec 里是「不判超期」的开关值，不是「let 为零」。
+# M2 之前 supervisor 写的 MT_MS_TO_NS(MT_LOOP_MS*8/10) 因整数除法得 0，
+# 于是它从未被判过 let_overrun，dmesg 一切正常 —— 判据静默消失。
+# 两条断言：①入库表里的值是真的 800 µs；②0 只能由显式声明产生。
+expect_grep "supervisor 的 let 是真实值 800 µs（不是 0）" \
+    "$(sed -n '/name = "supervisor"/,+4p' "$TMP/mt_jobs.h")" ".let_ns = 800000ULL"
+
+"$PY" - "$MT_PLAN" "$TMP/mt_let0.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "supervisor":
+        g["let_us"] = 0
+        g.pop("let_check_off", None)
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "let_us=0 未显式声明 ⇒ 拒（防表达式静默算成 0）" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_let0.json" --mt-jobs-out "$TMP/mt_let0.h"
+expect_grep "说清必须显式写 let_check_off" "$(cat "$TMP/out.txt")" "let_check_off"
+
+"$PY" - "$TMP/mt_let0.json" "$TMP/mt_let0b.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "supervisor":
+        g["let_check_off"] = True
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "显式 let_check_off=true ⇒ 放行" 0 \
+    "$PY" "$CODEGEN" "$TMP/mt_let0b.json" --mt-jobs-out "$TMP/mt_let0b.h"
+
 echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1

@@ -107,6 +107,16 @@ def mt_jobs_emit(plan, args):
             raise SystemExit("job %s: let_us=%r 必须在 [0, period_us=%r] 内"
                              "（LET 窗口超过一拍时 commit 落到下一拍，"
                              "数据年龄语义就变了）" % (job, let_us, period_us))
+        # let=0 在 plc_let_stat_exec 里表示「不判超期」，不是「let 为零」。
+        # 这个语义太容易被静默撞上：M2 之前 supervisor 的 let 写成
+        # MT_MS_TO_NS(MT_LOOP_MS * 8 / 10)，MT_LOOP_MS=1 → 整数除法得 0，
+        # 于是那个 job 一直没被算过 let_overrun，而 dmesg 一切正常。
+        # 所以 0 必须显式声明，不能由表达式意外算出来。
+        if let_ns == 0 and not g.get("let_check_off"):
+            raise SystemExit(
+                "job %s: let_us=0 会被运行时解释为「不判 let 超期」，"
+                "要这么配必须显式写 let_check_off=true（拒绝静默失去判据）"
+                % job)
         if phase_ns < 0 or phase_ns >= period_ns:
             raise SystemExit("job %s: release_phase_us=%r 必须在 [0, period_us=%r) 内"
                              % (job, phase_us, period_us))
@@ -149,7 +159,7 @@ def mt_jobs_emit(plan, args):
     A(" * 输入：%s" % args.plan)
     A(" * 输入内容 sha256[:16] = %s" % sha)
     A(" *")
-    A(" * 这是 6 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。")
+    A(" * 这是 %d 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。" % n)
     A(" * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，")
     A(" * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。")
     A(" *")

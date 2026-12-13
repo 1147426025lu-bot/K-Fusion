@@ -19,6 +19,16 @@ M2 把 scheduler.c 里手写的 mt_let_jobs[] 换成编译器从 plan 生成的�
         --new examples/plc_multitask__多任务示例/mt_jobs_generated__任务时序表.h
 
 --old 也可以直接给一个 .c/.h 路径。退出码 0 = 全等。
+
+受控差异
+--------
+M3 修正 supervisor 的 let（手写表的整数除法把它算成了 0），这时"全等"
+不再成立，但差异集必须是**已知且穷尽**的：
+
+    --expect-diff 'supervisor.let_ns=0->800000'
+
+给了 --expect-diff 时，实际差异集与它完全相等才 rc=0；多一处、少一处都失败。
+这样"只改了 let，别的一个字没动"是可以自动重跑的，不用靠读 diff。
 """
 import argparse
 import io
@@ -123,33 +133,67 @@ def main():
     ap.add_argument("--old", required=True, help="旧表来源（路径或 'git show ref:path'）")
     ap.add_argument("--new", required=True, help="生成头文件路径")
     ap.add_argument("--array", default="mt_let_jobs")
+    ap.add_argument("--expect-diff", action="append", default=[],
+                    metavar="JOB.FIELD=OLD->NEW",
+                    help="允许的差异，可重复；实际差异集必须与它完全相等")
     args = ap.parse_args()
 
     old = parse_jobs(read_source(args.old), args.array)
     new = parse_jobs(read_source(args.new), args.array)
 
-    bad = 0
     if len(old) != len(new):
         print("❌ job 数不同：旧 %d，新 %d" % (len(old), len(new)))
         return 1
+
+    diffs = []
+    order_bad = 0
     for k, (a, b) in enumerate(zip(old, new)):
         if a["name"] != b["name"]:
             print("❌ [%d] 顺序不同：旧 %s，新 %s（trace 的 job 列会错标）"
                   % (k, a["name"], b["name"]))
-            bad = 1
+            order_bad = 1
             continue
+        jbad = 0
         for f in ("fn", "ctx", "period_ns", "phase_ns", "let_ns", "prio", "flags"):
             if a[f] != b[f]:
-                print("❌ %s.%s：旧 %r，新 %r" % (a["name"], f, a[f], b[f]))
-                bad = 1
-        if not bad:
+                diffs.append((a["name"], f, str(a[f]), str(b[f])))
+                jbad = 1
+        if not jbad:
             print("  ✓ %-14s P=%-7d ph=%-7d let=%-8d prio=%-20s flags=%s"
                   % (a["name"], a["period_ns"], a["phase_ns"], a["let_ns"],
                      a["prio"], a["flags"]))
-    if bad:
-        print("❌ 不等价")
+    if order_bad:
+        print("❌ 数组顺序变了")
         return 1
-    print("✓ %d 个 job 逐字段全等（含数组顺序）" % len(old))
+
+    if not diffs:
+        if args.expect_diff:
+            print("❌ 声明了预期差异 %s，但实际全等" % args.expect_diff)
+            return 1
+        print("✓ %d 个 job 逐字段全等（含数组顺序）" % len(old))
+        return 0
+
+    for job, f, a, b in diffs:
+        print("  ≠ %s.%s：旧 %s，新 %s" % (job, f, a, b))
+
+    if not args.expect_diff:
+        print("❌ 不等价（%d 处差异）" % len(diffs))
+        return 1
+
+    want = set()
+    for spec in args.expect_diff:
+        m = re.fullmatch(r"(\w+)\.(\w+)=(.+)->(.+)", spec.strip())
+        if not m:
+            raise SystemExit("--expect-diff 格式应为 JOB.FIELD=OLD->NEW：%r" % spec)
+        want.add((m.group(1), m.group(2), m.group(3), m.group(4)))
+    got = set(tuple(d) for d in diffs)
+    if got != want:
+        if got - want:
+            print("❌ 出现了未预期的差异：%s" % sorted(got - want))
+        if want - got:
+            print("❌ 预期的差异没出现：%s" % sorted(want - got))
+        return 1
+    print("✓ %d 处差异，与 --expect-diff 完全一致（差异集受控）" % len(diffs))
     return 0
 
 
