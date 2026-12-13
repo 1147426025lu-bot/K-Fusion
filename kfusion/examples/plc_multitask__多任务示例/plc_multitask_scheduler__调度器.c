@@ -546,6 +546,14 @@ void mt_cell_observe(const char *var, const char *cons,
 #ifdef MT_AGE_LIMIT_LEGACY
 		prod_term = letp;	/* A/B 对照臂：M1c 那一版的松上界 */
 #endif
+#ifdef MT_AGE_LIMIT_USE_WIN
+		/* 反例臂（论文用，**不要**出现在任何正式数据里）：把上界里的 let 直接
+		 * 换成声明的 let_write，也就是"把写窗接进年龄上界"最直觉的那种接法。
+		 * 它放松 (let − let_write)：本用例 sensor 2500 µs、pid 4800 µs，
+		 * 结果是把 2 ms 的边压到 2550 µs——比实测 age（≈5009 µs）还小，
+		 * 于是几乎每次读都被判超期。用它来证明"方向错了"不是纸面推理。 */
+		prod_term = (int64_t)mt_let_jobs[pi].let_write_ns;
+#endif
 	}
 	limit = (int64_t)e->max_age_ns + prod_term + slack;
 	o->last_limit_ns = limit;

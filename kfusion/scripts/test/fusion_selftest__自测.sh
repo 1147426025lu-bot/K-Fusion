@@ -1144,6 +1144,8 @@ expect_grep "上界用实测最早发布收紧（let − w_min）" "$(cat "$SCHE
 expect_grep "写清方向：发布越早 age 越大，所以只能用下界" "$(cat "$SCHED")" \
     "发布越早，实测 age 越大" "是 w 的**上界**"
 expect_grep "对照臂开关存在（单变量 A/B）" "$(cat "$SCHED")" "MT_AGE_LIMIT_LEGACY"
+expect_grep "反例臂开关存在（把写窗直接接进上界的后果可实测）" "$(cat "$SCHED")" \
+    "MT_AGE_LIMIT_USE_WIN" "prod_term = (int64_t)mt_let_jobs[pi].let_write_ns"
 expect_grep "无样本时退化成旧的 + let（只松不紧）" "$(cat "$SCHED")" \
     "退化成 M1c 的 \"+ let_p\""
 
