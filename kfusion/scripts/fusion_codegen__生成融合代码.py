@@ -49,12 +49,197 @@ def c_ident(name):
     return s if not s[:1].isdigit() else "s_" + s
 
 
+def mt_jobs_emit(plan, args):
+    """plan.groups 的时序字段 → struct plc_let_job[] 头文件。
+
+    为什么单独一个出口，而不是复用 driver 生成器
+    --------------------------------------------
+    driver 生成器的产物是「一个进程里按 release 表跑阶段」，它的 job 概念是
+    "组"；多任务部署要的是 OS 级 job 表（周期/相位/let/prio/任务体），由
+    plc_let_run() 按逻辑 release 派发。两者共用 plan，但产物形态不同。
+
+    纪律
+    ----
+    · 数组顺序严格等于 plan 里 groups 的顺序 —— 逐拍 trace 的 job 列是下标，
+      重排会让旧 trace 被静默错标（与 M1a 对 scheduler.c 的要求一致）；
+    · prio 走 plan 给的宏名，让 -DMT_LEGACY_PRIO 对照臂仍能改优先级；
+    · 生成期就判 RM 与 let<=period，不把非法配置留给运行时 fail-closed
+      （运行时的 mt_dep_check_config 仍在，但它检查的是"跑起来之后"）。
+    """
+    groups = plan.get("groups") or []
+    meta = plan.get("meta") or {}
+    default_period_us = meta.get("period_us")
+    flags_map = {"strict": "0", "skip_missed": "PLC_LET_SKIP_MISSED"}
+
+    rows = []
+    seen = set()
+    for i, g in enumerate(groups):
+        job = (g.get("job") or g.get("id") or "").strip()
+        task = (g.get("task") or "").strip()
+        if not job:
+            raise SystemExit("group[%d] 缺 job 名" % i)
+        if job in seen:
+            raise SystemExit("job 名重复：%s（逐拍 trace 靠名字区分生产者/消费者）" % job)
+        seen.add(job)
+        if not task:
+            raise SystemExit("job %s 缺 task（任务体 C 函数名）" % job)
+        if not (task.replace("_", "").isalnum() and not task[:1].isdigit()):
+            raise SystemExit("job %s 的 task=%r 不是合法 C 标识符" % (job, task))
+
+        period_us = g.get("period_us", default_period_us)
+        if period_us is None:
+            raise SystemExit("job %s 没给 period_us，plan.meta.period_us 也没有" % job)
+        phase_us = g.get("release_phase_us", 0.0)
+        let_us = g.get("let_us")
+        if let_us is None:
+            raise SystemExit("job %s 缺 let_us（STRICT LET 不做缺省推断，"
+                             "猜出来的提交时刻会静默改数据年龄）" % job)
+        prio = g.get("prio")
+        prio_macro = g.get("prio_macro")
+        flags = g.get("flags", "strict")
+
+        period_ns = int(round(float(period_us) * 1000.0))
+        phase_ns = int(round(float(phase_us) * 1000.0))
+        let_ns = int(round(float(let_us) * 1000.0))
+        if period_ns <= 0:
+            raise SystemExit("job %s 的 period_us=%r 不是正数" % (job, period_us))
+        if let_ns < 0 or let_ns > period_ns:
+            raise SystemExit("job %s: let_us=%r 必须在 [0, period_us=%r] 内"
+                             "（LET 窗口超过一拍时 commit 落到下一拍，"
+                             "数据年龄语义就变了）" % (job, let_us, period_us))
+        if phase_ns < 0 or phase_ns >= period_ns:
+            raise SystemExit("job %s: release_phase_us=%r 必须在 [0, period_us=%r) 内"
+                             % (job, phase_us, period_us))
+        if prio is None:
+            raise SystemExit("job %s 缺 prio（RM 自检需要数值，不能只给宏名）" % job)
+        if not prio_macro:
+            raise SystemExit("job %s 缺 prio_macro（legacy 对照臂靠宏名改优先级）" % job)
+        if flags not in flags_map:
+            raise SystemExit("job %s: flags=%r 未知（可选 %s）"
+                             % (job, flags, ", ".join(sorted(flags_map))))
+
+        rows.append({
+            "job": job, "task": task, "period_ns": period_ns,
+            "phase_ns": phase_ns, "let_ns": let_ns, "prio": int(prio),
+            "prio_macro": prio_macro, "flag": flags_map[flags],
+        })
+
+    # RM 自检：周期短的 prio 必须严格更大。相等也不放过 —— 同拍就绪时
+    # plc_let_pick_ready 取最大者，相等则按数组顺序，等于把调度顺序
+    # 偷偷绑回数组顺序（而数组顺序是为 trace 兼容而冻结的）。
+    rm = sorted(rows, key=lambda r: r["period_ns"])
+    for a, b in zip(rm, rm[1:]):
+        if a["period_ns"] < b["period_ns"] and a["prio"] <= b["prio"]:
+            raise SystemExit(
+                "RM 违反：%s(P=%d µs,prio=%d) 周期更短，prio 应严格高于 "
+                "%s(P=%d µs,prio=%d)"
+                % (a["job"], a["period_ns"] // 1000, a["prio"],
+                   b["job"], b["period_ns"] // 1000, b["prio"]))
+
+    import hashlib
+    with open(args.plan, "rb") as f:
+        sha = hashlib.sha256(f.read()).hexdigest()[:16]
+
+    n = len(rows)
+    count_macro = args.mt_jobs_count_macro
+    L = []
+    A = L.append
+    A("/* 自动生成，请勿手改。")
+    A(" * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out")
+    A(" * 输入：%s" % args.plan)
+    A(" * 输入内容 sha256[:16] = %s" % sha)
+    A(" *")
+    A(" * 这是 6 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。")
+    A(" * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，")
+    A(" * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。")
+    A(" *")
+    A(" * 漂移即失败：")
+    A(" *   python3 scripts/fusion_codegen__生成融合代码.py \\")
+    A(" *       %s \\" % args.plan)
+    A(" *       --mt-jobs-check <本文件>")
+    A(" */")
+    A("#ifndef MT_JOBS_GENERATED_H")
+    A("#define MT_JOBS_GENERATED_H")
+    A("")
+    A('#include "plc_let__LET.h"')
+    A("")
+    A('#define MT_JOBS_SOURCE_SHA "%s"' % sha)
+    A("")
+    A("#if !defined(%s)" % count_macro)
+    A("#define %s %d" % (count_macro, n))
+    A("#endif")
+    A("#if %s != %d" % (count_macro, n))
+    A('#error "job 表与 %s 不一致：生成器产 %d 个，头文件声明别的值"' % (count_macro, n))
+    A("#endif")
+    A("")
+    A("static const struct plc_let_job %s[%s] = {" % (args.mt_jobs_array, count_macro))
+    for r in rows:
+        A("\t{")
+        A('\t\t.name = "%s",' % r["job"])
+        A("\t\t.fn = %s," % r["task"])
+        A("\t\t.ctx = NULL,")
+        A("\t\t.period_ns = %dULL," % r["period_ns"])
+        A("\t\t.phase_ns = %dULL," % r["phase_ns"])
+        A("\t\t.let_ns = %dULL," % r["let_ns"])
+        A("\t\t.prio = %s," % r["prio_macro"])
+        A("\t\t.flags = %s," % r["flag"])
+        A("\t},")
+    A("};")
+    A("")
+    A("/* 生成物身份：insmod 后 dmesg 打印、strings 可查。")
+    A(" * FORCE_REBUILD_KERNEL_O 静默复用过陈旧 .o 时，这里不会出现新 sha ——")
+    A(" * 这是「新表到底进没进 .ko」的唯一 fail-loud 证据。 */")
+    A('static const char mt_jobs_source_id[] __attribute__((used)) =')
+    A('    "mt-jobs:" MT_JOBS_SOURCE_SHA;')
+    A("")
+    A("#endif /* MT_JOBS_GENERATED_H */")
+    text = "\n".join(L) + "\n"
+
+    if args.mt_jobs_check:
+        with io.open(args.mt_jobs_check, encoding="utf-8") as f:
+            old = f.read()
+        if old == text:
+            print("mt-jobs: %s 与 plan 一致（%d job，sha %s）"
+                  % (args.mt_jobs_check, n, sha))
+            return 0
+        # 逐行给出第一处差异，避免"只有一行不同"时让人逐字比
+        old_l, new_l = old.splitlines(), text.splitlines()
+        for i in range(max(len(old_l), len(new_l))):
+            a = old_l[i] if i < len(old_l) else "<EOF>"
+            b = new_l[i] if i < len(new_l) else "<EOF>"
+            if a != b:
+                sys.stderr.write("mt-jobs 漂移 @%d：\n  已入库: %s\n  现生成: %s\n"
+                                 % (i + 1, a, b))
+                break
+        sys.stderr.write("mt-jobs: %s 与 plan 不一致 —— 改了时序/任务体后必须重新生成\n"
+                         % args.mt_jobs_check)
+        return 1
+
+    with io.open(args.mt_jobs_out, "w", encoding="utf-8", newline="\n") as f:
+        f.write(text)
+    print("写出 %s（%d job，sha %s）" % (args.mt_jobs_out, n, sha))
+    return 0
+
+
 def main():
     ap = argparse.ArgumentParser(description="融合方案 → C 驱动")
     ap.add_argument("plan")
-    ap.add_argument("-o", "--out", required=True)
-    ap.add_argument("--stage-source", required=True,
-                    help="含阶段实现的 .c（会 #include 进来）")
+    ap.add_argument("-o", "--out",
+                    help="驱动 .c 输出路径（--mt-jobs-out/--mt-jobs-check 时不需要）")
+    ap.add_argument("--stage-source",
+                    help="含阶段实现的 .c（会 #include 进来）；--mt-jobs-* 时不需要")
+    # ---- 多任务时序表出口（M2）------------------------------------------
+    # 与上面的「驱动」出口互斥：同一份 plan，这里只读 groups 的时序字段，
+    # 生成 struct plc_let_job[] 的头文件。这样「编译器 → 内核多任务」是
+    # plan → 生成头 → ignite → .ko 一条链，而不是靠手抄表。
+    ap.add_argument("--mt-jobs-out", default=None,
+                    help="从 plan 生成 struct plc_let_job[] 头文件到此路径后退出")
+    ap.add_argument("--mt-jobs-check", default=None,
+                    help="生成到内存并与已入库的头文件比对；不一致退出码 1")
+    ap.add_argument("--mt-jobs-array", default="mt_let_jobs",
+                    help="生成的 job 数组名（默认 mt_let_jobs）")
+    ap.add_argument("--mt-jobs-count-macro", default="MT_LET_JOB_COUNT",
+                    help="job 数量宏名（默认 MT_LET_JOB_COUNT）")
     ap.add_argument("--call", action="append", default=[],
                     help="阶段名=调用表达式，如 stage_pid=stage_pid(1000)")
     ap.add_argument("--probe-header", default="plc_probe__统一测量探针.h")
@@ -86,6 +271,12 @@ def main():
     groups = plan.get("groups") or []
     if not groups:
         raise SystemExit("plan 里没有 groups")
+
+    if args.mt_jobs_out or args.mt_jobs_check:
+        return mt_jobs_emit(plan, args)
+    if not args.out or not args.stage_source:
+        ap.error("生成驱动需要 -o/--out 与 --stage-source"
+                 "（只想要 job 表就用 --mt-jobs-out/--mt-jobs-check）")
 
     stage_names = [m for g in groups for m in g["members"]]
 

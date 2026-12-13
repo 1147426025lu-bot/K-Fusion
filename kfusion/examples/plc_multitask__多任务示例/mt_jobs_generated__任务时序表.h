@@ -1,0 +1,98 @@
+/* 自动生成，请勿手改。
+ * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
+ * 输入：examples/plc_multitask__多任务示例/mt_jobs.plan.json
+ * 输入内容 sha256[:16] = 2e3d1aa129c4c6bb
+ *
+ * 这是 6 个 LET job 的时序契约（周期/相位/let/优先级/任务体）。
+ * 数组顺序 = plan 里 groups 的顺序：逐拍 trace 的 job 列就是该下标，
+ * 重排会让旧 trace 被静默错标；调度只看 prio，不看顺序。
+ *
+ * 漂移即失败：
+ *   python3 scripts/fusion_codegen__生成融合代码.py \
+ *       examples/plc_multitask__多任务示例/mt_jobs.plan.json \
+ *       --mt-jobs-check <本文件>
+ */
+#ifndef MT_JOBS_GENERATED_H
+#define MT_JOBS_GENERATED_H
+
+#include "plc_let__LET.h"
+
+#define MT_JOBS_SOURCE_SHA "2e3d1aa129c4c6bb"
+
+#if !defined(MT_LET_JOB_COUNT)
+#define MT_LET_JOB_COUNT 6
+#endif
+#if MT_LET_JOB_COUNT != 6
+#error "job 表与 MT_LET_JOB_COUNT 不一致：生成器产 6 个，头文件声明别的值"
+#endif
+
+static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
+	{
+		.name = "supervisor",
+		.fn = mt_supervisor_job,
+		.ctx = NULL,
+		.period_ns = 1000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 0ULL,
+		.prio = MT_PRIO_SUPERVISOR,
+		.flags = 0,
+	},
+	{
+		.name = "sensor_fusion",
+		.fn = let_wrap_sensor,
+		.ctx = NULL,
+		.period_ns = 10000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 3000000ULL,
+		.prio = MT_PRIO_SENSOR,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+	{
+		.name = "pid_control",
+		.fn = let_wrap_pid,
+		.ctx = NULL,
+		.period_ns = 20000000ULL,
+		.phase_ns = 5000000ULL,
+		.let_ns = 5000000ULL,
+		.prio = MT_PRIO_PID,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+	{
+		.name = "watchdog",
+		.fn = let_wrap_watchdog,
+		.ctx = NULL,
+		.period_ns = 5000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 2000000ULL,
+		.prio = MT_PRIO_WATCHDOG,
+		.flags = 0,
+	},
+	{
+		.name = "alarm_log",
+		.fn = let_wrap_alarm,
+		.ctx = NULL,
+		.period_ns = 100000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 15000000ULL,
+		.prio = MT_PRIO_ALARM,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+	{
+		.name = "stats_heap",
+		.fn = let_wrap_stats,
+		.ctx = NULL,
+		.period_ns = 500000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 30000000ULL,
+		.prio = MT_PRIO_STATS,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+};
+
+/* 生成物身份：insmod 后 dmesg 打印、strings 可查。
+ * FORCE_REBUILD_KERNEL_O 静默复用过陈旧 .o 时，这里不会出现新 sha ——
+ * 这是「新表到底进没进 .ko」的唯一 fail-loud 证据。 */
+static const char mt_jobs_source_id[] __attribute__((used)) =
+    "mt-jobs:" MT_JOBS_SOURCE_SHA;
+
+#endif /* MT_JOBS_GENERATED_H */

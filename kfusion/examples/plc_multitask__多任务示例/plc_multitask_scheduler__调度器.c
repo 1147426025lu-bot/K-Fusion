@@ -71,68 +71,25 @@ static void let_wrap_watchdog(void *ctx)
 #define MT_PRIO_STATS      2
 #endif
 
-static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
-	{
-		.name = "supervisor",
-		.fn = mt_supervisor_job,
-		.ctx = NULL,
-		.period_ns = MT_MS_TO_NS(MT_LOOP_MS),
-		.phase_ns = 0,
-		.let_ns = MT_MS_TO_NS(MT_LOOP_MS * 8 / 10),
-		.prio = MT_PRIO_SUPERVISOR,
-		.flags = 0,
-	},
-	{
-		.name = "sensor_fusion",
-		.fn = let_wrap_sensor,
-		.ctx = NULL,
-		.period_ns = MT_MS_TO_NS(10),
-		.phase_ns = 0,
-		.let_ns = MT_MS_TO_NS(3),
-		.prio = MT_PRIO_SENSOR,
-		.flags = PLC_LET_SKIP_MISSED,
-	},
-	{
-		.name = "pid_control",
-		.fn = let_wrap_pid,
-		.ctx = NULL,
-		.period_ns = MT_MS_TO_NS(20),
-		.phase_ns = MT_MS_TO_NS(5),
-		.let_ns = MT_MS_TO_NS(5),
-		.prio = MT_PRIO_PID,
-		.flags = PLC_LET_SKIP_MISSED,
-	},
-	{
-		.name = "watchdog",
-		.fn = let_wrap_watchdog,
-		.ctx = NULL,
-		.period_ns = MT_MS_TO_NS(5),
-		.phase_ns = 0,
-		.let_ns = MT_MS_TO_NS(2),
-		.prio = MT_PRIO_WATCHDOG,
-		.flags = 0,
-	},
-	{
-		.name = "alarm_log",
-		.fn = let_wrap_alarm,
-		.ctx = NULL,
-		.period_ns = MT_MS_TO_NS(100),
-		.phase_ns = 0,
-		.let_ns = MT_MS_TO_NS(15),
-		.prio = MT_PRIO_ALARM,
-		.flags = PLC_LET_SKIP_MISSED,
-	},
-	{
-		.name = "stats_heap",
-		.fn = let_wrap_stats,
-		.ctx = NULL,
-		.period_ns = MT_MS_TO_NS(500),
-		.phase_ns = 0,
-		.let_ns = MT_MS_TO_NS(30),
-		.prio = MT_PRIO_STATS,
-		.flags = PLC_LET_SKIP_MISSED,
-	},
-};
+/* 这里原来是手写的 mt_let_jobs[]（M1a 版，6 条 job 的 period/phase/let/prio/flags）。
+ *
+ * M2 起改为**从时序计划生成**：
+ *     examples/plc_multitask__多任务示例/mt_jobs.plan.json
+ *         → scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
+ *         → examples/plc_multitask__多任务示例/mt_jobs_generated__任务时序表.h
+ *
+ * 这样「编译器 → 内核多任务」是 plan → 生成头 → ignite → .ko 一条链：
+ * 时序契约由编译器出口产出，.ko 里的表不再是手抄的。生成物入库、可 diff；
+ * 改了周期/相位/let/prio 就要重新生成，否则 --mt-jobs-check 退出码 1：
+ *
+ *     python3 scripts/fusion_codegen__生成融合代码.py \
+ *         examples/plc_multitask__多任务示例/mt_jobs.plan.json \
+ *         --mt-jobs-check examples/plc_multitask__多任务示例/mt_jobs_generated__任务时序表.h
+ *
+ * include 位置在 prio 宏之后：生成表里的 .prio 引用 MT_PRIO_*，而那两个定义
+ * 块是 -DMT_LEGACY_PRIO 对照臂的唯一差异点，必须先生效。
+ * ========================================================================= */
+#include "mt_jobs_generated__任务时序表.h"
 
 /* ===========================================================================
  * 跨任务数据边声明（唯一真值）
@@ -337,6 +294,10 @@ int mt_dep_check_config(void)
 	}
 
 	if (!bad) {
+		/* 生成表身份：把 plan 指纹打出来。这是判"新表进没进 .ko"的
+		 * fail-loud 证据 —— 静默复用过陈旧 .o 时这行会是旧 sha。 */
+		printf("mt-jobs: source=%s jobs=%u\n",
+		       mt_jobs_source_id, (unsigned)MT_LET_JOB_COUNT);
 		if (rm_violations)
 			printf("mt-dep: %u 条数据边已声明，检查通过（RM 违反 %u 处，"
 			       "对照臂只告警）\n", declared, rm_violations);

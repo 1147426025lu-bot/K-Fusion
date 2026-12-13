@@ -857,5 +857,61 @@ expect_rc "1.5:1 规划 + 验证都过（死区 1900 ≤ 2500）" 0 \
     --contract "$TMP/mr15_b2.contract.json" -o "$TMP/mr15.plan.json" --quiet
 
 echo
+echo "=== 15. --mt-jobs-out / --mt-jobs-check：多任务时序表出口（M2） ==="
+MT_PLAN="$HERE/../../examples/plc_multitask__多任务示例/mt_jobs.plan.json"
+MT_HDR="$HERE/../../examples/plc_multitask__多任务示例/mt_jobs_generated__任务时序表.h"
+expect_rc "生成 job 表" 0 \
+    "$PY" "$CODEGEN" "$MT_PLAN" --mt-jobs-out "$TMP/mt_jobs.h"
+for job in supervisor sensor_fusion pid_control watchdog alarm_log stats_heap; do
+    grep -q "\"$job\"" "$TMP/mt_jobs.h" || bad "job 表缺 $job"
+done
+grep -q '"stats_heap"' "$TMP/mt_jobs.h" && ok "6 个 job 全在表里"
+expect_grep "带 plan 指纹（.ko 里 strings 可查）" "$(cat "$TMP/mt_jobs.h")" \
+    "MT_JOBS_SOURCE_SHA" "mt-jobs:" "used"
+expect_grep "prio 走宏名（legacy 对照臂仍可改）" "$(cat "$TMP/mt_jobs.h")" \
+    "MT_PRIO_WATCHDOG" "MT_PRIO_STATS"
+expect_rc "入库的生成头与 plan 一致（漂移门禁）" 0 \
+    "$PY" "$CODEGEN" "$MT_PLAN" --mt-jobs-check "$MT_HDR"
+
+# 漂移必须被抓：把 watchdog 的 let 改大 1 µs，check 就该失败
+"$PY" - "$MT_PLAN" "$TMP/mt_drift.json" <<'PYEOF'
+import io, json, sys
+src, dst = sys.argv[1:3]
+d = json.load(io.open(src, encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "watchdog":
+        g["let_us"] = g["let_us"] + 1
+json.dump(d, io.open(dst, "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "plan 改了而生成头没重生成 ⇒ 退出码 1" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_drift.json" --mt-jobs-check "$MT_HDR"
+
+# RM 违反：把 watchdog(5ms) 的 prio 压到 sensor(10ms) 之下
+"$PY" - "$MT_PLAN" "$TMP/mt_rm.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "watchdog":
+        g["prio"] = 3
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "RM 违反（5ms 的 prio ≤ 10ms）⇒ 生成期就拒" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_rm.json" --mt-jobs-out "$TMP/mt_rm.h"
+expect_grep "说清是哪两个 job 违反 RM" "$(cat "$TMP/out.txt")" "RM 违反" "watchdog"
+
+# let 超过一拍 ⇒ commit 落下一拍，数据年龄语义就变了
+"$PY" - "$MT_PLAN" "$TMP/mt_let.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "watchdog":
+        g["let_us"] = 6000        # period 是 5000
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "let_us > period_us ⇒ 拒" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_let.json" --mt-jobs-out "$TMP/mt_let.h"
+expect_grep "说清 let 越界" "$(cat "$TMP/out.txt")" "必须在"
+
+echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1
