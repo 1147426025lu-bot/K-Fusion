@@ -188,6 +188,55 @@ static uint64_t mt_prod_pub_min_ns(int pi)
 	return pi >= 0 ? mt_let_jobs[pi].let_write_min_ns : 0;
 }
 
+/* 年龄上界里的"生产者项"（ns）—— **判据与 setup 打印的唯一来源**。
+ *
+ * 抽成函数不是为了复用，是为了防分叉：M6 第一版把这段写在 mt_cell_observe()
+ * 里、setup 打印另写一遍，结果对照臂的 prod_term 在 setup 那行仍显示声明值，
+ * "用实测 vs 用声明"这件事在启动日志上根本看不出来 —— 而静态可复核恰恰是
+ * 这一版要证明的东西。同类的"两处写一样"此前也栽过（M5 的 63 位 sha）。
+ *
+ * src 回填实际用了哪条路径，打印出来才有可能复核：
+ *   decl / meas / let / legacy / use_win
+ */
+static int64_t mt_age_prod_term_ns(int pi, const char **src)
+{
+	int64_t letp, pubmin, wmin, term;
+
+	if (pi < 0) {
+		if (src)
+			*src = "none";
+		return 0;
+	}
+	letp = (int64_t)mt_let_jobs[pi].let_ns;
+	pubmin = (int64_t)mt_prod_pub_min_ns(pi);
+	wmin = g_mt_let.state[pi].win_write_off_min_ns;
+
+#ifdef MT_AGE_LIMIT_LEGACY
+	term = letp;			/* A/B 对照臂：M1c 那一版的松上界 */
+	if (src) *src = "legacy";
+#elif defined(MT_AGE_LIMIT_USE_WIN)
+	/* 反例臂（论文用，**不要**出现在任何正式数据里）：把上界里的 let 直接
+	 * 换成声明的 let_write，也就是"把写窗接进年龄上界"最直觉的那种接法。
+	 * 它放松 (let − let_write)：本用例 sensor 2500 µs、pid 4800 µs，
+	 * 结果是把 2 ms 的边压到 2550 µs——比实测 age（≈5009 µs）还小，
+	 * 于是几乎每次读都被判超期。用它来证明"方向错了"不是纸面推理。 */
+	term = (int64_t)mt_let_jobs[pi].let_write_ns;
+	if (src) *src = "use_win";
+#elif defined(MT_AGE_LIMIT_MEASURED)
+	term = letp - (wmin > 0 ? wmin : 0);	/* A/B：M5b 基线 */
+	if (src) *src = wmin > 0 ? "meas" : "let";
+#else
+	if (pubmin > 0) {
+		term = letp - pubmin;		/* M6：声明下界，静态 */
+		if (src) *src = "decl";
+	} else {
+		term = letp - (wmin > 0 ? wmin : 0);	/* M5b：实测兜底 */
+		if (src) *src = wmin > 0 ? "meas" : "let";
+	}
+#endif
+	return term;
+}
+
 /* 名义最坏 age（µs）：消费者前 horizon 拍里 age 的最大值。
  * 与 Python 版同一算法；两边独立实现，一致才说明表没写错。
  *
@@ -435,22 +484,25 @@ int mt_dep_check_config(void)
 		for (i = 0; i < MT_DEP_EDGE_COUNT; i++) {
 			const struct mt_dep_edge *e = &mt_dep_edges[i];
 			int pi = mt_find_job(e->prod);
-			int64_t letp, pmin;
+			const char *src = "none";
+			int64_t letp, pmin, term;
 
 			if (pi < 0)
 				continue;
 			letp = (int64_t)mt_let_jobs[pi].let_ns;
 			pmin = (int64_t)mt_prod_pub_min_ns(pi);
-			/* jitter 此时还是 0，所以这里是上界的**下确界**（跑起来只会
-			 * 因抖动而变松）。它是常量，可离线复核。 */
+			/* 与运行时判据同一个函数：setup 这一行就是"上界在启动时已知"的
+			 * 证据。实测臂此刻还没有样本，只能给 +let 的松上界 —— 打印出来
+			 * 两臂的差就是"声明 vs 实测"的全部差别。 */
+			term = mt_age_prod_term_ns(pi, &src);
 			printf("mt-age: %s %s->%s nominal=%lldus pub=[%lld,%llu]us "
-			       "prod_term=%lldus limit_floor=%lldus\n",
+			       "prod_term=%lldus(%s) limit_floor=%lldus\n",
 			       e->var, e->prod, e->cons,
 			       (long long)(e->max_age_ns / 1000),
 			       (long long)(pmin / 1000),
 			       (unsigned long long)(mt_let_jobs[pi].let_write_ns / 1000),
-			       (long long)((letp - pmin) / 1000),
-			       (long long)((e->max_age_ns + letp - pmin +
+			       (long long)(term / 1000), src,
+			       (long long)((e->max_age_ns + term +
 					    (int64_t)MT_CELL_SLACK_FLOOR_US * 1000) / 1000));
 		}
 		printf("mt-age: 上界 = 名义 age + (let − 发布下界) + 双方实测抖动；"
@@ -614,36 +666,13 @@ void mt_cell_observe(const char *var, const char *cons,
 	 *   MT_AGE_LIMIT_MEASURED   = M5b，用实测 w_min（不看声明）
 	 *   默认                    = M6，用声明下界
 	 * 只有 LIMIT_USE_WIN 那条是**反例**（把上界代进去），论文用它证明方向。
+	 * 具体选哪条在 mt_age_prod_term_ns() 里，setup 打印走同一个函数。
 	 */
 	slack = plc_let_jitter_max_ns(&g_mt_let, e->prod) +
 		plc_let_jitter_max_ns(&g_mt_let, e->cons);
 	if (slack < (int64_t)MT_CELL_SLACK_FLOOR_US * 1000)
 		slack = (int64_t)MT_CELL_SLACK_FLOOR_US * 1000;
-	prod_term = 0;
-	if (pi >= 0) {
-		int64_t letp = (int64_t)mt_let_jobs[pi].let_ns;
-		int64_t pubmin = (int64_t)mt_prod_pub_min_ns(pi);
-		int64_t wmin = g_mt_let.state[pi].win_write_off_min_ns;
-
-		if (pubmin > 0)
-			prod_term = letp - pubmin;	/* M6：声明下界 */
-		else
-			prod_term = letp - (wmin > 0 ? wmin : 0);	/* M5b：实测兜底 */
-#ifdef MT_AGE_LIMIT_MEASURED
-		prod_term = letp - (wmin > 0 ? wmin : 0);	/* A/B：M5b 基线 */
-#endif
-#ifdef MT_AGE_LIMIT_LEGACY
-		prod_term = letp;	/* A/B 对照臂：M1c 那一版的松上界 */
-#endif
-#ifdef MT_AGE_LIMIT_USE_WIN
-		/* 反例臂（论文用，**不要**出现在任何正式数据里）：把上界里的 let 直接
-		 * 换成声明的 let_write，也就是"把写窗接进年龄上界"最直觉的那种接法。
-		 * 它放松 (let − let_write)：本用例 sensor 2500 µs、pid 4800 µs，
-		 * 结果是把 2 ms 的边压到 2550 µs——比实测 age（≈5009 µs）还小，
-		 * 于是几乎每次读都被判超期。用它来证明"方向错了"不是纸面推理。 */
-		prod_term = (int64_t)mt_let_jobs[pi].let_write_ns;
-#endif
-	}
+	prod_term = mt_age_prod_term_ns(pi, NULL);
 	limit = (int64_t)e->max_age_ns + prod_term + slack;
 	o->last_limit_ns = limit;
 
@@ -675,6 +704,7 @@ void mt_cell_print_summary(void)
 		const struct mt_cell_obs *o = &mt_cell_obs[i];
 		const struct mt_dep_edge *e = &mt_dep_edges[i];
 		int pi;
+		const char *src = "none";
 
 		if (!o->reads && !o->torn)
 			continue;
@@ -683,6 +713,7 @@ void mt_cell_print_summary(void)
 		 *   pub     是生产者声明的发布区间，dec 项取它的下端
 		 *   wmin    是实测最早发布，仅作对照（M6 起不参与判定） */
 		pi = mt_find_job(e->prod);
+		(void)mt_age_prod_term_ns(pi, &src);
 		printf("MtCellEdge: %s %s->%s reads=%llu age_max_us=%lld "
 		       "limit_us=%lld over=%llu excess_max_us=%lld "
 		       "prod_let_us=%llu pub_us=%lld..%llu pub_src=%s wmin_us=%lld\n",
@@ -695,7 +726,7 @@ void mt_cell_print_summary(void)
 		       pi >= 0 ? (unsigned long long)(mt_let_jobs[pi].let_ns / 1000) : 0ULL,
 		       pi >= 0 ? (long long)(mt_prod_pub_min_ns(pi) / 1000) : -1LL,
 		       pi >= 0 ? (unsigned long long)(mt_let_jobs[pi].let_write_ns / 1000) : 0ULL,
-		       pi >= 0 && mt_prod_pub_min_ns(pi) ? "decl" : "meas",
+		       src,
 		       pi >= 0 ? (long long)(g_mt_let.state[pi].win_write_off_min_ns / 1000) : -1LL);
 	}
 	fflush(stdout);

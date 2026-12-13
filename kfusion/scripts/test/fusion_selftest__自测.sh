@@ -1141,12 +1141,12 @@ CONTRACT="$HERE/../../examples/plc_multitask__多任务示例/mt_contract_genera
 #    M6 把 w 的下界从「实测」升级为「声明」；实测只剩 min=0 时的兜底。
 expect_grep "上界用 w 的下界收紧（不是 let_write）" "$(cat "$SCHED")" \
     "wmin = g_mt_let.state[pi].win_write_off_min_ns" \
-    "prod_term = letp - (wmin > 0 ? wmin : 0)"
+    "term = letp - (wmin > 0 ? wmin : 0)"
 expect_grep "写清方向：发布越早 age 越大，所以只能用下界" "$(cat "$SCHED")" \
     "发布越早，实测 age 越大" "是 w 的**上界**"
 expect_grep "对照臂开关存在（单变量 A/B）" "$(cat "$SCHED")" "MT_AGE_LIMIT_LEGACY"
 expect_grep "反例臂开关存在（把写窗直接接进上界的后果可实测）" "$(cat "$SCHED")" \
-    "MT_AGE_LIMIT_USE_WIN" "prod_term = (int64_t)mt_let_jobs[pi].let_write_ns"
+    "MT_AGE_LIMIT_USE_WIN" "term = (int64_t)mt_let_jobs[pi].let_write_ns"
 expect_grep "min=0 时退化为实测兜底（只松不紧）" "$(cat "$SCHED")" \
     "/* M5b：实测兜底 */"
 
@@ -1248,8 +1248,10 @@ expect_grep "⑥ 统计「多少条边声明了下界」" "$(cat "$SCHED")" \
     "声明了发布下界" "pub_ok"
 expect_grep "setup 阶段逐边打静态上界（可离线复核）" "$(cat "$SCHED")" \
     "limit_floor=" "pub=[%lld,%llu]us"
-expect_grep "逐边汇报区分 pub_src=decl/meas" "$(cat "$SCHED")" \
-    "pi >= 0 && mt_prod_pub_min_ns(pi) ? \"decl\" : \"meas\""
+expect_grep "逐边汇报的 pub_src 与判据同源（不另写一套判断）" "$(cat "$SCHED")" \
+    "*src = \"decl\"" "pub_src=%s"
+expect_grep "setup 打印与判据用同一个函数（防两处分叉）" "$(cat "$SCHED")" \
+    "mt_age_prod_term_ns(pi, &src)" "mt_age_prod_term_ns(pi, NULL)"
 expect_grep "表可替换（反例臂只能换表，不能换判据）" "$(cat "$SCHED")" \
     "#ifndef MT_JOBS_HEADER" "#include MT_JOBS_HEADER"
 
