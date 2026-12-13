@@ -1320,6 +1320,85 @@ M1c 口径把"声明提交时刻 vs 实现发布时刻"写清楚，否则等于�
 - 自测：`fusion_selftest__自测.sh` 第 38 节
 - 报告：`results/paper/RESULT__批次ko指纹入CSV_M5_20261213.md`
 
+---
+
+### 5.22 年龄上界接入写窗：方向反了，越"接"越松（M5b，2026-12-13）
+
+**§6 的待办是"把窗口接进 `mt_dep_edges` 的年龄上界"，并预判"否则等于悄悄放松 age
+判据"。写清口径之后发现：这句话的后半段是准的，前半段没法照字面做——因为方向反了。**
+
+**推导。** 记 `t_p` 生产者 release、`w` 发布偏移（写值那一行相对 release）、`let` 生产者预算。
+声明侧的提交时刻是 `release + let`（模型口径：数据到 let 窗口结束才可见），所以名义 age
+是**上界**。实现侧的提交时刻是 `release + w`。于是
+
+```
+实测 age = 名义 age + (let − w) + (j_c − j_p)
+```
+
+**`w` 越小，实测 age 越大**——同样的拍起点，发布得越早，读者手上那份数据离下一次读越远。
+所以能收紧上界的只有 `w` 的**下界**；而声明的 `let_write_ns` 是 `w` 的**上界**。把
+`let` 换成 `let_write`，上界放松 `let − let_write`：本用例 `g_fused_temp` sensor→pid
+**−2487 µs**（2000→2551 的总上界）、`g_alarm_active` pid→watchdog **−4790 µs**。
+
+**反例是实测的，不是推理的。** `-DMT_AGE_LIMIT_USE_WIN=1` 只改这一行（上界改用
+`let_write`），15 s：
+
+| 边 | 实测 age_max | 反例上界 | 结果 |
+|---|---|---|---|
+| `g_fused_temp` sensor→pid | 5010 µs | 2551 µs | over **750/750**（每一次读） |
+| `g_alarm_active` pid→watchdog | 20010 µs | 15250 µs | over 749/2997 |
+| `g_alarm_active` pid→alarm_log | 15007 µs | 10250 µs | over 150/150 |
+
+`MtCell` 总计 **over=1799/4197（43%）**。上界比实测还小 → 判据自相矛盾。这就是"按字面
+接进去"的后果：不是宽松一点，而是判据崩掉。该臂只用于举证，正式数据一律不用。
+
+**真正接进去的两件事。**
+
+1. **收紧项**：`prod_term = let − w_min`，`w_min` = 运行时**实测最早发布**偏移
+   （`win_write_off_min_ns`，在写标记处顺手维护，不额外读钟）。无样本时按 0 算 ⇒ 退化成
+   旧的 `+ let`，只松不紧。收紧量天生只有 **7–12 µs**（用户态 10–12、融合臂 7–8）。
+2. **门禁项**：`mt_dep_check_config()` 第 ⑥ 步——**每条边的生产者必须声明写窗**，否则拒启。
+   写窗在上界里的作用不是收紧，而是把 `w` 钉在 `[0, let_write]` 内，让 `w_min` 有意义。
+   注入 `-DMT_INJECT_DROP_PROD_WIN`：`rc=1`，三条边被点名。
+
+**声明侧一个字没改**：`mt_dep_nominal_age_us()` 与 Python 版仍按 `commit = release + let`
+算 `max_age`，契约表 5 条边 age 逐项原样——改它才是真的放宽判据。
+
+**证据（performance 1.8 GHz / CPU3 / FIFO99 / chunk=0）。**
+
+| 判据 | 观测 | 结论 |
+|---|---|---|
+| 收紧量可复核 | 用户态 `-DMT_AGE_LIMIT_LEGACY` vs 新上界，3 轮 × 15 s 交替 | 同轮 `limit` 差 = `w_min`（11 µs 左右）；跨轮差 11–29 µs，含两臂 `slack` 之差 |
+| 收紧后不误报 | 130 s（批长度）：userspace v1 / fused | 双 0 违约；最紧边余量 43 / 34 µs（15 s 时 50 µs 地板，130 s 时 `slack≈69 µs`） |
+| 门禁带电 | `-DMT_INJECT_DROP_PROD_WIN` | `rc=1`，`g_alarm_active`×2 + `g_pid_output` 被点名 |
+| 回归 | 板上全量自测 | **200 / 0**（第 39 节新增 15 项） |
+
+`.ko` 106552 → **108960 B**（+2408，含新分支与 `mt-age:` 串），sha `c32b3b40…`，
+已随 M5 的指纹列写进 CSV。
+
+**口径三条。** ① 声明提交时刻（`release+let`，两份实现同源，不许动）≠ 实现发布时刻
+（`release+w`，由写窗约束、由实测给下界）；② 写窗是上界、age 要下界，方向相反，
+任何 `let → let_write` 的替换都是放松；③ `w_min` 是 running min，"跑得越久越紧"，
+与 `jitter_max` 的"越跑越松"正好相反，两者叠加才是最终上界，谁都不能单独当结论。
+
+**边界。** 收紧量只占 5 ms 上界的 0.2%——真正的大头是"模型把提交时刻定在 let 结束"
+那 3–5 ms，要缩小它必须**改模型口径**（声明发布区间 `[min, max]` 并证明实现落在其中），
+那是新契约元素，不在本次范围。8 h 尾部（max 131.8 µs）未测，34–43 µs 余量很可能真违约
+——与 §5.20 同一条"上界与观测时长绑定"。
+
+**顺带修掉的假红。** 第 39 节第一次跑出两条"缺少"，是脚手架自身 bug：`expect_grep` 用
+`printf | grep -q`，`pipefail` 下 grep 命中即退、printf 吃 SIGPIPE → 管道非 0 → **匹配上了
+也判成缺少**（文本越大越必中）。落临时文件即无竞态。同一个坑第三次（前两次：M5 的指纹列
+表头判定、`FORCE_REBUILD_KERNEL_O=0`）。
+
+- 运行时：`plc_let__LET.c`（`win_write_off_min_ns` 维护）、`plc_let__LET.h`（字段）
+- 判据：`plc_multitask_scheduler__调度器.c`（`mt_cell_observe()` 上界、`mt_dep_check_config()` ⑥）
+- 口径：`mt_cell__版本化单元.h` 文件头推导
+- 反例/对照臂：`-DMT_AGE_LIMIT_USE_WIN` / `-DMT_AGE_LIMIT_LEGACY` / `-DMT_INJECT_DROP_PROD_WIN`
+- 自测：第 39 节；证据：`results/paper/multitask/m5b_age/`
+- 报告：`results/paper/RESULT__年龄上界接入写窗_M5b_20261213.md`
+
+
 
 ---
 
@@ -1349,7 +1428,8 @@ M1c 口径把"声明提交时刻 vs 实现发布时刻"写清楚，否则等于�
 | ~~2~~ | ~~codegen 到内核那条链仍断着~~ | ✅ **2026-12-13 已做（§5.18，M2）**：`fusion_codegen --mt-jobs-out` 从 `mt_jobs.plan.json` 生成 `mt_jobs_generated__任务时序表.h`，scheduler.c 里的手写 `mt_let_jobs[]` 删除；`--mt-jobs-check` 是漂移门禁（改 plan 不重生成 → rc=1）。`.ko` **102664 B**，`strings` 命中 plan 指纹 `mt-jobs:2e3d1aa129c4c6bb`（old 臂 0 命中）；交替 A/B 6 轮 over/torn/undeclared/let_overrun 全 0、逐边年龄差 ≤2 µs。**剩余**：任务体仍手写（plan 表达不了 PID/融合/告警）；`kf_task_desc` 的 `deadline/exec_budget` 两字段仍未加（`let_read/let_write` 已由 §5.20 补上） |
 | ~~1~~ | ~~supervisor 的 let=0 让判据静默消失~~ | ✅ **2026-12-13 已做（§5.19，M3）**：`MT_MS_TO_NS(1*8/10)` 是整数除法 → 0，而 0 在 `plc_let_stat_exec()` 里是"不判超期"，于是该 job 从未被算过 `let_overrun` 而 dmesg 无任何提示。修三层：值 800 µs（exec p50 0.17 / max 0.85 µs，余量 ~940×）、生成期 `let_us=0` 必须显式 `let_check_off=true`、运行期 `mt_jobs_report_let()` 打印判据状态。证据：`--expect-diff` 差异集只有 `supervisor.let_ns`；两版 `.ko` 反汇编 237 个函数里只有 `mt_let_setup` 差 8 B（常量折叠）；交替 A/B 6 轮时延/释放全同；触发器 let=100 ns → `let_overrun=9996=cycles` |
 | ~~0~~ | ~~codegen 的验证闸门被合并整块丢失~~ | ✅ **2026-12-13 已恢复（§5.19）**：`6362e6a` 按"Pi 树为基线"合并时删掉 `--dag/--platforms/--platform/--contract/--release-cost-us/--exec-us/--require-verified` 与 `plan_verify.verify_plan` 调用（88 删 / 76 增），`ecos_build.sh` 与自测第 22/23 节一起红。`43241e4` 按原样接回，并保留"成本必须同源、绝不拿 0 代替"。**教训**：合并检查清单加"全量自测跑绿再提交"（"合并丢入口"已是第二次） |
-| ~~2~~ | ~~`phase` 与 LET 读/写时刻未分离~~ | ✅ **2026-12-13 已做（§5.20，M4）**：`let_read_ns`/`let_write_ns` 进 `plc_let_job` + 生成期四条拒绝 + 运行期顺序判据（纯计数器，无额外读钟）与偏移判据（复用调用点已取的时钟，基准 = release）。注入"先写后读" → `order_violation=602`（pid 20 ms 周期，12 s ⇒ 每拍一次）；不注入 6 轮全 0；130 s 批实测读偏移 27–36 µs、`read_lim=100 µs`（抖动的 2.4–3.7 倍）。**剩余**：窗口未接进 `mt_dep_edges` 年龄上界（仍用 `let_prod`）；多写者仲裁 |
+| ~~2~~ | ~~`phase` 与 LET 读/写时刻未分离~~ | ✅ **2026-12-13 已做（§5.20，M4）**：`let_read_ns`/`let_write_ns` 进 `plc_let_job` + 生成期四条拒绝 + 运行期顺序判据（纯计数器，无额外读钟）与偏移判据（复用调用点已取的时钟，基准 = release）。注入"先写后读" → `order_violation=602`（pid 20 ms 周期，12 s ⇒ 每拍一次）；不注入 6 轮全 0；130 s 批实测读偏移 27–36 µs、`read_lim=100 µs`（抖动的 2.4–3.7 倍）。**剩余**：多写者仲裁 |
+| ~~2~~ | ~~窗口未接进 `mt_dep_edges` 年龄上界~~ | ✅ **2026-12-13 已做（§5.22，M5b）**：写窗是 `w` 的**上界**、age 要 `w` 的**下界**，方向相反——直接替换 `let→let_write` 放松 2487/4790 µs，反例臂实测 **over=1799/4197（43%）**、sensor→pid 每次读都判超期。真正接进去的两件：① 上界收紧项用**实测最早发布** `w_min`（7–12 µs，无样本时退化成旧口径，只松不紧）；② 门禁第 ⑥ 步——每条边的生产者必须声明写窗，注入验证 `rc=1`、三条边点名。声明侧一个字没改（契约表 5 条边 age 逐项原样）。130 s ×2 臂 over=0，最紧边余量 34–43 µs；`.ko` 108960 B；自测 **200/0**（含修掉 `expect_grep` 的 SIGPIPE 假红）。**剩余**：收紧量只占上界 0.2%，要再降必须改模型口径（声明发布区间）；8 h 尾部未测 |
 
 ---
 

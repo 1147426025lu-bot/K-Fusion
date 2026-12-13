@@ -1,0 +1,3 @@
+mt-dep: 5 条数据边已声明，RM 顺序成立，检查通过
+mt-age: 5/5 条边的生产者已声明写窗，上界 = 名义 age + (let − 实测最早发布) + 双方抖动
+MtSummary: baseline=userspace abs_max_ns=37354 min_ns=-37354 max_ns=37354 cycles=5996 task_runs=971 alarm_edges=0 jobs=6 let=strict exit=0

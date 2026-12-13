@@ -1,0 +1,5 @@
+mt-dep: 边 g_alarm_active: 生产者 pid_control 没有声明写窗（let_write_us=0），发布时刻不可约束，年龄上界不成立
+mt-dep: 边 g_alarm_active: 生产者 pid_control 没有声明写窗（let_write_us=0），发布时刻不可约束，年龄上界不成立
+mt-dep: 边 g_pid_output: 生产者 pid_control 没有声明写窗（let_write_us=0），发布时刻不可约束，年龄上界不成立
+mt: 数据边声明与作业表不符，拒绝启动
+MtSummary: baseline=userspace abs_max_ns=0 min_ns=0 max_ns=0 cycles=0 task_runs=0 alarm_edges=0 jobs=6 let=strict exit=1
