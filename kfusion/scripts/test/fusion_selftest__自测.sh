@@ -944,7 +944,7 @@ expect_rc "显式 let_check_off=true ⇒ 放行" 0 \
     "$PY" "$CODEGEN" "$TMP/mt_let0b.json" --mt-jobs-out "$TMP/mt_let0b.h"
 
 echo
-echo "=== 16. 读写窗：把「同拍先读后写」从语句顺序变成契约（M4） ==="
+echo "=== 37. 读写窗：把「同拍先读后写」从语句顺序变成契约（M4） ==="
 
 # ① 入库表里的值是真的，不是「声明了但没进表」
 expect_grep "pid_control 的读窗 = 100 µs、写窗 = 200 µs" \
