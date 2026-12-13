@@ -37,8 +37,13 @@ bad() { FAIL=$((FAIL + 1)); printf '  ❌ %s\n' "$1"; }
 expect_grep() {
     local desc="$1" text="$2"; shift 2
     local k
+    # 不用 `printf '%s' "$text" | grep -qF`：pipefail 下 grep 命中即退，printf 还在往
+    # 管道写 → 吃 SIGPIPE → 整条管道返回非 0，**匹配上了也判成"缺少"**。
+    # 文本越大越容易中招（M5b 里 25 KB 的调度器源码就假红了两条）。
+    # 落成临时文件再查，没有写者就没有这个竞态。
+    printf '%s' "$text" >"$TMP/expect.txt"
     for k in "$@"; do
-        if ! printf '%s' "$text" | grep -qF -- "$k"; then
+        if ! grep -qF -- "$k" "$TMP/expect.txt"; then
             bad "$desc（缺少「$k」）"
             return
         fi
