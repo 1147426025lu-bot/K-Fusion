@@ -1372,5 +1372,22 @@ expect_rc "只在某一个宿主上读窗晚于写窗 ⇒ 拒" 1 \
 expect_grep "错误信息点名是哪个宿主" "$(cat "$TMP/out.txt")" "宿主 linux_kernel"
 
 echo
+echo "=== 42. 任务集可变性：3/5/8/10 任务与增删任务（T1） ==="
+
+MATRIX="$HERE/mt_taskset_matrix__任务集矩阵.py"
+expect_rc "任务集矩阵全通过" 0 "$PY" "$MATRIX" --plan "$MT_PLAN"
+MROWS="$(cat "$TMP/out.txt")"
+expect_grep "3/5/8/10 个任务都能生成正确的表" "$MROWS" \
+    "n3|OK|3 job" "n5|OK|5 job" "n8|OK|8 job" "n10|OK|10 job"
+expect_grep "增任务 / 删中间任务后仍生成，且数组顺序 = plan 顺序" "$MROWS" \
+    "add_task|OK|7 job" "del_middle|OK|5 job"
+expect_grep "六种非法配置都在生成期拒" "$MROWS" \
+    "dup_id|OK|" "period0|OK|" "let_gt_period|OK|" \
+    "phase_ge_period|OK|" "no_task|OK|" "no_prio|OK|"
+expect_grep "RM 违反在生成期就死（不等运行时自检）" "$MROWS" "rm_violation|OK|"
+expect_grep "矩阵自报边界：合成任务只到 plan 层" "$(cat "$MATRIX")" \
+    "不证什么" "只到 plan 层"
+
+echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1
