@@ -1,0 +1,7 @@
+PLCFusion: loaded generic host (run_main=1, entry=main)
+PLCFusion: hrtimer sleep_chunk_us=0（0=整段一次睡）cpu=3 abs=1
+PLCFusion: worker policy=FIFO prio=99 cpu=3
+mt-win: 姿势规范（chunk=0, worker FIFO prio=99），窗口判据有效
+MtWinHost: active=linux_kernel declared=userspace, linux_kernel window_verdict=valid（窗口按宿主声明；换宿主必须换表，不是换判据）
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=0 write_late=0 write_early=0
+PLCFusion: fused main rc=0

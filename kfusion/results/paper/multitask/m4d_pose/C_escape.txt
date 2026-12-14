@@ -1,0 +1,8 @@
+PLCFusion: loaded generic host (run_main=1, entry=main)
+PLCFusion: hrtimer sleep_chunk_us=100（0=整段一次睡）cpu=3 abs=1
+PLCFusion: worker policy=SCHED_OTHER prio=0 cpu=3
+mt-win: 姿势非规范（chunk=100 us, worker prio=0），按 plc_win_allow_noncanonical 放行：窗口判据标为 UNAVAILABLE，违约数只描述分块/CFS 影响
+MtWinHost: active=linux_kernel declared=userspace, linux_kernel window_verdict=UNAVAILABLE（窗口按宿主声明；换宿主必须换表，不是换判据）
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=842 write_late=601 write_early=0
+MtWinTotal: ↑ 判据 UNAVAILABLE（测量姿势非规范），上面四个违约数只描述分块/CFS 影响，不可当契约结论
+PLCFusion: fused main rc=0

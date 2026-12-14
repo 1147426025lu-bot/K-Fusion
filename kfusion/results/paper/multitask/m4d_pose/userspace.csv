@@ -1,0 +1,2 @@
+run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes,ko_sha256,ko_size
+mt_20261214_205036,2026-12-14T20:53:01+08:00,userspace,soak,2,1,0,24057,-24057,24057,24998,0,0,/home/pi/kf-chunk/kfusion/results/paper/multitask/mt_20261214_205036_userspace_soak_r1.log,window=25s uprio=99 fprio=99 chunk_us=0 ,,

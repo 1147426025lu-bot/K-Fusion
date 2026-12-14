@@ -1,0 +1,7 @@
+PLCFusion: loaded generic host (run_main=1, entry=main)
+PLCFusion: hrtimer sleep_chunk_us=100（0=整段一次睡）cpu=3 abs=1
+PLCFusion: worker policy=SCHED_OTHER prio=0 cpu=3
+mt-win: 拒启 —— 4 个 job 声明了读写窗，但测量姿势不是「整段睡 + FIFO」（chunk=100 us, worker prio=0）
+                   正式测量：insmod … fused_sleep_chunk_us=0 fused_prio=99
+MtWinHost: active=linux_kernel declared=userspace, linux_kernel window_verdict=N/A（setup 未完成：本批没有窗口样本，违约数不适用）
+PLCFusion: fused main rc=1（setup 被拒或异常退出：本批数据不可用）
