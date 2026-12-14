@@ -1,0 +1,21 @@
+## 融合臂（.ko 111184 B / sha 04cd4e66…）130 s，M6 代码，声明表原版
+内核 5.15.49-rt47-v8+ / governor=performance / fused_cpu=3
+MtCell: reads=36404 torn=0 over=0 undeclared=0 edges=5
+MtWin: job=sensor_fusion read_lim_us=0 write_off_max_us=1530 write_off_min_us=110 write_late=2 write_early=0
+MtWin: job=pid_control  read_lim_us=100 read_off_max_us=3381 write_off_max_us=3382 write_off_min_us=125 read_late=6501 write_late=48 write_early=0
+MtWin: job=watchdog     read_lim_us=100 read_off_max_us=3378 read_late=26007 write_early=0
+MtWin: job=alarm_log    read_lim_us=300 read_off_max_us=397 read_late=3 write_early=0
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=32511 write_late=50 write_early=0
+
+## 同内核臂 20 s，判据不动、只换表（发布下界谎报 200 µs，实测 127）
+MtWin: job=sensor_fusion write_off_min_us=127 write_early=1998
+MtWin: job=pid_control  write_off_min_us=127 write_early=2002
+MtWinTotal: read_late=5002 write_late=2 write_early=4000
+
+## 谎报 40 µs 反而没触发（内核臂实测 110–139 > 40）：
+MtWinTotal: read_late=5002 write_late=4 write_early=0
+
+## 三个 .ko 同尺寸不同 sha（指纹不能用字节数代替）
+04cd4e66…  111184 B  声明 5 µs（原版）
+66bba129…  111184 B  声明 40 µs
+98decb92…  111184 B  声明 200 µs
