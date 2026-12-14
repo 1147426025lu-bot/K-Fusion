@@ -9,6 +9,18 @@
 
 extern int shutdown;
 
+/* 宿主身份（M4b）：多任务时序表按宿主分治，窗口三项随宿主而变。
+ *
+ * 为什么由这里定义、而不是用 __KERNEL__ 在头文件里选：融合路径里应用侧的 TU
+ * 是流水线用宿主编译器产出的 `*_kernel.o_shipped`，kbuild 的 -D__KERNEL__ 到
+ * 不了那里 —— 实测那个 .ko 里只编进了 userspace 一份表，两臂都打
+ * active=userspace 且无任何报错。
+ *
+ * 本文件是 obj-m 里的真内核对象，只在内核链接里出现，所以它出声就是"我在
+ * 内核里"；对应的用户态桩文件定义 0。少定义一个 ⇒ 链接期未定义符号，不静默。
+ */
+const int mt_jobs_host_is_kernel = 1;
+
 static plc_hr_stop_fn plc_hr_stop_hook;
 
 /* 睡眠分块长度：0 = 整段一次睡（与 clock_nanosleep 语义等价）。

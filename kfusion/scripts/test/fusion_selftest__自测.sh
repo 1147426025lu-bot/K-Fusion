@@ -1269,6 +1269,9 @@ expect_grep "表可替换（反例臂只能换表，不能换判据）" "$(cat "
 echo
 echo "=== 41. 窗口按宿主分治：同一份表不能对两个宿主都成立（M4b） ==="
 
+PHRT="$HERE/../../src/plc_hrtimer_core__定时核心.c"
+PUSPACE="$HERE/../../examples/plc_multitask__多任务示例/plc_multitask_uspace_stubs__用户态桩.c"
+
 # ① plan 与生成物：声明了宿主口径，且确实落成两个分支
 expect_grep "plan 声明了覆盖的宿主" "$(cat "$MT_PLAN")" \
     '"hosts": [' '"userspace",' '"linux_kernel"'
@@ -1276,44 +1279,47 @@ expect_grep "带窗的 job 按宿主写成对象" "$(cat "$MT_PLAN")" \
     '"let_read_us": {' '"let_write_us": {'
 expect_grep "声明值绑定观测时长（换时长必须重填）" "$(cat "$MT_PLAN")" \
     "绑定观测时长 130 s"
-expect_grep "生成表按 __KERNEL__ 选分支（不靠构建脚本记得加 -D）" "$(cat "$MT_HDR")" \
-    "#if defined(__KERNEL__)" \
-    '#define MT_JOBS_ACTIVE_HOST "linux_kernel"' \
-    '#define MT_JOBS_ACTIVE_HOST "userspace"' \
-    "MT_JOBS_HOSTS_DECLARED"
+expect_grep "生成表用运行期选表，不是 __KERNEL__" "$(cat "$MT_HDR")" \
+    "extern const int mt_jobs_host_is_kernel;" \
+    "mt_let_jobs__kernel" "mt_let_jobs__userspace" \
+    "不要用 __KERNEL__ 选表"
+expect_grep "两个宿主各自定义身份（少一个就链接失败）" "$(cat "$PHRT")" \
+    "const int mt_jobs_host_is_kernel = 1;"
+expect_grep "用户态桩定义 0" "$(cat "$PUSPACE")" \
+    "const int mt_jobs_host_is_kernel = 0;"
 if [ "$(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR")" = 2 ] &&
    [ "$(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")" = 2 ]; then
     ok "两个宿主各用自己的读窗（内核 3400 / 用户态 100 µs）"
 else
-    bad "宿主分支读窗数不对：内核 $(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
+    bad "宿主表的读窗数不对：内核 $(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
 fi
 
-# ② 两个分支除窗口三项与宿主宏外逐字相同 —— "宿主相关的只有窗口"的可 diff 形式。
-#    这条不成立就说明有人把非窗口字段也按宿主分了叉，那是另一种假契约。
+# ② 两张表除窗口三项外逐字相同 —— "宿主相关的只有窗口"的可 diff 形式。
+#    不成立就说明有人把非窗口字段也按宿主分了叉，那是另一种假契约。
 "$PY" - "$MT_HDR" >"$TMP/host_diff.out" <<'PYEOF'
 import re, sys
 txt = open(sys.argv[1], encoding="utf-8").read()
-blocks = re.findall(r"#if defined\(__KERNEL__\)(.*?)#else(.*?)#endif /\* 宿主分支 \*/",
-                    txt, re.S)
-if len(blocks) != 1:
-    print("BAD|没找到宿主分支（找到 %d 个）" % len(blocks))
-    print("BAD|跳过分支对比")
+
+def grab(name):
+    m = re.search(r"static const struct plc_let_job %s\[[^\]]*\] = \{(.*?)\n\};"
+                  % re.escape(name), txt, re.S)
+    return m.group(1) if m else None
+
+k, u = grab("mt_let_jobs__kernel"), grab("mt_let_jobs__userspace")
+if k is None or u is None:
+    print("BAD|没找到两张宿主表（kernel=%s userspace=%s）" % (k is not None, u is not None))
+    print("BAD|跳过两表对比")
     sys.exit(0)
+
 def norm(b):
-    out = []
-    for ln in b.splitlines():
-        if re.search(r"\.let_(read|write|write_min)_ns\s*=", ln):
-            out.append("<win>")
-        elif ln.startswith("#define MT_JOBS_ACTIVE_HOST"):
-            out.append("<host>")
-        else:
-            out.append(ln)
-    return out
-k, u = norm(blocks[0][0]), norm(blocks[0][1])
+    return ["<win>" if re.search(r"\.let_(read|write|write_min)_ns\s*=", ln) else ln
+            for ln in b.splitlines()]
+
+k, u = norm(k), norm(u)
 if k == u:
-    print("OK|两分支只在窗口与宿主宏上不同（各 %d 行）" % len(k))
+    print("OK|两张表只在窗口三项上不同（各 %d 行）" % len(k))
 else:
-    print("BAD|两分支还有别的差异（%d vs %d 行）" % (len(k), len(u)))
+    print("BAD|两张表还有别的差异（%d vs %d 行）" % (len(k), len(u)))
     for i, (a, b) in enumerate(zip(k, u)):
         if a != b:
             print("BAD|首个差异 @%d：%r | %r" % (i, a.strip(), b.strip()))
@@ -1351,8 +1357,8 @@ json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, in
 PYEOF
 expect_rc "旧 plan（无 meta.hosts）仍可生成" 0 \
     "$PY" "$CODEGEN" "$TMP/mt_legacy.json" --mt-jobs-out "$TMP/mt_legacy.h"
-if grep -q "#if defined(__KERNEL__)" "$TMP/mt_legacy.h"; then
-    bad "旧 plan 不该产生宿主分支"
+if grep -q "mt_let_jobs__kernel" "$TMP/mt_legacy.h"; then
+    bad "旧 plan 不该产生宿主表（只剩单表口径）"
 else
     ok "旧 plan 只有一张表（单宿主口径）"
 fi

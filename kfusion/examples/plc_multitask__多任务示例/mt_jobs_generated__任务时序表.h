@@ -39,25 +39,33 @@
 #error "job 表与 MT_LET_JOB_COUNT 不一致：生成器产 6 个，头文件声明别的值"
 #endif
 
-/* 宿主口径（M4 的缺口）
+/* 宿主口径（M4b）
  * ----------------
  * 读/写窗是**相对 release 的端到端偏移**：里面含着该宿主的派发/唤醒
  * 延迟，所以同一个数不可能对两个宿主同时成立。M4 只声明了用户态臂的
  * 实测值（读 100 µs），套到融合臂上 read_late=32511/36404（89%）、
  * 实测最长 3381 µs —— 而汇总行照样打「违约 0」，因为判据套错了宿主。
  *
- * 这里按 __KERNEL__ 选表：内核模块由编译器无条件定义该宏，用户态臂
- * 是普通进程不带它，所以「选错表」在编译期就不可能发生，不需要各构建
- * 脚本记得加 -D（忘记加就是又一类静默错）。
+ * **不要用 __KERNEL__ 选表**（这是实测踩到的）：融合路径里应用侧的 TU
+ * 由流水线用宿主编译器产出 `*_kernel.o_shipped`，kbuild 的 -D__KERNEL__
+ * 到不了那里。用 __KERNEL__ 判的结果是 .ko 里只编进了 userspace 一份表
+ * （`strings` 命中不到 "linux_kernel"），两臂都打 active=userspace，
+ * 而没有任何报错 —— 又是一次静默选错。
+ *
+ * 所以改成**运行期选表**，身份由各宿主自己定义：
+ *   内核   src/plc_hrtimer_core__定时核心.c   const int mt_jobs_host_is_kernel = 1;
+ *   用户态 examples/.../plc_multitask_uspace_stubs__用户态桩.c  = 0;
+ * 少定义一个就**链接失败**（未定义符号点名 mt_jobs_host_is_kernel），
+ * 不会静默落到另一个宿主的表上。
  *
  * 声明覆盖的宿主：userspace, linux_kernel
- * 两个分支除窗口三项外逐字相同 —— 这正是「宿主相关的只有窗口」这个断言
- * 的可 diff 形式。
+ * 两张表除窗口三项外逐字相同 —— 这正是「宿主相关的只有窗口」的可 diff 形式。
  */
 #define MT_JOBS_HOSTS_DECLARED "userspace, linux_kernel"
-#if defined(__KERNEL__)
-#define MT_JOBS_ACTIVE_HOST "linux_kernel"
-static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
+extern const int mt_jobs_host_is_kernel;
+
+/* 表：linux_kernel —— 窗口三项按该宿主声明；其余字段两表逐字相同 */
+static const struct plc_let_job mt_let_jobs__kernel[MT_LET_JOB_COUNT] = {
 	{
 		.name = "supervisor",
 		.fn = mt_supervisor_job,
@@ -137,9 +145,9 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.flags = PLC_LET_SKIP_MISSED,
 	},
 };
-#else
-#define MT_JOBS_ACTIVE_HOST "userspace"
-static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
+
+/* 表：userspace —— 窗口三项按该宿主声明；其余字段两表逐字相同 */
+static const struct plc_let_job mt_let_jobs__userspace[MT_LET_JOB_COUNT] = {
 	{
 		.name = "supervisor",
 		.fn = mt_supervisor_job,
@@ -219,7 +227,11 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.flags = PLC_LET_SKIP_MISSED,
 	},
 };
-#endif /* 宿主分支 */
+
+#define mt_let_jobs \
+    (mt_jobs_host_is_kernel ? mt_let_jobs__kernel : mt_let_jobs__userspace)
+#define MT_JOBS_ACTIVE_HOST \
+    (mt_jobs_host_is_kernel ? "linux_kernel" : "userspace")
 
 /* 生成物身份：insmod 后 dmesg 打印、strings 可查。
  * FORCE_REBUILD_KERNEL_O 静默复用过陈旧 .o 时，这里不会出现新 sha ——
