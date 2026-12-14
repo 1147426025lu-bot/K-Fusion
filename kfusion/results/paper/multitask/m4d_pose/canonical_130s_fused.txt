@@ -1,0 +1,14 @@
+PLCFusion: hrtimer sleep_chunk_us=0（0=整段一次睡）cpu=3 abs=1
+PLCFusion: worker policy=FIFO prio=99 cpu=3
+mt-win: 姿势规范（chunk=0, worker FIFO prio=99），窗口判据有效
+MtSummary: baseline=fused abs_max_ns=22006 min_ns=-22006 max_ns=22006 cycles=140010 task_runs=22681 alarm_edges=1 jobs=6 let=strict exit=0
+MtWinHost: active=linux_kernel declared=userspace, linux_kernel window_verdict=valid（窗口按宿主声明；换宿主必须换表，不是换判据）
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=0 write_late=0 write_early=0
+PLCFusion: fused main rc=0
+PLCFusion: hrtimer sleep_chunk_us=0（0=整段一次睡）cpu=3 abs=1
+PLCFusion: worker policy=FIFO prio=99 cpu=3
+mt-win: 姿势规范（chunk=0, worker FIFO prio=99），窗口判据有效
+MtSummary: baseline=fused abs_max_ns=22006 min_ns=-22006 max_ns=22006 cycles=140010 task_runs=22681 alarm_edges=1 jobs=6 let=strict exit=0
+MtWinHost: active=linux_kernel declared=userspace, linux_kernel window_verdict=valid（窗口按宿主声明；换宿主必须换表，不是换判据）
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=0 write_late=0 write_early=0
+PLCFusion: fused main rc=0

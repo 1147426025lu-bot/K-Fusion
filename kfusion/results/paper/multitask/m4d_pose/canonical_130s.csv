@@ -1,0 +1,3 @@
+run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes,ko_sha256,ko_size
+mt_20261214_205554,2026-12-14T21:00:14+08:00,userspace,soak,2,1,2,28660,-28660,28660,139998,0,0,/home/pi/kf-chunk/kfusion/results/paper/multitask/mt_20261214_205554_userspace_soak_r1.log,window=140s uprio=99 fprio=99 chunk_us=0 ,,
+mt_20261214_205554,2026-12-14T21:04:25+08:00,fused,soak,2,1,2,22006,-22006,22006,140010,0,0,/home/pi/kf-chunk/kfusion/results/paper/multitask/mt_20261214_205554_fused_soak_r1.log,window=140s uprio=99 fprio=99 chunk_us=0 ,683de9fc6d1f523106fc32f975d746158e91e245b2df9674621083b0456c086d,119000

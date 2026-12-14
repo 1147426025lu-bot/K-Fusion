@@ -1,0 +1,3 @@
+MtSummary: baseline=userspace abs_max_ns=28660 min_ns=-28660 max_ns=28660 cycles=139998 task_runs=22680 alarm_edges=1 jobs=6 let=strict exit=0
+MtWinHost: active=userspace declared=userspace, linux_kernel window_verdict=valid（窗口按宿主声明；换宿主必须换表，不是换判据）
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=0 write_late=0 write_early=0
