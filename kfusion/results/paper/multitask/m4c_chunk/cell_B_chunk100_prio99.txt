@@ -1,0 +1,9 @@
+PLCFusion: worker policy=FIFO prio=99 cpu=3
+PLCFusion: hrtimer sleep_chunk_us=100（0=整段一次睡）cpu=3 abs=1
+MtCell: reads=19598 torn=0 over=0 undeclared=0 edges=5
+MtWinHost: active=linux_kernel declared=userspace, linux_kernel（窗口按宿主声明；换宿主必须换表，不是换判据）
+MtWin: job=sensor_fusion read_lim_us=0 pub_us=5..60 read_off_max_us=0 write_off_max_us=83 write_off_min_us=63 order_violation=0 read_late=0 write_late=7001 write_early=0
+MtWin: job=pid_control read_lim_us=60 pub_us=5..60 read_off_max_us=69 write_off_max_us=70 write_off_min_us=64 order_violation=0 read_late=3500 write_late=7000 write_early=0
+MtWin: job=watchdog read_lim_us=60 pub_us=0..0 read_off_max_us=80 write_off_max_us=0 write_off_min_us=0 order_violation=0 read_late=14002 write_late=0 write_early=0
+MtWin: job=alarm_log read_lim_us=60 pub_us=0..0 read_off_max_us=69 write_off_max_us=0 write_off_min_us=0 order_violation=0 read_late=2100 write_late=0 write_early=0
+MtWinTotal: declared=4/6 pub_declared=2/6 order_violation=0 read_late=19602 write_late=14001 write_early=0
