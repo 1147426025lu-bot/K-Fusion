@@ -132,6 +132,26 @@ MODULE_PARM_DESC(fused_cpu, "CPU to pin fused worker (-1=any)");
 module_param(fused_prio, int, 0644);
 MODULE_PARM_DESC(fused_prio, "SCHED_FIFO priority for fused worker (0=keep SCHED_OTHER)");
 
+/* 逃生开关（M4c）：窗口判据只在"整段睡 + FIFO"这个姿势下成立。默认撞上
+ * 非规范姿势就拒启（见 mt_dep_check_config ⑦）—— 因为那种数据最坏：
+ * chunk=100 时读偏移整体平移 +45~55 µs、read_late 全晚，看起来像"宿主差
+ * 一个数量级"，其实是分块。要专门研究分块影响时才开这个开关，那时窗口
+ * 判据被标为 UNAVAILABLE，违约数不参与结论。 */
+static bool fused_win_allow_noncanonical;
+module_param(fused_win_allow_noncanonical, bool, 0644);
+MODULE_PARM_DESC(fused_win_allow_noncanonical,
+		 "允许在非规范测量姿势(chunk!=0 或 CFS)下跑；窗口判据将标为不可用");
+
+int plc_fused_worker_prio_get(void)
+{
+	return fused_prio;
+}
+
+int plc_win_allow_noncanonical_get(void)
+{
+	return fused_win_allow_noncanonical ? 1 : 0;
+}
+
 static void fused_request_stop(void)
 {
 	WRITE_ONCE(shutdown, 1);

@@ -107,6 +107,26 @@ static void let_wrap_watchdog(void *ctx)
 #define MT_JOBS_HOSTS_DECLARED MT_JOBS_ACTIVE_HOST
 #endif
 
+/* 测量姿势查询（M4c）。窗口是"相对 release 的端到端偏移"，它里面含着该宿主的
+ * 派发/唤醒延迟 —— 所以只有在**规定的测量姿势**下，那些数才在描述契约：
+ *   · 整段一次睡（分块=0）：分块>0 时每块白付一次唤醒延迟，1 ms 睡 10 块
+ *     累计 +45~55 µs，读偏移整体平移、read_late 必然全晚（§5.26 的 2×2）；
+ *   · worker 走 SCHED_FIFO：CFS 只动尾部（读 max 23→2989 µs）。
+ * 两个都不是"宿主性质"，是**测量姿势**。缺省值恰好是两个都错（chunk=100、
+ * prio=0），所以"忘了带参数"必然产出一份看起来像结论的错数据。
+ *
+ * 两个宿主各定义一次：
+ *   内核  src/plc_hrtimer_core.c（分块生效值）/ src/plc_fused_host.c（prio、逃生开关）
+ *   用户态 plc_multitask_uspace_stubs.c（用户态没有分块这回事，返回规范值）
+ * 少定义一处就是链接失败，不会静默落到"看起来通过"。 */
+extern unsigned long long plc_hr_sleep_chunk_ns_get(void);
+extern int plc_fused_worker_prio_get(void);
+extern int plc_win_allow_noncanonical_get(void);
+
+/* 窗口判据是否可用（M4c）。1=可用；0=这轮姿势非规范且显式开了逃生开关，
+ * 此时 read_late/write_late/write_early 全部**不参与结论**，只描述分块/CFS 影响。 */
+static int g_mt_win_verdict = 1;
+
 /* ===========================================================================
  * 跨任务数据边声明（唯一真值）
  *
@@ -473,6 +493,56 @@ int mt_dep_check_config(void)
 		}
 	}
 
+	/* ⑦ 测量姿势（M4c）：声明了窗口 ⇒ 判据必须在规定姿势下取
+	 *
+	 * 这一条不是"额外的严格"，是窗口判据自己的前提。分块与调度类都会把
+	 * 读/写偏移整体推移（+45~55 µs / 尾部到 3 ms 量级），而判据看不出来 ——
+	 * 它只报"晚了几微秒"，不报"这轮多了十次唤醒"。于是姿势错的时候，100%
+	 * 的 read_late 会被读成"这个宿主不行"（M4 那批 89% 就是这么来的）。
+	 *
+	 * 处置分两档：
+	 *   · 默认拒启（fail-closed）：忘了带参数 = 这一批板上数据不可用。宁可
+	 *     现在报错，也不产出一份要跑几小时才能推翻的"结论"；
+	 *   · 显式开 plc_win_allow_noncanonical=1 才放行，并把判据标为
+	 *     UNAVAILABLE —— 那时这些数描述的是分块/CFS，不是契约。
+	 *
+	 * 只对内核宿主生效：用户态臂没有分块（它直接 clock_nanosleep），线程
+	 * 优先级由调用方设定，本 TU 没有可查的依据；它的窗口另有实测支撑
+	 * （§5.24：用户态读 27–29 / 写 11–28 µs vs 声明 100/200）。 */
+	if (mt_jobs_host_is_kernel) {
+		uint64_t chunk = plc_hr_sleep_chunk_ns_get();
+		int wprio = plc_fused_worker_prio_get();
+		unsigned with_win = 0;
+
+		for (i = 0; i < MT_LET_JOB_COUNT; i++)
+			if (mt_let_jobs[i].let_read_ns || mt_let_jobs[i].let_write_ns)
+				with_win++;
+		if (with_win && (chunk != 0 || wprio <= 0)) {
+			if (plc_win_allow_noncanonical_get()) {
+				g_mt_win_verdict = 0;
+				printf("mt-win: 姿势非规范（chunk=%llu us, worker prio=%d），"
+				       "按 plc_win_allow_noncanonical 放行："
+				       "窗口判据标为 UNAVAILABLE，违约数只描述分块/CFS 影响\n",
+				       (unsigned long long)(chunk / 1000), wprio);
+			} else {
+				printf("mt-win: 拒启 —— %u 个 job 声明了读写窗，但测量姿势"
+				       "不是「整段睡 + FIFO」（chunk=%llu us, worker prio=%d）\n"
+				       "    分块>0 时每块白付一次唤醒延迟（1 ms 睡 10 块 ≈ +45~55 us），"
+				       "读偏移整体平移、read_late 必然全晚；\n"
+				       "    worker prio=0（CFS）只坏尾部（读 max 23→2989 us）。"
+				       "两者都不是宿主性质，是测量姿势。\n"
+				       "    正式测量：insmod … fused_sleep_chunk_us=0 fused_prio=99\n"
+				       "    研究分块：同上再加 plc_win_allow_noncanonical=1"
+				       "（判据会被标为不可用）\n",
+				       with_win, (unsigned long long)(chunk / 1000), wprio);
+				bad = 1;
+			}
+		} else if (with_win) {
+			printf("mt-win: 姿势规范（chunk=0, worker FIFO prio=%d），"
+			       "窗口判据有效\n", wprio);
+		}
+	}
+
 	if (!bad) {
 		/* 生成表身份：把 plan 指纹打出来。这是判"新表进没进 .ko"的
 		 * fail-loud 证据 —— 静默复用过陈旧 .o 时这行会是旧 sha。 */
@@ -774,9 +844,10 @@ void mt_win_print_summary(void)
 
 	/* 先报"这套数属于哪个宿主"。M4 的错不是算错，是拿用户态的数去判内核臂：
 	 * 汇总行必须自带宿主身份，否则 89% 和 0% 看起来同样可信。 */
-	printf("MtWinHost: active=%s declared=%s（窗口按宿主声明；"
-	       "换宿主必须换表，不是换判据）\n",
-	       MT_JOBS_ACTIVE_HOST, MT_JOBS_HOSTS_DECLARED);
+	printf("MtWinHost: active=%s declared=%s window_verdict=%s"
+	       "（窗口按宿主声明；换宿主必须换表，不是换判据）\n",
+	       MT_JOBS_ACTIVE_HOST, MT_JOBS_HOSTS_DECLARED,
+	       g_mt_win_verdict ? "valid" : "UNAVAILABLE");
 
 	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
 		const struct plc_let_job *j = &mt_let_jobs[i];
@@ -825,5 +896,10 @@ void mt_win_print_summary(void)
 	       (unsigned long long)pub_declared, (unsigned)MT_LET_JOB_COUNT,
 	       (unsigned long long)order, (unsigned long long)rl,
 	       (unsigned long long)wl, (unsigned long long)we);
+	/* 判据不可用时必须在数旁边说，而不是在别处说：这一行是最容易被复制
+	 * 进表里的那一行，脱离上下文之后就只剩"全 0"或"全红"。 */
+	if (!g_mt_win_verdict)
+		printf("MtWinTotal: ↑ 判据 UNAVAILABLE（测量姿势非规范），"
+		       "上面四个违约数只描述分块/CFS 影响，不可当契约结论\n");
 	fflush(stdout);
 }

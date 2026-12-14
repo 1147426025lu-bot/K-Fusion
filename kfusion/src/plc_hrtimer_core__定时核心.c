@@ -34,6 +34,11 @@ void plc_hr_set_sleep_chunk_ns(u64 ns)
 	WRITE_ONCE(plc_hr_sleep_chunk_ns, ns);
 }
 
+u64 plc_hr_sleep_chunk_ns_get(void)
+{
+	return READ_ONCE(plc_hr_sleep_chunk_ns);
+}
+
 static bool plc_hr_default_stop(void)
 {
 	return READ_ONCE(shutdown) != 0;

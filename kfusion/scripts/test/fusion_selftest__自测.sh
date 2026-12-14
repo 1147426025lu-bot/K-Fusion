@@ -1391,12 +1391,74 @@ expect_grep "3/5/8/10 个任务都能生成正确的表" "$MROWS" \
     "n3|OK|3 job" "n5|OK|5 job" "n8|OK|8 job" "n10|OK|10 job"
 expect_grep "增任务 / 删中间任务后仍生成，且数组顺序 = plan 顺序" "$MROWS" \
     "add_task|OK|7 job" "del_middle|OK|5 job"
-expect_grep "六种非法配置都在生成期拒" "$MROWS" \
-    "dup_id|OK|" "period0|OK|" "let_gt_period|OK|" \
+expect_grep "七种非法配置都在生成期拒（含 read>let）" "$MROWS" \
+    "dup_id|OK|" "period0|OK|" "let_gt_period|OK|" "read_gt_let|OK|" \
     "phase_ge_period|OK|" "no_task|OK|" "no_prio|OK|"
 expect_grep "RM 违反在生成期就死（不等运行时自检）" "$MROWS" "rm_violation|OK|"
 expect_grep "矩阵自报边界：合成任务只到 plan 层" "$(cat "$MATRIX")" \
     "不证什么" "只到 plan 层"
+
+echo
+echo "=== 43. 测量姿势门禁：分块/调度类非规范时窗口判据不可用（M4c） ==="
+
+EXAMPLE_DIR="$HERE/../../examples/plc_multitask__多任务示例"
+CORE_C="$HERE/../../src/plc_hrtimer_core__定时核心.c"
+CORE_H="$HERE/../../src/plc_hrtimer_core__定时核心.h"
+FHOST="$HERE/../../src/plc_fused_host__通用宿主.c"
+STUB="$EXAMPLE_DIR/plc_multitask_uspace_stubs__用户态桩.c"
+
+# ① 三个姿势查询两份定义：内核侧给实际值，用户态桩给规范值（用户态没有分块）。
+#    少一处就是链接失败 —— 但"漏了"和"链接失败"之间只隔一次构建，
+#    所以这里在源码层就数清楚。
+expect_grep "内核查的是**生效值**不是模块参数" "$(cat "$CORE_C")" \
+    "u64 plc_hr_sleep_chunk_ns_get(void)" "return READ_ONCE(plc_hr_sleep_chunk_ns);"
+expect_grep "内核侧声明与用户态桩各自给出分块查询" "$(cat "$CORE_H")" \
+    "u64 plc_hr_sleep_chunk_ns_get(void);"
+expect_grep "用户态桩：三个姿势查询都返回规范值" "$(cat "$STUB")" \
+    "unsigned long long plc_hr_sleep_chunk_ns_get(void) { return 0; }" \
+    "int plc_fused_worker_prio_get(void) { return 1; }" \
+    "int plc_win_allow_noncanonical_get(void) { return 1; }"
+expect_grep "内核侧：worker 优先级与逃生开关都可查" "$(cat "$FHOST")" \
+    "int plc_fused_worker_prio_get(void)" \
+    "int plc_win_allow_noncanonical_get(void)" \
+    "module_param(fused_win_allow_noncanonical, bool, 0644);"
+
+# ② 门禁块本身：只对内核宿主、同时查两件事、默认 fail-closed。
+"$PY" - "$SCHED" >"$TMP/pose.out" <<'PYEOF'
+import io, sys
+src = io.open(sys.argv[1], encoding="utf-8").read()
+i = src.find("if (mt_jobs_host_is_kernel) {")
+def emit(v, m): print("%s|%s" % (v, m))
+if i < 0:
+    emit("BAD", "找不到内核宿主的姿势门禁块（用户态臂不该被它拦，所以这个 if 是必需的）")
+    sys.exit(0)
+blk = src[i:i + 3200]
+need = ["plc_hr_sleep_chunk_ns_get", "plc_fused_worker_prio_get",
+        "plc_win_allow_noncanonical_get", "g_mt_win_verdict = 0", "bad = 1"]
+missing = [k for k in need if k not in blk]
+if missing:
+    emit("BAD", "门禁块缺：" + ", ".join(missing))
+else:
+    emit("OK", "门禁块同时查分块与优先级，放行时置 verdict=0，否则 bad=1")
+a = blk.find("plc_win_allow_noncanonical_get()")
+b = blk.find("bad = 1")
+emit("OK" if 0 <= a < b else "BAD",
+     "默认 fail-closed：先判逃生开关，未开才 bad=1" if 0 <= a < b
+     else "拒启与放行的顺序反了（默认会变成放行）")
+# 拒启原因必须点名两个模块参数与两条出路 —— 否则下一个人只会删掉这个门禁。
+for k in ("fused_sleep_chunk_us=0", "fused_prio=99", "plc_win_allow_noncanonical=1"):
+    emit("OK" if k in blk else "BAD",
+         "拒启文案给出「%s」" % k if k in blk else "拒启文案缺「%s」" % k)
+PYEOF
+while IFS='|' read -r verdict msg; do
+    if [ "$verdict" = "OK" ]; then ok "$msg"; else bad "$msg"; fi
+done <"$TMP/pose.out"
+
+# ③ 判据不可用时，必须在**数旁边**说，不能只在别处说。
+expect_grep "MtWinHost 自带判据状态" "$(cat "$SCHED")" \
+    "window_verdict=%s" "g_mt_win_verdict ? \"valid\" : \"UNAVAILABLE\""
+expect_grep "汇总行紧跟一句「这四个数不可当结论」" "$(cat "$SCHED")" \
+    "判据 UNAVAILABLE（测量姿势非规范）" "不可当契约结论"
 
 echo
 echo "通过 $PASS / 失败 $FAIL"

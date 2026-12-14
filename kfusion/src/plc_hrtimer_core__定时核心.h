@@ -48,6 +48,11 @@ void plc_hr_pin_cpu(int cpu);
 /* 睡眠分块长度（ns）。0 = 整段一次睡，语义等价 clock_nanosleep。 */
 void plc_hr_set_sleep_chunk_ns(u64 ns);
 
+/* 生效值（M4c）。返回**当前实际**分块而不是模块参数：中间还有
+ * `fused_sleep_chunk_us > 0 ? … : 0` 的换算，读参数会漏掉那一层。
+ * 窗口判据要据此判断"这轮测的是契约还是分块"。 */
+u64 plc_hr_sleep_chunk_ns_get(void);
+
 int plc_hr_ktime_get_ts(int clk_id, struct plc_timespec *ts);
 
 int plc_hr_timespec_sleep(const struct plc_timespec *req,
