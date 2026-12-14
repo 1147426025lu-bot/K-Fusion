@@ -87,8 +87,18 @@ static void fused_hrtimer_pin_self(void)
 		fused_sleep_chunk_us, fused_hrtimer_cpu, fused_hrtimer_abs);
 }
 
-static const struct plc_hr_comp_cfg fused_comp_cfg = {
-	.enabled = true,
+/* 让参数在 worker 启动时落地（M4c）。
+ *
+ * 分块原本只在**第一次睡眠**里才 set —— 而 `mt_dep_check_config()` 在 main
+ * 开头就要读它，于是出现"脚本传了 chunk=0、门禁读到 chunk=100"这种自相矛盾：
+ * 规范姿势被判成非规范，A 格（chunk=0)板上被误拒。判据读的必须是**已落地**
+ * 的值，不能依赖"某个更晚的调用点会设置它"。 */
+void plc_fhr_apply_params(void)
+{
+	fused_hrtimer_pin_self();
+}
+
+static const struct plc_hr_comp_cfg fused_comp_cfg = {	.enabled = true,
 	.ignore_above_ns = PLC_HR_DEFAULT_IGNORE_NS,
 	.max_comp_ns = PLC_HR_DEFAULT_MAX_COMP_NS,
 };

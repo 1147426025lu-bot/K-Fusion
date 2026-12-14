@@ -462,7 +462,14 @@ void plc_let_stop(struct plc_let_runtime *rt)
 void plc_let_get_stats(const struct plc_let_runtime *rt, unsigned job_id,
 		       struct plc_let_stats *out)
 {
-	if (!rt || !out || job_id >= rt->job_count)
+	if (!out)
+		return;
+	/* 无效请求也**写零**：调用方普遍是 `struct plc_let_stats st;` 再逐字段
+	 * 累加/打印。此前这里直接 return，拒启路径（job_count 还是 0）就把栈上
+	 * 的旧值打成了 order_violation=18446742425311209664 —— 一个看起来像
+	 * 计数器的天文数，比不打印更坏。 */
+	memset(out, 0, sizeof(*out));
+	if (!rt || job_id >= rt->job_count)
 		return;
 	*out = rt->state[job_id].stats;
 }

@@ -1460,6 +1460,26 @@ expect_grep "MtWinHost 自带判据状态" "$(cat "$SCHED")" \
 expect_grep "汇总行紧跟一句「这四个数不可当结论」" "$(cat "$SCHED")" \
     "判据 UNAVAILABLE（测量姿势非规范）" "不可当契约结论"
 
+# ④ 板上第一版暴露的三处"被判据自己咬到"的问题（都要有静态证据）
+#
+#  (a) 分块原来只在第一次 plc_nanosleep 里落地 ⇒ 门禁在 main 开头读到的是
+#      缺省 100 µs，A 格（chunk=0）被误拒。现在参数在 worker 启动时落地。
+expect_grep "参数落地提前到 worker 启动（main 之前）" "$(cat "$FHOST")" \
+    "void plc_fhr_apply_params(void);" "plc_fhr_apply_params();"
+expect_grep "落地函数就是 pin_self（不另写一份）" "$(cat "$HERE/../../src/plc_fused_timer_host__hrtimer宿主.c")" \
+    "void plc_fhr_apply_params(void)" "fused_hrtimer_pin_self();"
+#
+#  (b) plc_let_get_stats 在 job_count=0 时原先直接 return、不写 out ⇒ 拒启路径
+#      把栈垃圾打成 order_violation=18446742425311209664（看起来像计数器）。
+expect_grep "get_stats 先写零再判有效性" "$(cat "$HERE/../../src/runtime/plc_let__LET.c")" \
+    "无效请求也**写零**" "memset(out, 0, sizeof(*out));"
+#
+#  (c) setup 没走完时打一排 0 会被当"契约成立"；改成打 N/A 并提前返回。
+expect_grep "setup 未完成时窗口汇总打 N/A 而不是一排 0" "$(cat "$SCHED")" \
+    "static int g_mt_let_ready;" "window_verdict=N/A" "本批没有窗口样本"
+expect_grep "main 的返回值进 dmesg（拒启与跑完在 insmod rc 上一样）" "$(cat "$FHOST")" \
+    "PLCFusion: fused main rc=%d"
+
 echo
 echo "通过 $PASS / 失败 $FAIL"
 [ "$FAIL" = 0 ] || exit 1

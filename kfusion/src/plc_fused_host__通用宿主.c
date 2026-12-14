@@ -36,6 +36,10 @@
 #define FUSED_RUN_MAIN 0
 #endif
 
+/* 定时宿主参数落地（M4c）：分块/CPU 钉扎提前到 worker 启动时，
+ * 判据才不会读到"还没生效"的缺省值。定义在 plc_fused_timer_host.c。 */
+void plc_fhr_apply_params(void);
+
 #ifndef FUSED_MAIN_ARGS_DEFAULT
 #define FUSED_MAIN_ARGS_DEFAULT ""
 #endif
@@ -264,6 +268,11 @@ static int fused_worker(void *arg)
 {
 	(void)arg;
 
+	/* 分块/CPU 钉扎必须在 main 之前落地：`mt_let_setup()` 的测量姿势门禁
+	 * 读的是**生效值**，而 plc_nanosleep 里的懒初始化要等到第一次睡眠 ——
+	 * 那已经是 main 之后了（M4c：A 格传 chunk=0 却被判成 100）。 */
+	plc_fhr_apply_params();
+
 	if (fused_cpu >= 0 && fused_cpu < nr_cpu_ids && cpu_online(fused_cpu))
 		set_cpus_allowed_ptr(current, cpumask_of(fused_cpu));
 
@@ -291,9 +300,15 @@ static int fused_worker(void *arg)
 	}
 
 #if FUSED_RUN_MAIN
+	int mrc;
+
 	fused_prepare_main_argv();
 	printk("PLCFusion: running fused main() argc=%d\n", fused_argc);
-	main(fused_argc, fused_argv_ptrs);
+	mrc = main(fused_argc, fused_argv_ptrs);
+	/* 模块加载本身仍返回 0（main 在 kthread 里），所以判"这轮到底跑没跑"
+	 * 只能看这一行与它前面的拒启文案 —— 否则拒启和正常跑完在 rc 上一样。 */
+	printk("PLCFusion: fused main rc=%d%s\n", mrc,
+	       mrc ? "（setup 被拒或异常退出：本批数据不可用）" : "");
 #else
 	printk("PLCFusion: running fused entry %s()\n", STR(FUSED_ENTRY_SYMBOL));
 	fused_entry_fn(NULL);

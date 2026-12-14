@@ -127,6 +127,12 @@ extern int plc_win_allow_noncanonical_get(void);
  * 此时 read_late/write_late/write_early 全部**不参与结论**，只描述分块/CFS 影响。 */
 static int g_mt_win_verdict = 1;
 
+/* setup 是否走完（M4c）。拒启时 main 仍会调 mt_print_summary(1) —— 那是为了把
+ * setup 阶段的诊断留在日志里，不是因为有样本。此时 plc_let 还没 init，窗口/
+ * 违约数一条都没有：打"不适用"而不是打一排 0，否则"全 0"会被当成结论
+ * （而且未 init 时 get_stats 的 out 曾是栈垃圾，打出 1.8e19 那种天文数）。 */
+static int g_mt_let_ready;
+
 /* ===========================================================================
  * 跨任务数据边声明（唯一真值）
  *
@@ -634,6 +640,7 @@ int mt_let_setup(void)
 		printf("mt: plc_let_init failed\n");
 		return -1;
 	}
+	g_mt_let_ready = 1;
 	return 0;
 }
 
@@ -841,6 +848,16 @@ void mt_win_print_summary(void)
 {
 	uint64_t order = 0, rl = 0, wl = 0, we = 0, win_declared = 0, pub_declared = 0;
 	unsigned i;
+
+	/* setup 没走完 ⇒ 这些数一条都不存在。宁可少打一段，也不要打一排 0
+	 * 让人当"契约成立"引用。 */
+	if (!g_mt_let_ready) {
+		printf("MtWinHost: active=%s declared=%s window_verdict=N/A"
+		       "（setup 未完成：本批没有窗口样本，违约数不适用）\n",
+		       MT_JOBS_ACTIVE_HOST, MT_JOBS_HOSTS_DECLARED);
+		fflush(stdout);
+		return;
+	}
 
 	/* 先报"这套数属于哪个宿主"。M4 的错不是算错，是拿用户态的数去判内核臂：
 	 * 汇总行必须自带宿主身份，否则 89% 和 0% 看起来同样可信。 */
