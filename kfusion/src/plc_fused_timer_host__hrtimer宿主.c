@@ -77,6 +77,14 @@ static void fused_hrtimer_pin_self(void)
 	plc_hr_set_sleep_chunk_ns(fused_sleep_chunk_us > 0
 				  ? (u64)fused_sleep_chunk_us * NSEC_PER_USEC : 0);
 	plc_hr_pin_cpu(fused_hrtimer_cpu);
+	/* 必须打出来：chunk=100（模块默认）时每次 1 ms 等待被切成 10 段，
+	 * 每段白付一次唤醒延迟，累计 ~110–140 µs —— 直接落在读/写偏移里，
+	 * 会被读成"这个宿主更慢"。2026-12-14 的 M4 案例就是这么来的：
+	 * 手工 insmod 不带参数 ⇒ 默认 100 ⇒ 同一份表 read_late 89%，
+	 * 而 dmesg 里**没有任何一行**说明分块生效。数字会变 10 倍的参数
+	 * 必须进产物，否则批次不可审计。 */
+	pr_info("PLCFusion: hrtimer sleep_chunk_us=%d（0=整段一次睡）cpu=%d abs=%d\n",
+		fused_sleep_chunk_us, fused_hrtimer_cpu, fused_hrtimer_abs);
 }
 
 static const struct plc_hr_comp_cfg fused_comp_cfg = {
