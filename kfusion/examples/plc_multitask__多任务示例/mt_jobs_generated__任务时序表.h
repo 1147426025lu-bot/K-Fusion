@@ -1,7 +1,7 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
  * 输入：mt_jobs.plan.json
- * 输入内容 sha256[:16] = 523331f0fe4f570f
+ * 输入内容 sha256[:16] = ce3830d9848c05fe
  *
  * 这里只写文件名不写路径：同一份 plan 从不同 cwd（比如自测里用
  * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则
@@ -30,7 +30,7 @@
 
 #include "plc_let__LET.h"
 
-#define MT_JOBS_SOURCE_SHA "523331f0fe4f570f"
+#define MT_JOBS_SOURCE_SHA "ce3830d9848c05fe"
 
 #if !defined(MT_LET_JOB_COUNT)
 #define MT_LET_JOB_COUNT 6
@@ -87,8 +87,8 @@ static const struct plc_let_job mt_let_jobs__kernel[MT_LET_JOB_COUNT] = {
 		.phase_ns = 0ULL,
 		.let_ns = 3000000ULL,
 		.let_read_ns = 0ULL,
-		.let_write_ns = 1600000ULL,
-		.let_write_min_ns = 105000ULL,
+		.let_write_ns = 60000ULL,
+		.let_write_min_ns = 5000ULL,
 		.prio = MT_PRIO_SENSOR,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -99,9 +99,9 @@ static const struct plc_let_job mt_let_jobs__kernel[MT_LET_JOB_COUNT] = {
 		.period_ns = 20000000ULL,
 		.phase_ns = 5000000ULL,
 		.let_ns = 5000000ULL,
-		.let_read_ns = 200000ULL,
-		.let_write_ns = 3450000ULL,
-		.let_write_min_ns = 120000ULL,
+		.let_read_ns = 60000ULL,
+		.let_write_ns = 60000ULL,
+		.let_write_min_ns = 5000ULL,
 		.prio = MT_PRIO_PID,
 		.flags = PLC_LET_SKIP_MISSED,
 	},
@@ -112,7 +112,7 @@ static const struct plc_let_job mt_let_jobs__kernel[MT_LET_JOB_COUNT] = {
 		.period_ns = 5000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 2000000ULL,
-		.let_read_ns = 200000ULL,
+		.let_read_ns = 60000ULL,
 		.let_write_ns = 0ULL,
 		.let_write_min_ns = 0ULL,
 		.prio = MT_PRIO_WATCHDOG,
@@ -125,7 +125,7 @@ static const struct plc_let_job mt_let_jobs__kernel[MT_LET_JOB_COUNT] = {
 		.period_ns = 100000000ULL,
 		.phase_ns = 0ULL,
 		.let_ns = 15000000ULL,
-		.let_read_ns = 500000ULL,
+		.let_read_ns = 60000ULL,
 		.let_write_ns = 0ULL,
 		.let_write_min_ns = 0ULL,
 		.prio = MT_PRIO_ALARM,

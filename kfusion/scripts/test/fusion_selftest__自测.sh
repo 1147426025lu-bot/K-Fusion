@@ -1209,8 +1209,12 @@ if [ "$(grep -c '\"let_write_min_us\": {' "$MT_PLAN")" = 2 ]; then
 else
     bad "声明下界的 job 数不对：$(grep -c '\"let_write_min_us\": {' "$MT_PLAN")"
 fi
-expect_grep "生成表里两个宿主各落到自己的值" "$(cat "$MT_HDR")" \
-    ".let_write_min_ns = 105000ULL," ".let_write_min_ns = 5000ULL,"
+# 两宿主的下界目前同为 5 µs（两边实测最早发布都 ~7 µs）⇒ 4 处：2 个写者 × 2 张表
+if [ "$(grep -c '\.let_write_min_ns = 5000ULL,' "$MT_HDR")" = 4 ]; then
+    ok "两张表里两个写者都落到 5000 ns"
+else
+    bad "下界落到表里的处数不对：$(grep -c '\.let_write_min_ns = 5000ULL,' "$MT_HDR")"
+fi
 
 # ③ 生成期四条拒绝 —— 真跑生成器，不靠 grep
 "$PY" - "$MT_PLAN" "$TMP" "$CODEGEN" >"$TMP/pub_probe.out" <<'PYEOF'
@@ -1287,11 +1291,11 @@ expect_grep "两个宿主各自定义身份（少一个就链接失败）" "$(ca
     "const int mt_jobs_host_is_kernel = 1;"
 expect_grep "用户态桩定义 0" "$(cat "$PUSPACE")" \
     "const int mt_jobs_host_is_kernel = 0;"
-if [ "$(grep -c '\.let_read_ns = 200000ULL,' "$MT_HDR")" = 2 ] &&
+if [ "$(grep -c '\.let_read_ns = 60000ULL,' "$MT_HDR")" = 3 ] &&
    [ "$(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")" = 2 ]; then
-    ok "两个宿主各用自己的读窗（内核 200 / 用户态 100 µs）"
+    ok "两个宿主各用自己的读窗（内核 60 / 用户态 100 µs）"
 else
-    bad "宿主表的读窗数不对：内核 $(grep -c '\.let_read_ns = 200000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
+    bad "宿主表的读窗数不对：内核 $(grep -c '\.let_read_ns = 60000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
 fi
 
 # ② 两张表除窗口三项外逐字相同 —— "宿主相关的只有窗口"的可 diff 形式。

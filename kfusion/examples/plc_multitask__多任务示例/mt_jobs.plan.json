@@ -8,7 +8,7 @@
       "userspace",
       "linux_kernel"
     ],
-    "host_note": "读写窗按宿主分开声明（M4 缺口修复）。窗口是**相对 release 的端到端偏移**，含该宿主的派发/唤醒延迟，所以单值只能对一个宿主成立——M4 的 100 µs 只在用户态臂取过数，套到融合臂上 read_late=32511/36404（89%）、实测最长 3381 µs，而汇总行照样打「违约 0」。内核宿主的取值来自它自己的 130 s 实测（.ko 111184 B / sha 04cd4e66，governor=performance 1.8 GHz，CPU3 isolcpus）：读偏移典型 110–140 µs、最长 pid 3381 / watchdog 3378 / alarm 397 µs；写偏移最晚 pid 3382 / sensor 1530 µs、最早 sensor 110 / pid 125 µs。**读窗不能按最大值填**：第一版按 max 声明 3400 µs，被运行时的 mt_dep_check_config 当场拦下（watchdog 的 let 只有 2000 µs，「窗口超出 let」）——这说明拿实测尾部当窗口等于把判据放到周期的 68%，窗口该按典型值定、尾部由 read_late 计数和 read_off_hist 分布单独交代。故读窗取典型值的 ~1.4 倍（pid/watchdog 200、alarm 500），写窗取实测最晚 + 余量（sensor 1600、pid 3450），写窗下界取实测最早 − 5 µs（sensor 105、pid 120）。**这些数绑定观测时长 130 s**：8 h 的尾部会右移，换时长必须重填（与 §5.22 的「上界与观测时长绑定」同一条纪律）。用户态宿主的 100/200/300 保持 M4 原值（实测读偏移 27–36 µs）。",
+    "host_note": "读写窗按宿主分开声明（M4 缺口修复）。窗口是**相对 release 的端到端偏移**，含该宿主的派发/唤醒延迟，所以单值只能对一个宿主成立。本次构建（.ko 114688 B / sha 01b540c9…，governor=performance 1.8 GHz，CPU3 isolcpus，130 s）两臂实测：内核宿主读 11–20 µs、写最早 7–8 / 最晚 16–26 µs；用户态宿主读 24–31 µs、写最早 11 / 最晚 27–33 µs。故内核宿主按自己的实测收紧到 60 µs（≈实测 3 倍，与用户态 100 µs vs 31 µs 同一口径），用户态保持 M4 的 100/200/300。**三次踩坑记在这里**：① 按 M6 那批（.ko 111184 B）的 110–139 µs 填内核窗口是跨构建复用，本构建实测只有 7–20 µs ⇒ 声明把下界谎报成 105/120，实测 write_early=28001、over=16799（上界被自己的错声明压死）——窗口必须与本构建同批实测，且 write_early 非 0 时 over 不可读；② 按实测**最长**（3381）填读窗被运行时 mt_dep_check_config 当场拦下（watchdog let=2000，「窗口超出 let」），并暴露生成期缺 read>let 判断（已补）；③ 用 __KERNEL__ 选表在融合路径里静默失效（应用侧 TU 是流水线产的 .o_shipped，kbuild 的 -D__KERNEL__ 到不了），两臂都跑 userspace 表且无报错，改运行期选表 + 各宿主定义身份。**这些数绑定观测时长 130 s**：8 h 的尾部会右移，换时长必须重填（与 §5.22 同一条纪律）。",
     "desc": "plc_multitask 的 6 个 LET job 时序契约：周期/相位/let/优先级/任务体。由 fusion_codegen --mt-jobs-out 生成 mt_jobs_generated__任务时序表.h，取代 scheduler.c 里手写的 mt_let_jobs[]。",
     "order_note": "groups 顺序 = 数组顺序，逐拍 trace 的 job 列就是该下标；改顺序会让旧 trace 被静默错标。调度只看 prio，不看顺序。",
     "rm_note": "prio 按 rate-monotonic：周期越短 prio 越大（1ms>5ms>10ms>20ms>100ms>500ms）。prio_macro 让 -DMT_LEGACY_PRIO 对照臂仍能改优先级而不动生成表。",
@@ -51,11 +51,11 @@
       },
       "let_write_us": {
         "userspace": 500,
-        "linux_kernel": 1600
+        "linux_kernel": 60
       },
       "let_write_min_us": {
         "userspace": 5,
-        "linux_kernel": 105
+        "linux_kernel": 5
       }
     },
     {
@@ -73,15 +73,15 @@
       "flags": "skip_missed",
       "let_read_us": {
         "userspace": 100,
-        "linux_kernel": 200
+        "linux_kernel": 60
       },
       "let_write_us": {
         "userspace": 200,
-        "linux_kernel": 3450
+        "linux_kernel": 60
       },
       "let_write_min_us": {
         "userspace": 5,
-        "linux_kernel": 120
+        "linux_kernel": 5
       }
     },
     {
@@ -99,7 +99,7 @@
       "flags": "strict",
       "let_read_us": {
         "userspace": 100,
-        "linux_kernel": 200
+        "linux_kernel": 60
       },
       "let_write_us": {
         "userspace": 0,
@@ -121,7 +121,7 @@
       "flags": "skip_missed",
       "let_read_us": {
         "userspace": 300,
-        "linux_kernel": 500
+        "linux_kernel": 60
       },
       "let_write_us": {
         "userspace": 0,
