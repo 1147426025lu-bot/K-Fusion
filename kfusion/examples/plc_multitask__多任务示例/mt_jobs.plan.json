@@ -4,6 +4,11 @@
     "kind": "mt_jobs",
     "platform": "linux_kernel",
     "period_us": 1000,
+    "hosts": [
+      "userspace",
+      "linux_kernel"
+    ],
+    "host_note": "读写窗按宿主分开声明（M4 缺口修复）。窗口是**相对 release 的端到端偏移**，含该宿主的派发/唤醒延迟，所以单值只能对一个宿主成立——M4 的 100 µs 只在用户态臂取过数，套到融合臂上 read_late=32511/36404（89%）、实测最长 3381 µs，而汇总行照样打「违约 0」。内核宿主的取值来自它自己的 130 s 实测（融合臂 .ko 111184 B / sha 04cd4e66，governor=performance 1.8 GHz，CPU3 isolcpus）：pid read_off_max 3381 / write_off_max 3382 / write_off_min 125，watchdog read_off_max 3378，alarm_log read_off_max 397，sensor_fusion write_off_max 1530 / min 110。声明 = 实测 max + 19~70 µs 余量、min − 5 µs。**这些数绑定观测时长 130 s**：8 h 的尾部会右移，换时长必须重填（与 §5.22 的「上界与观测时长绑定」同一条纪律）。用户态宿主的 100/200/300 保持 M4 原值（实测读偏移 27–36 µs）。",
     "desc": "plc_multitask 的 6 个 LET job 时序契约：周期/相位/let/优先级/任务体。由 fusion_codegen --mt-jobs-out 生成 mt_jobs_generated__任务时序表.h，取代 scheduler.c 里手写的 mt_let_jobs[]。",
     "order_note": "groups 顺序 = 数组顺序，逐拍 trace 的 job 列就是该下标；改顺序会让旧 trace 被静默错标。调度只看 prio，不看顺序。",
     "rm_note": "prio 按 rate-monotonic：周期越短 prio 越大（1ms>5ms>10ms>20ms>100ms>500ms）。prio_macro 让 -DMT_LEGACY_PRIO 对照臂仍能改优先级而不动生成表。",
@@ -40,9 +45,18 @@
       "prio": 5,
       "prio_macro": "MT_PRIO_SENSOR",
       "flags": "skip_missed",
-      "let_read_us": 0,
-      "let_write_us": 500,
-      "let_write_min_us": 5
+      "let_read_us": {
+        "userspace": 0,
+        "linux_kernel": 0
+      },
+      "let_write_us": {
+        "userspace": 500,
+        "linux_kernel": 1600
+      },
+      "let_write_min_us": {
+        "userspace": 5,
+        "linux_kernel": 105
+      }
     },
     {
       "id": "g_pid",
@@ -57,9 +71,18 @@
       "prio": 4,
       "prio_macro": "MT_PRIO_PID",
       "flags": "skip_missed",
-      "let_read_us": 100,
-      "let_write_us": 200,
-      "let_write_min_us": 5
+      "let_read_us": {
+        "userspace": 100,
+        "linux_kernel": 3400
+      },
+      "let_write_us": {
+        "userspace": 200,
+        "linux_kernel": 3450
+      },
+      "let_write_min_us": {
+        "userspace": 5,
+        "linux_kernel": 120
+      }
     },
     {
       "id": "g_watchdog",
@@ -74,8 +97,14 @@
       "prio": 6,
       "prio_macro": "MT_PRIO_WATCHDOG",
       "flags": "strict",
-      "let_read_us": 100,
-      "let_write_us": 0
+      "let_read_us": {
+        "userspace": 100,
+        "linux_kernel": 3400
+      },
+      "let_write_us": {
+        "userspace": 0,
+        "linux_kernel": 0
+      }
     },
     {
       "id": "g_alarm",
@@ -90,8 +119,14 @@
       "prio": 3,
       "prio_macro": "MT_PRIO_ALARM",
       "flags": "skip_missed",
-      "let_read_us": 300,
-      "let_write_us": 0
+      "let_read_us": {
+        "userspace": 300,
+        "linux_kernel": 500
+      },
+      "let_write_us": {
+        "userspace": 0,
+        "linux_kernel": 0
+      }
     },
     {
       "id": "g_stats",

@@ -1,7 +1,7 @@
 /* 自动生成，请勿手改。
  * 生成器：kfusion/scripts/fusion_codegen__生成融合代码.py --mt-jobs-out
  * 输入：mt_jobs.plan.json
- * 输入内容 sha256[:16] = cdd7539338b0a7f4
+ * 输入内容 sha256[:16] = 6f9364c64361f853
  *
  * 这里只写文件名不写路径：同一份 plan 从不同 cwd（比如自测里用
  * scripts/test/../../examples/... 调）生成时必须逐字节相同，否则
@@ -30,7 +30,7 @@
 
 #include "plc_let__LET.h"
 
-#define MT_JOBS_SOURCE_SHA "cdd7539338b0a7f4"
+#define MT_JOBS_SOURCE_SHA "6f9364c64361f853"
 
 #if !defined(MT_LET_JOB_COUNT)
 #define MT_LET_JOB_COUNT 6
@@ -39,6 +39,106 @@
 #error "job 表与 MT_LET_JOB_COUNT 不一致：生成器产 6 个，头文件声明别的值"
 #endif
 
+/* 宿主口径（M4 的缺口）
+ * ----------------
+ * 读/写窗是**相对 release 的端到端偏移**：里面含着该宿主的派发/唤醒
+ * 延迟，所以同一个数不可能对两个宿主同时成立。M4 只声明了用户态臂的
+ * 实测值（读 100 µs），套到融合臂上 read_late=32511/36404（89%）、
+ * 实测最长 3381 µs —— 而汇总行照样打「违约 0」，因为判据套错了宿主。
+ *
+ * 这里按 __KERNEL__ 选表：内核模块由编译器无条件定义该宏，用户态臂
+ * 是普通进程不带它，所以「选错表」在编译期就不可能发生，不需要各构建
+ * 脚本记得加 -D（忘记加就是又一类静默错）。
+ *
+ * 声明覆盖的宿主：userspace, linux_kernel
+ * 两个分支除窗口三项外逐字相同 —— 这正是「宿主相关的只有窗口」这个断言
+ * 的可 diff 形式。
+ */
+#define MT_JOBS_HOSTS_DECLARED "userspace, linux_kernel"
+#if defined(__KERNEL__)
+#define MT_JOBS_ACTIVE_HOST "linux_kernel"
+static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
+	{
+		.name = "supervisor",
+		.fn = mt_supervisor_job,
+		.ctx = NULL,
+		.period_ns = 1000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 800000ULL,
+		.let_read_ns = 0ULL,
+		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
+		.prio = MT_PRIO_SUPERVISOR,
+		.flags = 0,
+	},
+	{
+		.name = "sensor_fusion",
+		.fn = let_wrap_sensor,
+		.ctx = NULL,
+		.period_ns = 10000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 3000000ULL,
+		.let_read_ns = 0ULL,
+		.let_write_ns = 1600000ULL,
+		.let_write_min_ns = 105000ULL,
+		.prio = MT_PRIO_SENSOR,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+	{
+		.name = "pid_control",
+		.fn = let_wrap_pid,
+		.ctx = NULL,
+		.period_ns = 20000000ULL,
+		.phase_ns = 5000000ULL,
+		.let_ns = 5000000ULL,
+		.let_read_ns = 3400000ULL,
+		.let_write_ns = 3450000ULL,
+		.let_write_min_ns = 120000ULL,
+		.prio = MT_PRIO_PID,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+	{
+		.name = "watchdog",
+		.fn = let_wrap_watchdog,
+		.ctx = NULL,
+		.period_ns = 5000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 2000000ULL,
+		.let_read_ns = 3400000ULL,
+		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
+		.prio = MT_PRIO_WATCHDOG,
+		.flags = 0,
+	},
+	{
+		.name = "alarm_log",
+		.fn = let_wrap_alarm,
+		.ctx = NULL,
+		.period_ns = 100000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 15000000ULL,
+		.let_read_ns = 500000ULL,
+		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
+		.prio = MT_PRIO_ALARM,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+	{
+		.name = "stats_heap",
+		.fn = let_wrap_stats,
+		.ctx = NULL,
+		.period_ns = 500000000ULL,
+		.phase_ns = 0ULL,
+		.let_ns = 30000000ULL,
+		.let_read_ns = 0ULL,
+		.let_write_ns = 0ULL,
+		.let_write_min_ns = 0ULL,
+		.prio = MT_PRIO_STATS,
+		.flags = PLC_LET_SKIP_MISSED,
+	},
+};
+#else
+#define MT_JOBS_ACTIVE_HOST "userspace"
 static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 	{
 		.name = "supervisor",
@@ -119,6 +219,7 @@ static const struct plc_let_job mt_let_jobs[MT_LET_JOB_COUNT] = {
 		.flags = PLC_LET_SKIP_MISSED,
 	},
 };
+#endif /* 宿主分支 */
 
 /* 生成物身份：insmod 后 dmesg 打印、strings 可查。
  * FORCE_REBUILD_KERNEL_O 静默复用过陈旧 .o 时，这里不会出现新 sha ——

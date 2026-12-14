@@ -97,6 +97,16 @@ static void let_wrap_watchdog(void *ctx)
 #endif
 #include MT_JOBS_HEADER
 
+/* 宿主口径（M4b）：按宿主分治的表会带这两个宏；手写表（自测里的反例表、
+ * M1a 的旧表）没有它们 —— 给"未声明"的兜底而不是让它编不过，否则换表做
+ * 单变量实验时就被迫改表以外的东西，那就不是单变量了。 */
+#ifndef MT_JOBS_ACTIVE_HOST
+#define MT_JOBS_ACTIVE_HOST "single"
+#endif
+#ifndef MT_JOBS_HOSTS_DECLARED
+#define MT_JOBS_HOSTS_DECLARED MT_JOBS_ACTIVE_HOST
+#endif
+
 /* ===========================================================================
  * 跨任务数据边声明（唯一真值）
  *
@@ -743,10 +753,30 @@ void mt_cell_print_summary(void)
  * write_early 与 write_late 必须分开看：前者是**声明说错了**（发布比承诺的更早，
  * 年龄上界里"减 min"失去依据），后者是**实现没做到**（发布比承诺的更晚）。
  * 一个是改表，一个是改代码，处置完全不同。 */
+/* 偏移分桶的一行输出（M4b）。桶边界与 plc_let_off_bucket() 同一组数：
+ *   [0,50) [50,100) [100,200) [200,500) [500,1k) [1k,2k) [2k,4k) [4k,∞)
+ * 只回答"典型多远、尾部多远"，不参与判定。 */
+static void mt_win_hist_line(const char *job, const char *kind,
+			     const uint64_t *h)
+{
+	printf("MtWinHist: job=%s kind=%s b=50/100/200/500/1k/2k/4k/inf "
+	       "n=%llu/%llu/%llu/%llu/%llu/%llu/%llu/%llu\n", job, kind,
+	       (unsigned long long)h[0], (unsigned long long)h[1],
+	       (unsigned long long)h[2], (unsigned long long)h[3],
+	       (unsigned long long)h[4], (unsigned long long)h[5],
+	       (unsigned long long)h[6], (unsigned long long)h[7]);
+}
+
 void mt_win_print_summary(void)
 {
 	uint64_t order = 0, rl = 0, wl = 0, we = 0, win_declared = 0, pub_declared = 0;
 	unsigned i;
+
+	/* 先报"这套数属于哪个宿主"。M4 的错不是算错，是拿用户态的数去判内核臂：
+	 * 汇总行必须自带宿主身份，否则 89% 和 0% 看起来同样可信。 */
+	printf("MtWinHost: active=%s declared=%s（窗口按宿主声明；"
+	       "换宿主必须换表，不是换判据）\n",
+	       MT_JOBS_ACTIVE_HOST, MT_JOBS_HOSTS_DECLARED);
 
 	for (i = 0; i < MT_LET_JOB_COUNT; i++) {
 		const struct plc_let_job *j = &mt_let_jobs[i];
@@ -780,6 +810,14 @@ void mt_win_print_summary(void)
 		       (unsigned long long)st.read_late,
 		       (unsigned long long)st.write_late,
 		       (unsigned long long)st.write_early);
+		if (st.read_off_hist[0] | st.read_off_hist[1] | st.read_off_hist[2] |
+		    st.read_off_hist[3] | st.read_off_hist[4] | st.read_off_hist[5] |
+		    st.read_off_hist[6] | st.read_off_hist[7])
+			mt_win_hist_line(j->name, "read", st.read_off_hist);
+		if (st.write_off_hist[0] | st.write_off_hist[1] | st.write_off_hist[2] |
+		    st.write_off_hist[3] | st.write_off_hist[4] | st.write_off_hist[5] |
+		    st.write_off_hist[6] | st.write_off_hist[7])
+			mt_win_hist_line(j->name, "write", st.write_off_hist);
 	}
 	printf("MtWinTotal: declared=%llu/%u pub_declared=%llu/%u "
 	       "order_violation=%llu read_late=%llu write_late=%llu write_early=%llu\n",

@@ -50,6 +50,108 @@ def c_ident(name):
     return s if not s[:1].isdigit() else "s_" + s
 
 
+# 读写窗的宿主词表。为什么只有两个、且必须一一对应到编译期可见的宏：
+# 窗口是**相对 release 的端到端偏移**，里面含着宿主的派发/唤醒延迟，所以
+# "一个数"只对取过数的那个宿主成立。M4 的 100 µs 只在用户态臂取过数，
+# 套到融合臂上 read_late=32511/36404（89%）、实测最长 3381 µs —— 而汇总行
+# 照样打「违约 0」，因为判据本身被套错了宿主。这一类错误不能靠"下次记得"，
+# 只能在生成期拒绝。
+#
+#   userspace     → 编译期无 __KERNEL__（普通进程，plc_let_init 在用户态跑）
+#   linux_kernel  → 编译期有 __KERNEL__（.ko 里的 hrtimer + 工作线程）
+WINDOW_HOSTS = ("userspace", "linux_kernel")
+_KERNEL_MACRO = {"userspace": None, "linux_kernel": "__KERNEL__"}
+
+
+def _host_values(g, key, job, hosts):
+    """取一个窗口字段的按宿主值。
+
+    两种写法：
+      标量          `"let_write_us": 200`        —— 只允许单宿主（或未声明宿主）
+      {宿主: 值}    `"let_write_us": {"userspace": 200, "linux_kernel": 3450}`
+
+    多宿主时**标量直接拒**：那正是"把用户态的数用到内核臂上"的语法形态。
+    """
+    raw = g.get(key)
+    if raw is None:
+        return None
+    if isinstance(raw, dict):
+        extra = set(raw) - set(hosts)
+        miss = set(hosts) - set(raw)
+        if extra:
+            raise SystemExit("job %s: %s 里有未声明的宿主 %s（可选 %s）"
+                             % (job, key, sorted(extra), list(hosts)))
+        if miss:
+            # 部分声明比不声明更危险：缺的那个宿主会静默落到别人的数上，
+            # 而"缺"在 JSON 里看不出来（不是 0，是没有）。
+            raise SystemExit("job %s: %s 缺宿主 %s 的值 —— 多宿主必须逐个声明，"
+                             "部分声明等于让缺的那个宿主借用别人的实测"
+                             % (job, key, sorted(miss)))
+        return {h: float(raw[h]) for h in hosts}
+    if len(hosts) > 1:
+        raise SystemExit(
+            "job %s: %s=%r 是单值，但 plan.meta.hosts 声明了 %d 个宿主"
+            "（%s）。窗口是端到端偏移，含宿主派发延迟 —— 单值只能对一个宿主成立，"
+            "套到另一个宿主上就是假契约（M4 的 read_late 89%% 就是这么来的）。"
+            "请改成 {%s}" % (job, key, raw, len(hosts), ", ".join(hosts),
+                              ", ".join('"%s": <µs>' % h for h in hosts)))
+    return {hosts[0]: float(raw)}
+
+
+def _check_windows(job, host, let_ns, read_ns, write_ns, min_ns):
+    """一个宿主上的窗口合法性。四条拒绝，逐宿主各判一遍。
+
+    逐宿主判不是形式主义：read<=write 在用户态成立、在融合臂可能不成立
+    （读被派发延迟推到写窗之后），那种配置在单值时代根本表达不出来。
+    """
+    tag = "" if host is None else "（宿主 %s）" % host
+    if read_ns or write_ns:
+        if let_ns == 0:
+            raise SystemExit(
+                "job %s%s: 声明了读写窗但 let_us=0 —— 没有 let 预算就没有"
+                "「窗口」可言（窗口是 let 内的划分）" % (job, tag))
+        if read_ns < 0 or write_ns < 0:
+            raise SystemExit("job %s%s: 读写窗不能为负" % (job, tag))
+        if write_ns and read_ns > write_ns:
+            raise SystemExit(
+                "job %s%s: let_read_us=%.3f > let_write_us=%.3f —— 读窗晚于写窗，"
+                "「同一拍先读后写」的契约不成立（读会看到本拍刚写的值）"
+                % (job, tag, read_ns / 1000.0, write_ns / 1000.0))
+        if write_ns > let_ns:
+            raise SystemExit(
+                "job %s%s: let_write_us=%.3f 超出 let_us=%.3f —— 写发生在 let 之外，"
+                "提交时刻就落到下一拍了，数据年龄语义随之改变"
+                % (job, tag, write_ns / 1000.0, let_ns / 1000.0))
+    if min_ns is not None:
+        if not write_ns:
+            raise SystemExit(
+                "job %s%s: 声明了 let_write_min_us 却没声明 let_write_us —— "
+                "那是「发布区间没有上界」或者「这个 job 根本不写」，两种都"
+                "不成立（不写的 job 不该有发布区间）" % (job, tag))
+        if min_ns < 0:
+            raise SystemExit("job %s%s: let_write_min_us 不能为负" % (job, tag))
+        if min_ns > write_ns:
+            raise SystemExit(
+                "job %s%s: let_write_min_us=%.3f > let_write_us=%.3f —— 发布区间"
+                "下端晚于上端，区间为空" % (job, tag, min_ns / 1000.0, write_ns / 1000.0))
+        if min_ns > let_ns:
+            raise SystemExit(
+                "job %s%s: let_write_min_us=%.3f 超出 let_us=%.3f —— 下界已经在 let "
+                "之外，那个「发布区间」不可能落在本拍内"
+                % (job, tag, min_ns / 1000.0, let_ns / 1000.0))
+
+
+def _host_tag(host, show):
+    """错误信息里的宿主标注：单宿主模式下不标（历史文案不变，自测按文案断言）。"""
+    return "" if not show else "（宿主 %s）" % host
+
+
+def _host_branch(host):
+    """宿主 → C 预处理条件（None = 无条件，即单宿主/未声明宿主的旧表）。"""
+    mac = _KERNEL_MACRO.get(host)
+    return None if mac is None else mac
+
+
 def mt_jobs_emit(plan, args):
     """plan.groups 的时序字段 → struct plc_let_job[] 头文件。
 
@@ -71,6 +173,22 @@ def mt_jobs_emit(plan, args):
     meta = plan.get("meta") or {}
     default_period_us = meta.get("period_us")
     flags_map = {"strict": "0", "skip_missed": "PLC_LET_SKIP_MISSED"}
+
+    # 宿主口径（M4 的缺口）：meta.hosts 不写 = 旧表，窗口是单值、只对一个宿主
+    # 成立，生成器不追问（历史兼容）；写了就必须覆盖窗口涉及的每个宿主。
+    hosts = meta.get("hosts")
+    if hosts:
+        if not isinstance(hosts, list) or not hosts:
+            raise SystemExit("plan.meta.hosts 必须是非空数组")
+        unknown = [h for h in hosts if h not in WINDOW_HOSTS]
+        if unknown:
+            raise SystemExit("plan.meta.hosts 里有未知宿主 %s（可选 %s）"
+                             % (unknown, list(WINDOW_HOSTS)))
+        if len(set(hosts)) != len(hosts):
+            raise SystemExit("plan.meta.hosts 有重复：%s" % hosts)
+    else:
+        hosts = None
+    multi_host = bool(hosts) and len(hosts) > 1
 
     rows = []
     seen = set()
@@ -127,32 +245,18 @@ def mt_jobs_emit(plan, args):
         # 前发出（两项都是上界，早完成合法），且读窗不晚于写窗（read <= write）。
         # 不加这两项时运行期只做顺序检查（计数器），"同拍先读后写"就仍然只是
         # 任务体的语句顺序。
-        read_us = g.get("let_read_us", 0)
-        write_us = g.get("let_write_us", 0)
-        read_ns = int(round(float(read_us) * 1000.0))
-        write_ns = int(round(float(write_us) * 1000.0))
-        if (g.get("let_read_us") is None) != (g.get("let_write_us") is None):
+        hv = hosts or ["userspace"]     # 单宿主模式用占位名，只为统一数据结构
+        read_us_map = _host_values(g, "let_read_us", job, hv)
+        write_us_map = _host_values(g, "let_write_us", job, hv)
+        if (read_us_map is None) != (write_us_map is None):
             raise SystemExit(
                 "job %s: let_read_us 与 let_write_us 必须成对声明（只给一半时"
                 "另一半是「未声明」还是「零」说不清，读窗写窗的先后就没法判）"
                 % job)
-        if read_ns or write_ns:
-            if let_ns == 0:
-                raise SystemExit(
-                    "job %s: 声明了读写窗但 let_us=0 —— 没有 let 预算就没有"
-                    "「窗口」可言（窗口是 let 内的划分）" % job)
-            if read_ns < 0 or write_ns < 0:
-                raise SystemExit("job %s: 读写窗不能为负" % job)
-            if write_ns and read_ns > write_ns:
-                raise SystemExit(
-                    "job %s: let_read_us=%r > let_write_us=%r —— 读窗晚于写窗，"
-                    "「同一拍先读后写」的契约不成立（读会看到本拍刚写的值）"
-                    % (job, read_us, write_us))
-            if write_ns > let_ns:
-                raise SystemExit(
-                    "job %s: let_write_us=%r 超出 let_us=%r —— 写发生在 let 之外，"
-                    "提交时刻就落到下一拍了，数据年龄语义随之改变"
-                    % (job, write_us, let_us))
+        read_ns = {h: 0 if read_us_map is None else int(round(read_us_map[h] * 1000.0))
+                   for h in hv}
+        write_ns = {h: 0 if write_us_map is None else int(round(write_us_map[h] * 1000.0))
+                    for h in hv}
 
         # ---- 发布区间下界（M6）---------------------------------------------
         # 写发出偏移 w 的区间是 [let_write_min_ns, let_write_ns]。上界这一侧
@@ -161,35 +265,24 @@ def mt_jobs_emit(plan, args):
         #   把上界代进去是把上界放松 (let − let_write)，方向正好错。
         # 所以 w 的下界必须显式声明，否则上界里那个减项只能取运行时实测值
         # （M5b 的做法：要跑起来才有、随观测时长漂、审计必须带 trace）。
-        min_us = g.get("let_write_min_us")
-        min_ns = 0
-        if write_ns and min_us is None:
+        min_us_map = _host_values(g, "let_write_min_us", job, hv)
+        min_ns = {h: None for h in hv} if min_us_map is None else \
+                 {h: int(round(min_us_map[h] * 1000.0)) for h in hv}
+        if min_us_map is None:
             # 与 M3 的 let_us=0 同一条纪律：会改变判据的缺省值必须显式表态。
             # "没写"和"写 0"在 C 结构里是同一个值，但含义差得远 ——
             # 前者是"忘了"，后者是"我承诺的下界只有 release 本身（trivial）"。
             # 允许后者（写 0.0），但必须由人写出来。
-            raise SystemExit(
-                "job %s 声明了 let_write_us=%r 但没有 let_write_min_us —— "
-                "发布区间的下界必须显式给出（只承诺 w ≥ 0 也要写 0.0）："
-                "年龄上界靠它收紧，缺省值会让「忘了填」和「故意填 0」看起来一样"
-                % (job, write_us))
-        if min_us is not None:
-            min_ns = int(round(float(min_us) * 1000.0))
-            if not write_ns:
-                raise SystemExit(
-                    "job %s: 声明了 let_write_min_us=%r 却没声明 let_write_us —— "
-                    "那是「发布区间没有上界」或者「这个 job 根本不写」，两种都"
-                    "不成立（不写的 job 不该有发布区间）" % (job, min_us))
-            if min_ns < 0:
-                raise SystemExit("job %s: let_write_min_us 不能为负" % job)
-            if min_ns > write_ns:
-                raise SystemExit(
-                    "job %s: let_write_min_us=%r > let_write_us=%r —— 发布区间"
-                    "下端晚于上端，区间为空" % (job, min_us, write_us))
-            if min_ns > let_ns:
-                raise SystemExit(
-                    "job %s: let_write_min_us=%r 超出 let_us=%r —— 下界已经在 let "
-                    "之外，那个「发布区间」不可能落在本拍内" % (job, min_us, let_us))
+            for h in hv:
+                if write_ns[h]:
+                    raise SystemExit(
+                        "job %s%s 声明了 let_write_us=%.3f 但没有 let_write_min_us —— "
+                        "发布区间的下界必须显式给出（只承诺 w ≥ 0 也要写 0.0）："
+                        "年龄上界靠它收紧，缺省值会让「忘了填」和「故意填 0」看起来一样"
+                        % (job, _host_tag(h, multi_host), write_ns[h] / 1000.0))
+        for h in hv:
+            _check_windows(job, h if multi_host else None, let_ns,
+                           read_ns[h], write_ns[h], min_ns[h])
 
         if prio is None:
             raise SystemExit("job %s 缺 prio（RM 自检需要数值，不能只给宏名）" % job)
@@ -204,6 +297,7 @@ def mt_jobs_emit(plan, args):
             "phase_ns": phase_ns, "let_ns": let_ns, "prio": int(prio),
             "prio_macro": prio_macro, "flag": flags_map[flags],
             "read_ns": read_ns, "write_ns": write_ns, "write_min_ns": min_ns,
+            "hosts": list(hv),
         })
 
     # RM 自检：周期短的 prio 必须严格更大。相等也不放过 —— 同拍就绪时
@@ -267,22 +361,56 @@ def mt_jobs_emit(plan, args):
     A('#error "job 表与 %s 不一致：生成器产 %d 个，头文件声明别的值"' % (count_macro, n))
     A("#endif")
     A("")
-    A("static const struct plc_let_job %s[%s] = {" % (args.mt_jobs_array, count_macro))
-    for r in rows:
-        A("\t{")
-        A('\t\t.name = "%s",' % r["job"])
-        A("\t\t.fn = %s," % r["task"])
-        A("\t\t.ctx = NULL,")
-        A("\t\t.period_ns = %dULL," % r["period_ns"])
-        A("\t\t.phase_ns = %dULL," % r["phase_ns"])
-        A("\t\t.let_ns = %dULL," % r["let_ns"])
-        A("\t\t.let_read_ns = %dULL," % r["read_ns"])
-        A("\t\t.let_write_ns = %dULL," % r["write_ns"])
-        A("\t\t.let_write_min_ns = %dULL," % r["write_min_ns"])
-        A("\t\t.prio = %s," % r["prio_macro"])
-        A("\t\t.flags = %s," % r["flag"])
-        A("\t},")
-    A("};")
+
+    def _emit_table(host):
+        def val(r, key):
+            got = r[key][host]
+            return 0 if got is None else got
+        A("static const struct plc_let_job %s[%s] = {" % (args.mt_jobs_array, count_macro))
+        for r in rows:
+            A("\t{")
+            A('\t\t.name = "%s",' % r["job"])
+            A("\t\t.fn = %s," % r["task"])
+            A("\t\t.ctx = NULL,")
+            A("\t\t.period_ns = %dULL," % r["period_ns"])
+            A("\t\t.phase_ns = %dULL," % r["phase_ns"])
+            A("\t\t.let_ns = %dULL," % r["let_ns"])
+            A("\t\t.let_read_ns = %dULL," % val(r, "read_ns"))
+            A("\t\t.let_write_ns = %dULL," % val(r, "write_ns"))
+            A("\t\t.let_write_min_ns = %dULL," % val(r, "write_min_ns"))
+            A("\t\t.prio = %s," % r["prio_macro"])
+            A("\t\t.flags = %s," % r["flag"])
+            A("\t},")
+        A("};")
+
+    if multi_host:
+        A("/* 宿主口径（M4 的缺口）")
+        A(" * ----------------")
+        A(" * 读/写窗是**相对 release 的端到端偏移**：里面含着该宿主的派发/唤醒")
+        A(" * 延迟，所以同一个数不可能对两个宿主同时成立。M4 只声明了用户态臂的")
+        A(" * 实测值（读 100 µs），套到融合臂上 read_late=32511/36404（89%）、")
+        A(" * 实测最长 3381 µs —— 而汇总行照样打「违约 0」，因为判据套错了宿主。")
+        A(" *")
+        A(" * 这里按 __KERNEL__ 选表：内核模块由编译器无条件定义该宏，用户态臂")
+        A(" * 是普通进程不带它，所以「选错表」在编译期就不可能发生，不需要各构建")
+        A(" * 脚本记得加 -D（忘记加就是又一类静默错）。")
+        A(" *")
+        A(" * 声明覆盖的宿主：%s" % ", ".join(hosts))
+        A(" * 两个分支除窗口三项外逐字相同 —— 这正是「宿主相关的只有窗口」这个断言")
+        A(" * 的可 diff 形式。")
+        A(" */")
+        A('#define MT_JOBS_HOSTS_DECLARED "%s"' % ", ".join(hosts))
+        A("#if defined(__KERNEL__)")
+        A('#define MT_JOBS_ACTIVE_HOST "linux_kernel"')
+        _emit_table("linux_kernel")
+        A("#else")
+        A('#define MT_JOBS_ACTIVE_HOST "userspace"')
+        _emit_table("userspace")
+        A("#endif /* 宿主分支 */")
+    else:
+        A('#define MT_JOBS_HOSTS_DECLARED "%s"' % (hosts[0] if hosts else "single"))
+        A('#define MT_JOBS_ACTIVE_HOST "%s"' % (hosts[0] if hosts else "single"))
+        _emit_table(hv[0])
     A("")
     A("/* 生成物身份：insmod 后 dmesg 打印、strings 可查。")
     A(" * FORCE_REBUILD_KERNEL_O 静默复用过陈旧 .o 时，这里不会出现新 sha ——")

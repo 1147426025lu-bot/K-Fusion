@@ -56,6 +56,22 @@ const char *plc_let_current_job(void)
 	return plc_let_s_current_job;
 }
 
+/* 偏移 → 粗分桶（M4b）。桶边界是 µs 级常量，只为回答"典型多远、尾部多远"，
+ * 不参与任何判定 —— 判定仍然是 read_late / write_late 的计数。 */
+static unsigned plc_let_off_bucket(int64_t off_ns)
+{
+	static const int64_t edges_us[7] = {50, 100, 200, 500, 1000, 2000, 4000};
+	int64_t us = off_ns / 1000;
+	unsigned i;
+
+	if (us < 0)
+		us = 0;
+	for (i = 0; i < 7; i++)
+		if (us < edges_us[i])
+			return i;
+	return 7;
+}
+
 void plc_let_phase_mark_at(unsigned kind, int64_t now_ns)
 {
 	struct plc_let_job_state *js = plc_let_s_cur_state;
@@ -67,6 +83,7 @@ void plc_let_phase_mark_at(unsigned kind, int64_t now_ns)
 		if (!plc_let_s_phase_first_write)
 			plc_let_s_phase_first_write = plc_let_s_phase_seq;
 		if (js) {
+			js->stats.write_off_hist[plc_let_off_bucket(off)]++;
 			if (off > js->win_write_off_max_ns)
 				js->win_write_off_max_ns = off;
 			/* 最早一次写发出（M5b）：M6 起只作对照，不再参与判定。
@@ -91,6 +108,7 @@ void plc_let_phase_mark_at(unsigned kind, int64_t now_ns)
 		plc_let_s_phase_reads++;
 		plc_let_s_phase_last_read = plc_let_s_phase_seq;
 		if (js) {
+			js->stats.read_off_hist[plc_let_off_bucket(off)]++;
 			if (off > js->win_read_off_max_ns)
 				js->win_read_off_max_ns = off;
 			if (js->desc->let_read_ns && off > (int64_t)js->desc->let_read_ns)

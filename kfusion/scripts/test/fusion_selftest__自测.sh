@@ -968,7 +968,8 @@ import io, json, sys
 d = json.load(io.open(sys.argv[1], encoding="utf-8"))
 for g in d["groups"]:
     if g.get("job") == "pid_control":
-        g["let_read_us"], g["let_write_us"] = 300, 200
+        g["let_read_us"] = {"userspace": 300, "linux_kernel": 300}
+        g["let_write_us"] = {"userspace": 200, "linux_kernel": 200}
 json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PYEOF
 expect_rc "读窗晚于写窗 ⇒ 拒" 1 \
@@ -1008,7 +1009,7 @@ import io, json, sys
 d = json.load(io.open(sys.argv[1], encoding="utf-8"))
 for g in d["groups"]:
     if g.get("job") == "pid_control":
-        g["let_write_us"] = 9000   # let 是 5000
+        g["let_write_us"] = {"userspace": 9000, "linux_kernel": 9000}   # let 是 5000
 json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
 PYEOF
 expect_rc "let_write_us > let_us ⇒ 拒" 1 \
@@ -1201,15 +1202,15 @@ expect_grep "汇总行报 write_early" "$(cat "$LETC")" "win_write_early=%llu"
 
 # ② plan：生产者必须给下界，非生产者不许给
 expect_grep "两个生产者都声明了发布下界" "$(cat "$MT_PLAN")" \
-    '"let_write_min_us": 5'
-# 只数 job 里的赋值：meta.pub_note 也含这个键名，数全文件会多 1
-if [ "$(grep -c '\"let_write_min_us\": 5' "$MT_PLAN")" = 2 ]; then
+    '"let_write_min_us": {'
+# 只数 job 里的赋值：meta.pub_note 也含这个键名（后面跟的是空格不是冒号花括号）
+if [ "$(grep -c '\"let_write_min_us\": {' "$MT_PLAN")" = 2 ]; then
     ok "只有两个写者声明下界（不写的 job 不许有区间）"
 else
-    bad "声明下界的 job 数不对：$(grep -c '\"let_write_min_us\": 5' "$MT_PLAN")"
+    bad "声明下界的 job 数不对：$(grep -c '\"let_write_min_us\": {' "$MT_PLAN")"
 fi
-expect_grep "生成表里落到 5000 ns" "$(cat "$MT_HDR")" \
-    ".let_write_min_ns = 5000ULL,"
+expect_grep "生成表里两个宿主各落到自己的值" "$(cat "$MT_HDR")" \
+    ".let_write_min_ns = 105000ULL," ".let_write_min_ns = 5000ULL,"
 
 # ③ 生成期四条拒绝 —— 真跑生成器，不靠 grep
 "$PY" - "$MT_PLAN" "$TMP" "$CODEGEN" >"$TMP/pub_probe.out" <<'PYEOF'
@@ -1231,10 +1232,20 @@ def probe(tag, mut, expect_rc, want=None):
     okmsg = (want is None) or (want in msg)
     print("%s|%s|%d|%s" % (tag, "OK" if (okrc and okmsg) else "BAD",
                            r.returncode, msg.splitlines()[-1][:100] if msg else ""))
-probe("no_min",     lambda g: g.pop("let_write_min_us"),        1, "必须显式给出")
-probe("gt_max",     lambda g: g.update(let_write_min_us=600),   1, "区间为空")
-probe("no_max",     lambda g: g.update(let_write_us=0),         1, "没有上界")
-probe("zero_ok",    lambda g: g.update(let_write_min_us=0),     0)
+def setmin(v):
+    return lambda g: g.update(let_write_min_us={"userspace": v,
+                                                "linux_kernel": v})
+probe("no_min",      lambda g: g.pop("let_write_min_us"),  1, "必须显式给出")
+probe("gt_max",      setmin(600),                          1, "区间为空")
+probe("no_max",      lambda g: g.update(let_write_us={"userspace": 0,
+                                                      "linux_kernel": 0}),
+                                                       1, "没有上界")
+probe("zero_ok",     setmin(0),                            0)
+# 多宿主禁止单值：这是 M4 假绿的语法形态，必须生成期就死
+probe("scalar_multi", lambda g: g.update(let_write_min_us=5), 1, "是单值")
+# 部分声明比不声明更危险：缺的那个宿主会静默借用别人的实测
+probe("miss_host",    lambda g: g.update(
+                          let_write_min_us={"userspace": 5}), 1, "缺宿主")
 PYEOF
 while IFS='|' read -r tag verdict rc msg; do
     if [ "$verdict" = "OK" ]; then ok "生成期：$tag（rc=$rc）"
@@ -1254,6 +1265,111 @@ expect_grep "setup 打印与判据用同一个函数（防两处分叉）" "$(ca
     "mt_age_prod_term_ns(pi, &src)" "mt_age_prod_term_ns(pi, NULL)"
 expect_grep "表可替换（反例臂只能换表，不能换判据）" "$(cat "$SCHED")" \
     "#ifndef MT_JOBS_HEADER" "#include MT_JOBS_HEADER"
+
+echo
+echo "=== 41. 窗口按宿主分治：同一份表不能对两个宿主都成立（M4b） ==="
+
+# ① plan 与生成物：声明了宿主口径，且确实落成两个分支
+expect_grep "plan 声明了覆盖的宿主" "$(cat "$MT_PLAN")" \
+    '"hosts": [' '"userspace",' '"linux_kernel"'
+expect_grep "带窗的 job 按宿主写成对象" "$(cat "$MT_PLAN")" \
+    '"let_read_us": {' '"let_write_us": {'
+expect_grep "声明值绑定观测时长（换时长必须重填）" "$(cat "$MT_PLAN")" \
+    "绑定观测时长 130 s"
+expect_grep "生成表按 __KERNEL__ 选分支（不靠构建脚本记得加 -D）" "$(cat "$MT_HDR")" \
+    "#if defined(__KERNEL__)" \
+    '#define MT_JOBS_ACTIVE_HOST "linux_kernel"' \
+    '#define MT_JOBS_ACTIVE_HOST "userspace"' \
+    "MT_JOBS_HOSTS_DECLARED"
+if [ "$(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR")" = 2 ] &&
+   [ "$(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")" = 2 ]; then
+    ok "两个宿主各用自己的读窗（内核 3400 / 用户态 100 µs）"
+else
+    bad "宿主分支读窗数不对：内核 $(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
+fi
+
+# ② 两个分支除窗口三项与宿主宏外逐字相同 —— "宿主相关的只有窗口"的可 diff 形式。
+#    这条不成立就说明有人把非窗口字段也按宿主分了叉，那是另一种假契约。
+"$PY" - "$MT_HDR" >"$TMP/host_diff.out" <<'PYEOF'
+import re, sys
+txt = open(sys.argv[1], encoding="utf-8").read()
+blocks = re.findall(r"#if defined\(__KERNEL__\)(.*?)#else(.*?)#endif /\* 宿主分支 \*/",
+                    txt, re.S)
+if len(blocks) != 1:
+    print("BAD|没找到宿主分支（找到 %d 个）" % len(blocks))
+    print("BAD|跳过分支对比")
+    sys.exit(0)
+def norm(b):
+    out = []
+    for ln in b.splitlines():
+        if re.search(r"\.let_(read|write|write_min)_ns\s*=", ln):
+            out.append("<win>")
+        elif ln.startswith("#define MT_JOBS_ACTIVE_HOST"):
+            out.append("<host>")
+        else:
+            out.append(ln)
+    return out
+k, u = norm(blocks[0][0]), norm(blocks[0][1])
+if k == u:
+    print("OK|两分支只在窗口与宿主宏上不同（各 %d 行）" % len(k))
+else:
+    print("BAD|两分支还有别的差异（%d vs %d 行）" % (len(k), len(u)))
+    for i, (a, b) in enumerate(zip(k, u)):
+        if a != b:
+            print("BAD|首个差异 @%d：%r | %r" % (i, a.strip(), b.strip()))
+            break
+PYEOF
+while IFS='|' read -r verdict msg; do
+    if [ "$verdict" = "OK" ]; then ok "$msg"; else bad "$msg"; fi
+done <"$TMP/host_diff.out"
+
+# ③ 运行时把"这套数属于哪个宿主"打出来：没有它，89% 和 0% 一样可信
+expect_grep "汇总行自带活跃宿主与声明覆盖" "$(cat "$SCHED")" \
+    "MtWinHost: active=%s declared=%s" "MT_JOBS_ACTIVE_HOST" "MT_JOBS_HOSTS_DECLARED"
+expect_grep "手写表缺宏时兜底（换表做单变量不该被迫改别处）" "$(cat "$SCHED")" \
+    '#define MT_JOBS_ACTIVE_HOST "single"'
+
+# ④ 偏移分布：只报 max 分不清"典型 120 µs + 尾部偶发 3.4 ms"和"一直 3.4 ms"
+expect_grep "统计结构里有读/写偏移分桶" "$(cat "$LETH")" \
+    "uint64_t read_off_hist[8];" "uint64_t write_off_hist[8];"
+expect_grep "分桶在读写标记处真的累加" "$(cat "$LETC")" \
+    "plc_let_off_bucket(off)" "read_off_hist[plc_let_off_bucket" \
+    "write_off_hist[plc_let_off_bucket"
+expect_grep "汇总行打出分桶（典型/尾部分得开）" "$(cat "$SCHED")" \
+    "MtWinHist: job=%s kind=%s" "b=50/100/200/500/1k/2k/4k/inf"
+
+# ⑤ 向后兼容：旧 plan（没有 meta.hosts）仍可生成，且不产生宿主分支
+"$PY" - "$MT_PLAN" "$TMP/mt_legacy.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+d["meta"].pop("hosts", None)
+for g in d["groups"]:                       # 窗口退回单值 = M4 的旧写法
+    for k in ("let_read_us", "let_write_us", "let_write_min_us"):
+        if isinstance(g.get(k), dict):
+            g[k] = g[k]["userspace"]
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "旧 plan（无 meta.hosts）仍可生成" 0 \
+    "$PY" "$CODEGEN" "$TMP/mt_legacy.json" --mt-jobs-out "$TMP/mt_legacy.h"
+if grep -q "#if defined(__KERNEL__)" "$TMP/mt_legacy.h"; then
+    bad "旧 plan 不该产生宿主分支"
+else
+    ok "旧 plan 只有一张表（单宿主口径）"
+fi
+
+# ⑥ 逐宿主判据：一个宿主成立不代表另一个成立
+"$PY" - "$MT_PLAN" "$TMP/mt_host_order.json" <<'PYEOF'
+import io, json, sys
+d = json.load(io.open(sys.argv[1], encoding="utf-8"))
+for g in d["groups"]:
+    if g.get("job") == "pid_control":
+        # 用户态 100/200 合法；把内核侧读窗推到写窗之后
+        g["let_read_us"]["linux_kernel"] = 3600
+json.dump(d, io.open(sys.argv[2], "w", encoding="utf-8"), ensure_ascii=False, indent=2)
+PYEOF
+expect_rc "只在某一个宿主上读窗晚于写窗 ⇒ 拒" 1 \
+    "$PY" "$CODEGEN" "$TMP/mt_host_order.json" --mt-jobs-out "$TMP/mt_host_order.h"
+expect_grep "错误信息点名是哪个宿主" "$(cat "$TMP/out.txt")" "宿主 linux_kernel"
 
 echo
 echo "通过 $PASS / 失败 $FAIL"
