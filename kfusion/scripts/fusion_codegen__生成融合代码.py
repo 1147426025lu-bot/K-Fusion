@@ -122,6 +122,15 @@ def _check_windows(job, host, let_ns, read_ns, write_ns, min_ns):
                 "job %s%s: let_write_us=%.3f 超出 let_us=%.3f —— 写发生在 let 之外，"
                 "提交时刻就落到下一拍了，数据年龄语义随之改变"
                 % (job, tag, write_ns / 1000.0, let_ns / 1000.0))
+        # 读完成期限同样不能落在 let 之外：窗口是 let 内的划分，而且运行时的
+        # mt_dep_check_config 会以「窗口超出 let」拒启 —— 生成期先拒，别把
+        # 一次必然失败的启动留到板上（这条是 M4b 在板上被拦出来才补的：
+        # watchdog 的 let=2000，却按实测**最长**读偏移声明了 3400）。
+        if read_ns > let_ns:
+            raise SystemExit(
+                "job %s%s: let_read_us=%.3f 超出 let_us=%.3f —— 读完成期限落在 let "
+                "之外：要么窗口写错了（拿实测尾部当典型），要么这个 job 的 let "
+                "预算本身不够" % (job, tag, read_ns / 1000.0, let_ns / 1000.0))
     if min_ns is not None:
         if not write_ns:
             raise SystemExit(

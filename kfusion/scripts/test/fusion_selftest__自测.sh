@@ -1287,11 +1287,11 @@ expect_grep "两个宿主各自定义身份（少一个就链接失败）" "$(ca
     "const int mt_jobs_host_is_kernel = 1;"
 expect_grep "用户态桩定义 0" "$(cat "$PUSPACE")" \
     "const int mt_jobs_host_is_kernel = 0;"
-if [ "$(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR")" = 2 ] &&
+if [ "$(grep -c '\.let_read_ns = 200000ULL,' "$MT_HDR")" = 2 ] &&
    [ "$(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")" = 2 ]; then
-    ok "两个宿主各用自己的读窗（内核 3400 / 用户态 100 µs）"
+    ok "两个宿主各用自己的读窗（内核 200 / 用户态 100 µs）"
 else
-    bad "宿主表的读窗数不对：内核 $(grep -c '\.let_read_ns = 3400000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
+    bad "宿主表的读窗数不对：内核 $(grep -c '\.let_read_ns = 200000ULL,' "$MT_HDR") / 用户态 $(grep -c '\.let_read_ns = 100000ULL,' "$MT_HDR")"
 fi
 
 # ② 两张表除窗口三项外逐字相同 —— "宿主相关的只有窗口"的可 diff 形式。

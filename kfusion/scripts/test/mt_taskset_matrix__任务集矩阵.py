@@ -137,6 +137,14 @@ def variants(base):
     d["groups"][1]["let_us"] = d["groups"][1]["period_us"] + 1
     out.append(("let_gt_period", d, 1, "必须在"))
 
+    # 读窗落在 let 之外：M4b 在板上被运行时的 mt_dep_check_config 拦出来才补的
+    # 生成期拒绝（watchdog 的 let=2000，却按实测最长读偏移声明了 3400）
+    d = fresh()
+    for g in d["groups"]:
+        if g["job"] == "watchdog":
+            g["let_read_us"] = {"userspace": 100, "linux_kernel": 3000}
+    out.append(("read_gt_let", d, 1, "超出 let"))
+
     d = fresh()
     d["groups"][1]["release_phase_us"] = d["groups"][1]["period_us"]
     out.append(("phase_ge_period", d, 1, "release_phase_us"))
