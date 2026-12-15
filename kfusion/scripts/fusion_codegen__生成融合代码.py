@@ -479,6 +479,10 @@ def main():
     # 与上面的「驱动」出口互斥：同一份 plan，这里只读 groups 的时序字段，
     # 生成 struct plc_let_job[] 的头文件。这样「编译器 → 内核多任务」是
     # plan → 生成头 → ignite → .ko 一条链，而不是靠手抄表。
+    ap.add_argument("--mt-irq-out", metavar="DIR",
+                    help="生成 W5 硬中断读写模块和同槽线程对照（独立 Kbuild 目录）")
+    ap.add_argument("--mt-commit-us", type=int, default=50,
+                    help="W5 输出相对释放点的提交偏移，默认 50 us")
     ap.add_argument("--mt-jobs-out", default=None,
                     help="从 plan 生成 struct plc_let_job[] 头文件到此路径后退出")
     ap.add_argument("--mt-jobs-check", default=None,
@@ -538,6 +542,20 @@ def main():
     if not groups:
         raise SystemExit("plan 里没有 groups")
 
+    if args.mt_irq_out:
+        if args.mt_jobs_out or args.mt_jobs_check or args.out or args.require_verified:
+            ap.error("--mt-irq-out 是独立输出模式")
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+        from backend.synthesis.mt_irq import emit
+        with TemporaryDirectory() as tmp:
+            args.mt_jobs_out = str(Path(tmp) / "jobs.h")
+            if mt_jobs_emit(plan, args):
+                return 1
+            emit(plan, Path(args.plan).resolve().parent, Path(args.mt_jobs_out),
+                 Path(args.mt_irq_out), args.mt_commit_us)
+        return 0
     if args.mt_jobs_out or args.mt_jobs_check:
         return mt_jobs_emit(plan, args)
     if not args.out or not args.stage_source:
