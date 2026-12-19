@@ -1,0 +1,45 @@
+{
+  "version": 1,
+  "meta": {
+    "kind": "mt_jobs",
+    "platform": "linux_kernel",
+    "period_us": 10000
+  },
+  "block": {
+    "bytes": 4096,
+    "policy": "irq_ref",
+    "signal": "signal.h"
+  },
+  "groups": [
+    {
+      "job": "source",
+      "task": "point",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 3,
+      "hold_us": 0,
+      "prio_macro": "MT_PRIO_SOURCE"
+    },
+    {
+      "job": "detector",
+      "task": "detect",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 2,
+      "hold_us": 0,
+      "prio_macro": "MT_PRIO_DETECTOR"
+    },
+    {
+      "job": "logger",
+      "task": "log_wave",
+      "period_us": 50000,
+      "let_us": 50000,
+      "release_phase_us": 0,
+      "prio": 1,
+      "hold_us": 40000,
+      "prio_macro": "MT_PRIO_LOGGER"
+    }
+  ]
+}

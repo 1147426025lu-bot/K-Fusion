@@ -1,0 +1,150 @@
+// SPDX-License-Identifier: GPL-2.0
+#include <linux/module.h>
+#include <linux/kthread.h>
+#include <linux/hrtimer.h>
+#include <linux/debugfs.h>
+#include <linux/seq_file.h>
+#include <linux/vmalloc.h>
+#include <linux/sched.h>
+#include <linux/cpu.h>
+#include <linux/hardirq.h>
+#include "layout.h"
+static unsigned int frames=200;
+module_param(frames,uint,0444);
+static struct hrtimer timer;
+static struct task_struct *thread;
+static struct dentry *root;
+struct row { u64 target,start,write,read,end; int hard,cpu,slot,hold; };
+static struct row *rows;
+static u16 *mem,*bank[POOL],*bus,*view[READERS];
+static int next,live=-1;
+static int owner[READERS];
+static unsigned int version[READERS];
+static unsigned int fired,processed,checked,slowchecks,bad,hits;
+static bool finished,halt;
+static unsigned int budget_fail_frame;
+static u64 max_irq_copy_ns, budget_fail_elapsed_ns;
+static u64 epoch;
+#include "signal.h"
+static __maybe_unused bool copy_with_budget(void *dest,const void *src,u64 started)
+{
+ size_t off;
+ for(off=0;off<bytes;off+=COPY_CHUNK_BYTES){
+  size_t count=min_t(size_t,COPY_CHUNK_BYTES,bytes-off);
+  if(ktime_get_ns()-started > IRQ_COPY_BUDGET_NS)
+   return false;
+  memcpy((u8 *)dest+off,(const u8 *)src+off,count);
+ }
+ return ktime_get_ns()-started <= IRQ_COPY_BUDGET_NS;
+}
+#include "block_io.h"
+static enum hrtimer_restart tick(struct hrtimer *tm)
+{
+ unsigned int t=READ_ONCE(fired)+1;
+ struct row *r=&rows[t-1];
+ r->start=ktime_get_ns();
+ r->target=epoch+(t-1)*PERIOD;
+ if(smp_load_acquire(&processed)!=t-1 || r->start>=r->target+PERIOD){
+  WRITE_ONCE(halt,true);wake_up_process(thread);return HRTIMER_NORESTART;
+ }
+ if(mode){
+  bool exchanged=exchange(t);
+  if (mode==1){
+   u64 elapsed=ktime_get_ns()-r->start;
+   max_irq_copy_ns=max(max_irq_copy_ns,elapsed);
+   if(!exchanged || elapsed > IRQ_COPY_BUDGET_NS){
+    budget_fail_frame=t;
+    budget_fail_elapsed_ns=elapsed;
+    WRITE_ONCE(halt,true);
+    wake_up_process(thread);
+    return HRTIMER_NORESTART;
+   }
+  }
+ }
+ smp_store_release(&fired,t);
+ wake_up_process(thread);
+ if(t<frames) hrtimer_set_expires(tm,ns_to_ktime(epoch+t*PERIOD));
+ r->end=ktime_get_ns();
+ return t<frames?HRTIMER_RESTART:HRTIMER_NORESTART;
+}
+static int worker(void *arg)
+{
+ unsigned int t=0;
+ sched_set_fifo(current);
+ if(!prepare(1))return -EINVAL;
+ epoch=ktime_get_ns()+50000000;
+ hrtimer_start(&timer,ns_to_ktime(epoch),HRTIMER_MODE_ABS_PINNED_HARD);
+ for(;;){
+  set_current_state(TASK_INTERRUPTIBLE);
+  if(!kthread_should_stop() && t==smp_load_acquire(&fired) && !READ_ONCE(halt)) schedule();
+  __set_current_state(TASK_RUNNING);
+  if(kthread_should_stop())return 0;
+  if(READ_ONCE(halt))break;
+  if(t==smp_load_acquire(&fired))continue;
+  t++;
+  if(!mode && !exchange(t)){WRITE_ONCE(halt,true);break;}
+  consume(t,t==frames);
+  if(t==frames){
+   smp_store_release(&processed,t); break;
+  }
+  if(!prepare(t+1)){WRITE_ONCE(halt,true);break;}
+  smp_store_release(&processed,t);
+ }
+ smp_store_release(&finished,true);
+ for(;;){
+  set_current_state(TASK_INTERRUPTIBLE);
+  if(kthread_should_stop())break;
+  schedule();
+ }
+ __set_current_state(TASK_RUNNING);
+ return 0;
+}
+static int report_show(struct seq_file *s,void *v)
+{
+ unsigned int i;
+ if(!smp_load_acquire(&finished)){seq_puts(s,"running\n");return 0;}
+ seq_printf(s,"mode=%u bytes=%u n=%u slow=%u bad=%u peaks=%u halt=%d\n",mode,bytes,checked,slowchecks,bad,hits,halt);
+ for(i=0;i<checked;i++){
+  struct row *r=&rows[i];
+  seq_printf(s,"%llu %llu %llu %llu %llu %d %d %d %d\n",r->target,r->start,r->write,r->read,r->end,r->hard,r->cpu,r->slot,r->hold);
+ }
+ return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(report);
+static int budget_show(struct seq_file *s,void *v)
+{
+ if(!smp_load_acquire(&finished)){seq_puts(s,"running\n");return 0;}
+ seq_printf(s,"budget_ns=%llu max_elapsed_ns=%llu over=%d frame=%u failed_elapsed_ns=%llu delivered=%u\n",
+            IRQ_COPY_BUDGET_NS,max_irq_copy_ns,!!budget_fail_frame,budget_fail_frame,budget_fail_elapsed_ns,fired);
+ return 0;
+}
+DEFINE_SHOW_ATTRIBUTE(budget);
+static int __init init_wave(void)
+{
+ int i;
+ if(!frames || frames>3000 || !cpu_online(3))return -EINVAL;
+ mem=vzalloc((size_t)ALLOC_BLOCKS*bytes);rows=vzalloc(frames*sizeof(*rows));
+ if(!mem || !rows)goto fail;
+ for(i=0;i<POOL;i++)bank[i]=mem+i*(bytes/2);
+ for(i=0;i<READERS;i++)owner[i]=-1;
+ root=debugfs_create_dir("kf_wave",NULL);
+ if(IS_ERR_OR_NULL(root))goto fail;
+ if(IS_ERR_OR_NULL(debugfs_create_file("report",0400,root,NULL,&report_fops)) ||
+    IS_ERR_OR_NULL(debugfs_create_file("budget",0400,root,NULL,&budget_fops)))goto rm;
+ hrtimer_init(&timer,CLOCK_MONOTONIC,HRTIMER_MODE_ABS_PINNED_HARD);
+ timer.function=tick;
+ thread=kthread_create(worker,NULL,"kf_wave_worker");
+ if(IS_ERR(thread))goto rm;
+ kthread_bind(thread,3);wake_up_process(thread);return 0;
+rm: debugfs_remove_recursive(root);
+fail: vfree(rows);vfree(mem);return -ENOMEM;
+}
+static void __exit exit_wave(void)
+{
+ debugfs_remove_recursive(root);
+ hrtimer_cancel(&timer);kthread_stop(thread);hrtimer_cancel(&timer);
+ vfree(rows);vfree(mem);
+}
+module_init(init_wave);module_exit(exit_wave);
+MODULE_LICENSE("GPL");
+

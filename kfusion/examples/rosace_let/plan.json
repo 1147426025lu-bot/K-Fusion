@@ -1,0 +1,336 @@
+{
+  "version": 1,
+  "meta": {
+    "kind": "mt_jobs",
+    "platform": "linux_kernel",
+    "period_us": 5000
+  },
+  "groups": [
+    {
+      "job": "engine",
+      "task": "vEngine_job",
+      "period_us": 5000,
+      "let_us": 5000,
+      "release_phase_us": 0,
+      "prio": 3,
+      "prio_macro": "MT_PRIO_ENGINE"
+    },
+    {
+      "job": "elevator",
+      "task": "vElevator_job",
+      "period_us": 5000,
+      "let_us": 5000,
+      "release_phase_us": 0,
+      "prio": 3,
+      "prio_macro": "MT_PRIO_ELEVATOR"
+    },
+    {
+      "job": "aircraft_dynamics",
+      "task": "vAircraft_dynamics_job",
+      "period_us": 5000,
+      "let_us": 5000,
+      "release_phase_us": 0,
+      "prio": 3,
+      "prio_macro": "MT_PRIO_AIRCRAFT_DYNAMICS"
+    },
+    {
+      "job": "h_filter_100",
+      "task": "vH_filter_100_job",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 2,
+      "prio_macro": "MT_PRIO_H_FILTER_100"
+    },
+    {
+      "job": "az_filter_100",
+      "task": "vAz_filter_100_job",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 2,
+      "prio_macro": "MT_PRIO_AZ_FILTER_100"
+    },
+    {
+      "job": "vz_filter_100",
+      "task": "vVz_filter_100_job",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 2,
+      "prio_macro": "MT_PRIO_VZ_FILTER_100"
+    },
+    {
+      "job": "q_filter_100",
+      "task": "vQ_filter_100_job",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 2,
+      "prio_macro": "MT_PRIO_Q_FILTER_100"
+    },
+    {
+      "job": "va_filter_100",
+      "task": "vVa_filter_100_job",
+      "period_us": 10000,
+      "let_us": 10000,
+      "release_phase_us": 0,
+      "prio": 2,
+      "prio_macro": "MT_PRIO_VA_FILTER_100"
+    },
+    {
+      "job": "va_control_50",
+      "task": "vVa_control_50_job",
+      "period_us": 20000,
+      "let_us": 20000,
+      "release_phase_us": 0,
+      "prio": 1,
+      "prio_macro": "MT_PRIO_VA_CONTROL_50"
+    },
+    {
+      "job": "altitute_hold_50",
+      "task": "vAltitute_hold_50_job",
+      "period_us": 20000,
+      "let_us": 20000,
+      "release_phase_us": 0,
+      "prio": 1,
+      "prio_macro": "MT_PRIO_ALTITUTE_HOLD_50"
+    },
+    {
+      "job": "vz_control_200",
+      "task": "vVz_control_200_job",
+      "period_us": 20000,
+      "let_us": 20000,
+      "release_phase_us": 0,
+      "prio": 1,
+      "prio_macro": "MT_PRIO_VZ_CONTROL_200"
+    }
+  ],
+  "rosace": {
+    "labels": [
+      "h",
+      "az",
+      "vz",
+      "q",
+      "va",
+      "hf",
+      "azf",
+      "vzf",
+      "qf",
+      "vaf",
+      "vz_c",
+      "h_c",
+      "va_c",
+      "delta_thc",
+      "delta_ec",
+      "t",
+      "delta_e"
+    ],
+    "edges": [
+      [
+        "Read",
+        "h_filter_100",
+        "h",
+        "h_filter_100_input.h"
+      ],
+      [
+        "Write",
+        "h_filter_100",
+        "hf",
+        "h_filter_100_output.hf"
+      ],
+      [
+        "Read",
+        "az_filter_100",
+        "az",
+        "az_filter_100_input.az"
+      ],
+      [
+        "Write",
+        "az_filter_100",
+        "azf",
+        "az_filter_100_output.azf"
+      ],
+      [
+        "Read",
+        "vz_filter_100",
+        "vz",
+        "vz_filter_100_input.vz"
+      ],
+      [
+        "Write",
+        "vz_filter_100",
+        "vzf",
+        "vz_filter_100_output.vzf"
+      ],
+      [
+        "Read",
+        "q_filter_100",
+        "q",
+        "q_filter_100_input.q"
+      ],
+      [
+        "Write",
+        "q_filter_100",
+        "qf",
+        "q_filter_100_output.qf"
+      ],
+      [
+        "Read",
+        "va_filter_100",
+        "va",
+        "va_filter_100_input.va"
+      ],
+      [
+        "Write",
+        "va_filter_100",
+        "vaf",
+        "va_filter_100_output.vaf"
+      ],
+      [
+        "Read",
+        "va_control_50",
+        "va_c",
+        "va_control_50_input.va_c"
+      ],
+      [
+        "Read",
+        "va_control_50",
+        "vaf",
+        "va_control_50_input.vaf"
+      ],
+      [
+        "Read",
+        "va_control_50",
+        "vzf",
+        "va_control_50_input.vzf"
+      ],
+      [
+        "Read",
+        "va_control_50",
+        "qf",
+        "va_control_50_input.qf"
+      ],
+      [
+        "Write",
+        "va_control_50",
+        "delta_thc",
+        "va_control_50_output.delta_thc"
+      ],
+      [
+        "Read",
+        "altitute_hold_50",
+        "hf",
+        "altitute_hold_50_input.hf"
+      ],
+      [
+        "Read",
+        "altitute_hold_50",
+        "h_c",
+        "altitute_hold_50_input.h_c"
+      ],
+      [
+        "Write",
+        "altitute_hold_50",
+        "vz_c",
+        "altitute_hold_50_output.vz_c"
+      ],
+      [
+        "Read",
+        "vz_control_200",
+        "vzf",
+        "vz_control_200_input.vzf"
+      ],
+      [
+        "Read",
+        "vz_control_200",
+        "vz_c",
+        "vz_control_200_input.vz_c"
+      ],
+      [
+        "Read",
+        "vz_control_200",
+        "qf",
+        "vz_control_200_input.qf"
+      ],
+      [
+        "Read",
+        "vz_control_200",
+        "azf",
+        "vz_control_200_input.azf"
+      ],
+      [
+        "Write",
+        "vz_control_200",
+        "delta_ec",
+        "vz_control_200_output.delta_ec"
+      ],
+      [
+        "Read",
+        "engine",
+        "delta_thc",
+        "engine_input.delta_thc"
+      ],
+      [
+        "Write",
+        "engine",
+        "t",
+        "engine_output.t"
+      ],
+      [
+        "Read",
+        "elevator",
+        "delta_ec",
+        "elevator_input.delta_ec"
+      ],
+      [
+        "Write",
+        "elevator",
+        "delta_e",
+        "elevator_output.delta_e"
+      ],
+      [
+        "Read",
+        "aircraft_dynamics",
+        "t",
+        "aircraft_dynamics_input.t"
+      ],
+      [
+        "Read",
+        "aircraft_dynamics",
+        "delta_e",
+        "aircraft_dynamics_input.delta_e"
+      ],
+      [
+        "Write",
+        "aircraft_dynamics",
+        "h",
+        "aircraft_dynamics_output.h"
+      ],
+      [
+        "Write",
+        "aircraft_dynamics",
+        "az",
+        "aircraft_dynamics_output.az"
+      ],
+      [
+        "Write",
+        "aircraft_dynamics",
+        "vz",
+        "aircraft_dynamics_output.vz"
+      ],
+      [
+        "Write",
+        "aircraft_dynamics",
+        "q",
+        "aircraft_dynamics_output.q"
+      ],
+      [
+        "Write",
+        "aircraft_dynamics",
+        "va",
+        "aircraft_dynamics_output.va"
+      ]
+    ]
+  }
+}
