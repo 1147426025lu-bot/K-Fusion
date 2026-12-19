@@ -19,7 +19,7 @@ static enum hrtimer_restart tick(struct hrtimer *t)
 {
     u64 now=ktime_get_ns();
     int error = 0;
-    if (unlikely(!in_hardirq() || smp_processor_id()!=3))
+    if (unlikely(!in_hardirq() || smp_processor_id()!=ROSACE_CPU))
         error = -EXDEV;
     else if (unlikely(smp_load_acquire(&s->done)!=step))
         error = -ETIME;
@@ -75,7 +75,7 @@ static ssize_t next_step(struct file *f,char __user *p,size_t len,loff_t *o)
     if (!limit) {
         mode=READ_ONCE(s->mode);
         limit=READ_ONCE(s->done);
-        if (mode>4 || !limit || limit>120001 || raw_smp_processor_id()!=3) {
+        if (mode>4 || !limit || limit>ROSACE_MAX_CYCLES+1 || raw_smp_processor_id()!=ROSACE_CPU) {
             limit=0;
             err=-EINVAL;
             goto out;

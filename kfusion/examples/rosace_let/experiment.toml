@@ -1,0 +1,22 @@
+workload = "rosace"
+plan = "plan.json"
+
+[experiment]
+cycles = 120000
+management_cpu = 0
+orders = [
+    ["B", "E", "A", "D", "C"],
+    ["C", "D", "A", "E", "B"],
+    ["A", "D", "C", "B", "E"],
+]
+
+[pressure]
+lead_seconds = 2
+timeout_seconds = 8
+hackbench_args = ["-T", "-g", "1", "-f", "10", "-l", "200"]
+
+[analysis]
+window_us = 60
+onera_cycles = 120000
+"200" = "bd357ea427ef684391a426d21d9a2c4965ebfc9a14eadbedab6970841abbecaf"
+"120000" = "fec1f4853d8fd172daa7787eb3ad1d049ba77d4e8c43a21c6a606293c871d09e"

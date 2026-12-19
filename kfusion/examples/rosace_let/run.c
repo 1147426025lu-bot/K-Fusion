@@ -14,7 +14,7 @@
 #include <sys/mman.h>
 #include <sys/resource.h>
 #include "exchange.h"
-struct record { __u64 due,irq,begin,pub,cap,finish,values[17]; };
+#include "trace_abi.h"
 static struct record *trace;
 static struct bus *b;
 static sem_t released;
@@ -140,11 +140,11 @@ static const char *boundary_failure(int error){
 int main(int argc,char **argv){
     if (argc!=5) return 1;
     policy=atoi(argv[1]); count=atoi(argv[2]); offline=atoi(argv[3]);
-    if (policy<0 || policy>4 || !count || count>120000 || count%4) return 1;
+    if (policy<0 || policy>4 || !count || count>ROSACE_MAX_CYCLES || count%4) return 1;
     int separate=!offline && (policy==1 || policy==2);
     pthread_t svc;
     cpu_set_t mask;
-    CPU_ZERO(&mask);CPU_SET(3,&mask);
+    CPU_ZERO(&mask);CPU_SET(ROSACE_CPU,&mask);
     check(!sched_setaffinity(0,sizeof(mask),&mask),"affinity");
     trace=malloc((count+1)*sizeof(*trace));
     check(trace!=NULL,"alloc");

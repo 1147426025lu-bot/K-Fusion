@@ -1,0 +1,284 @@
+#!/usr/bin/env python3
+"""Compile, run and replay a ROSACE experiment from one TOML configuration."""
+import argparse
+import csv
+import hashlib
+import json
+from pathlib import Path
+import re
+import shutil
+import subprocess
+import sys
+import tomllib
+
+from analyze_rosace_600 import CHECKER_SHA, RunSpec, analyze_round, require, write_csv
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT))
+from backend.synthesis.rosace_irq import measurement_contract, parse as parse_rosace
+
+
+def dump(path, value):
+    path.write_text(json.dumps(value, ensure_ascii=False, indent=2) + "\n", encoding="utf-8")
+
+
+def digest(path):
+    with path.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def source_version():
+    cmd = ["git", "-C", str(ROOT)]
+    return {
+        "commit": subprocess.check_output(cmd + ["rev-parse", "HEAD"], text=True).strip(),
+        "dirty": bool(subprocess.check_output(cmd + ["status", "--porcelain"], text=True).strip()),
+    }
+
+
+def positive(value, field):
+    require(type(value) is int and value > 0, f"{field} must be a positive integer")
+    return value
+
+
+def read_config(args):
+    config = tomllib.loads(args.config.read_text(encoding="utf-8"))
+    require(config["workload"] == "rosace", "unified entry currently supports ROSACE")
+    plan_path = (args.config.parent / config["plan"]).resolve()
+    plan = json.loads(plan_path.read_text(encoding="utf-8"))
+    _, original_plan = parse_rosace(plan_path.parent)
+    require(plan == original_plan, "ROSACE task plan does not match the application")
+    contract = measurement_contract(plan)
+    exp = config["experiment"]
+    target = contract["target"]
+    cycles = args.cycles if args.cycles is not None else exp["cycles"]
+    positive(cycles, "cycles")
+    require(cycles <= target["max_cycles"] and cycles % target["hyperperiod_cycles"] == 0,
+            f"cycles must be a multiple of {target['hyperperiod_cycles']} and at most {target['max_cycles']}")
+    host_cpu = exp["management_cpu"]
+    require(type(host_cpu) is int and host_cpu >= 0 and host_cpu != target["cpu"],
+            "management_cpu must be a nonnegative CPU distinct from the workload CPU")
+    orders = exp["orders"]
+    groups = {item["group"] for item in contract["modes"]}
+    require(bool(orders) and all(isinstance(o, list) and len(o)==len(groups) and set(o)==groups for o in orders),
+            "each round must contain all five modes exactly once")
+    count = args.rounds if args.rounds is not None else len(orders)
+    require(1 <= count <= len(orders), "round count exceeds configured orders")
+    load = config["pressure"]
+    positive(load["lead_seconds"], "pressure lead")
+    positive(load["timeout_seconds"], "pressure timeout")
+    require(isinstance(load["hackbench_args"], list) and load["hackbench_args"] and
+            all(isinstance(x, str) and "\x00" not in x for x in load["hackbench_args"]),
+            "hackbench_args must be a nonempty list of strings")
+    analysis = config["analysis"]
+    window = positive(analysis["window_us"], "window_us")
+    onera_cycles = positive(analysis["onera_cycles"], "onera_cycles")
+    require(onera_cycles * target["batch_ns"] == 600_000_000_000,
+            "ONERA LevelChange validation requires 600 seconds")
+    references = {k:v for k,v in analysis.items() if k.isdecimal()}
+    require(all(isinstance(v, str) and re.fullmatch("[0-9a-f]{64}", v) for v in references.values()),
+            "reference values must be SHA-256 digests")
+    manifest = {
+        **contract,
+        "inputs": {"plan_sha256": digest(plan_path), "config_sha256": digest(args.config)},
+        "experiment": {"cycles":cycles, "orders":orders[:count], "management_cpu":host_cpu},
+        "pressure": load,
+        "analysis": {"window_ns":window*1000, "onera_cycles":onera_cycles, "reference_sha256":references},
+    }
+    return plan_path, manifest
+
+
+def build(plan, manifest, root, emit_only=False):
+    origin = source_version()
+    root.mkdir(parents=True, exist_ok=False)
+    case = root/"rosace"
+    entry = next((ROOT/"scripts").glob("fusion_codegen__*.py"))
+    subprocess.run([sys.executable, str(entry), str(plan), "--mt-irq-out", str(case)], check=True)
+    generated = json.loads((case/"measurement.json").read_text(encoding="utf-8"))
+    require(all(manifest[k] == v for k,v in generated.items()), "generated measurement schema disagrees with configuration")
+    dump(case/"measurement.json", manifest)
+    dump(root/"source.json", origin)
+    (root/"commit.txt").write_text(origin["commit"]+"\n")
+    if not emit_only:
+        subprocess.run(["make","-s","-C",str(case)],check=True)
+        files = ("runner","kf_rosace.ko","plan.json","measurement.json","trace_abi.h")
+        with (root/"build.sha256").open("w",encoding="ascii") as f:
+            for name in files:
+                f.write(f"{digest(case/name)}  rosace/{name}\n")
+
+
+def checker_for(args, spec):
+    if spec.cycles != spec.onera_cycles:
+        return None
+    require(args.checker is not None, "--checker is required to verify a 600-second LevelChange experiment")
+    require(digest(args.checker) == CHECKER_SHA, "unexpected ONERA checker version")
+    return args.checker.resolve()
+
+
+def run_round(build_dir, run_dir, order, manifest):
+    experiment = manifest["experiment"]
+    target = manifest["target"]
+    load = manifest["pressure"]
+    modes = {m["group"]:m["id"] for m in manifest["modes"]}
+    cycles = experiment["cycles"]
+    duration_ns = cycles * target["batch_ns"]
+    max_seconds = (duration_ns+999_999_999)//1_000_000_000 + 15
+    logfile = run_dir.with_suffix(".session.log")
+    cmd = ["taskset","-c",str(experiment["management_cpu"]),
+           "bash",str(ROOT/"scripts/run_rosace_600.sh"),str(build_dir),str(run_dir),
+           str(cycles),str(target["cpu"]),str(load["lead_seconds"]),str(load["timeout_seconds"]),
+           str(max_seconds)," ".join(str(modes[g]) for g in order),*load["hackbench_args"]]
+    print(f"{run_dir.name}: running {' '.join(order)}, {cycles} cycles per mode", flush=True)
+    with logfile.open("w",encoding="utf-8") as f:
+        rc = subprocess.run(cmd, stdout=f, stderr=subprocess.STDOUT).returncode
+    if run_dir.is_dir():
+        shutil.copyfile(logfile,run_dir/"session.log")
+    return rc
+
+
+def verify_round(run, order, manifest, expected_plan):
+    require(json.loads((run/"plan.json").read_text(encoding="utf-8")) == expected_plan,
+            f"{run} plan differs from the selected experiment")
+    modes = {m["group"]:str(m["id"]) for m in manifest["modes"]}
+    log = (run/"session.log").read_text(encoding="utf-8")
+    require(re.findall(r"^BEGIN (\d) ",log,re.M)==[modes[g] for g in order], f"{run} round order differs")
+    require(re.search(r"^SESSION_END 0 ",log,re.M) and
+            re.findall(r"^END (\d) 0 ",log,re.M)==[modes[g] for g in order] and
+            re.findall(r"^PRESSURE_ALIVE (\d) 0$",log,re.M)==[modes[g] for g in order], f"{run} incomplete run")
+    found = re.findall(r"^GIT_COMMIT ([0-9a-f]{40})$",log,re.M)
+    require(len(found)==1 and found[0]==(run/"commit.txt").read_text().strip(), f"{run} source commit differs")
+    file_hashes = {name:sha for sha,name in
+                   (line.split() for line in (run/"build.sha256").read_text().splitlines())}
+    for f in ("runner","kf_rosace.ko","plan.json"):
+        require(digest(run/f)==file_hashes["rosace/"+f],f"{run} {f} checksum")
+    if (run/"measurement.json").exists():
+        require(digest(run/"measurement.json")==file_hashes["rosace/measurement.json"], f"{run} schema checksum")
+        prior = json.loads((run/"measurement.json").read_text(encoding="utf-8"))
+        require(all(prior[k]==manifest[k] for k in ("schema_version","target","trace","tasks","modes","control","experiment","pressure","analysis")),
+                f"{run} measurement contract differs")
+    return found[0], {k:v for k,v in file_hashes.items() if k.startswith("rosace/")}
+
+
+def aggregate(trials, manifest):
+    summary = []
+    for mode in manifest["modes"]:
+        group = [r for r in trials if r["group"]==mode["group"]]
+        result = dict(group=mode["group"],mode=mode["label"],rounds=len(group),
+                      duration_s=sum(r["measured_duration_s"] for r in group),
+                      periods=sum(r["periods_recorded"] for r in group))
+        for kind in ("read","write"):
+            field=f"max_{kind}_us"
+            peak=max(group,key=lambda r:r[field])
+            result[field]=peak[field]
+            result[f"peak_{kind}_round"]=peak["round"]
+            result[f"min_of_{kind}_maxima_us"]=min(r[field] for r in group)
+        for field in ("read_over","write_over","over_either","missed_batches","task_jobs",
+                      "task_logical_misses","task_publication_unobserved"):
+            result[field]=sum(r[field] for r in group)
+        result.update(onera_passes=sum(r["onera_pass"] is True for r in group),
+                      reference_matches=sum(r["reference_match"] is True for r in group),
+                      max_complete_us=max(r["max_complete_us"] for r in group))
+        summary.append(result)
+    return summary
+
+
+def check_expected(output, expected):
+    files = ("per_trial.csv", "across_rounds.csv", "by_task.csv", "control_checks.csv")
+    for name in files:
+        def rows(path):
+            with path.open(newline="",encoding="utf-8-sig") as f:
+                return list(csv.DictReader(f))
+        before, after = rows(expected/name), rows(output/name)
+        require(len(before)==len(after),f"{name} row count differs")
+        for i,(a,b) in enumerate(zip(before,after),1):
+            different=[key for key in a if a[key]!=b.get(key)]
+            require(not different,f"{name}:{i} fields differ: {', '.join(different)}")
+    dump(output/"verification.json",{"status":"match", "compared":[
+        {"name":f,"reference_sha256":digest(expected/f),"actual_sha256":digest(output/f)}
+        for f in files],
+        "trials":len(rows(output/"per_trial.csv"))})
+    print("Verified all prior fields in four result tables.",flush=True)
+
+
+def replay(plan, manifest, data, output, checker, expected=None):
+    output.mkdir(parents=True, exist_ok=False)
+    dump(output/"measurement.json",manifest)
+    spec = RunSpec.from_manifest(manifest)
+    expected_plan = json.loads(plan.read_text(encoding="utf-8"))
+    rows, tasks, origins = [], [], []
+    for n,order in enumerate(manifest["experiment"]["orders"],1):
+        run = data/f"r{n}"
+        origins.append(verify_round(run,order,manifest,expected_plan))
+        group_rows = analyze_round(run,output/f"r{n}",checker,spec=spec)
+        for i,r in enumerate(group_rows):
+            require(r["task_jobs"] is not None and r["periods_recorded"]==spec.cycles,
+                    f"missing task results for R{n} {r['group']}")
+            rows.append(dict(round=n,order_position=order.index(r["group"])+1,**r))
+            with (run/f"group-{i}"/"trace.bin.tasks.csv").open(newline="",encoding="utf-8") as f:
+                tasks.extend(dict(round=n,group=r["group"],**t) for t in csv.DictReader(f))
+    require(all(x==origins[0] for x in origins),"rounds use different source or build versions")
+    write_csv(output/"per_trial.csv",rows)
+    write_csv(output/"across_rounds.csv",aggregate(rows,manifest))
+    write_csv(output/"by_task.csv",tasks)
+    fields=("round","group","signal_sha256","reference_match","P2_pct","P4_pct","altitude_peak_m",
+            "altitude_final_m","max_airspeed_error_mps","onera_pass")
+    write_csv(output/"control_checks.csv",[{f:r[f] for f in fields} for r in rows])
+    dump(output/"provenance.json",{
+        "analysis_source":source_version(),
+        "measured_source_commit":origins[0][0],
+        "measured_build_sha256":origins[0][1],
+        "runs":len(rows),
+        "onera_checked":checker is not None,
+        "signal_match":all(r["reference_match"] is True for r in rows),
+    })
+    if expected:
+        check_expected(output,expected)
+    require(spec.reference_sha is None or all(r["reference_match"] is True for r in rows),
+            "published signals differ from the configured reference; results were saved")
+    require(checker is None or all(r["onera_pass"] is True for r in rows),
+            "ONERA validation failed; results were saved")
+    print(f"{len(rows)} trials summarized in {output}",flush=True)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest="command",required=True)
+    for name in ("build","experiment","replay"):
+        sub=commands.add_parser(name)
+        sub.add_argument("config",type=Path)
+        sub.add_argument("--out",type=Path,required=True)
+        sub.add_argument("--cycles",type=int)
+        sub.add_argument("--rounds",type=int)
+        if name=="build":
+            sub.add_argument("--emit-only",action="store_true")
+        else:
+            sub.add_argument("--checker",type=Path)
+        if name=="replay":
+            sub.add_argument("--data",type=Path,required=True)
+            sub.add_argument("--expect",type=Path)
+    args=parser.parse_args()
+    try:
+        plan,manifest=read_config(args)
+        output=args.out.resolve()
+        if args.command=="build":
+            build(plan,manifest,output,args.emit_only)
+        else:
+            checker=checker_for(args,RunSpec.from_manifest(manifest))
+            if args.command=="experiment":
+                output.mkdir(parents=True,exist_ok=False)
+                build_dir=output/"build"
+                build(plan,manifest,build_dir)
+                data=output/"runs"
+                data.mkdir()
+                for n,order in enumerate(manifest["experiment"]["orders"],1):
+                    run=data/f"r{n}"
+                    rc=run_round(build_dir,run,order,manifest)
+                    require(rc==0,f"R{n} failed with status {rc}; see {run.with_suffix('.session.log')}")
+                replay(plan,manifest,data,output/"results",checker)
+            else:
+                replay(plan,manifest,args.data.resolve(),output,checker,args.expect)
+    except (KeyError, TypeError, ValueError, OSError, subprocess.CalledProcessError) as exc:
+        parser.exit(1,f"kfusion: {exc}\n")
+
+
+if __name__=="__main__":
+    main()

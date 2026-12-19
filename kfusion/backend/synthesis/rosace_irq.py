@@ -1,6 +1,54 @@
 """ROSACE adapter for the K-Fusion multi-task plan and IRQ emitter."""
-import json, re, shutil, sys
+import json, math, re, shutil, sys
 from pathlib import Path
+
+TRACE_TIMESTAMPS = ("due", "irq", "begin", "pub", "cap", "finish")
+CONTROL_SIGNALS = ("va", "az", "q", "vz", "h", "delta_thc", "delta_ec")
+CPU = 3
+MAX_CYCLES = 120_000
+MODE_LABELS = (
+    "计算线程复制", "集中服务线程复制", "集中服务线程零拷贝",
+    "硬中断复制", "硬中断零拷贝",
+)
+
+
+def measurement_contract(plan):
+    batch_us = plan["meta"]["period_us"]
+    labels = plan["rosace"]["labels"]
+    return {
+        "schema_version": 1,
+        "workload": "rosace",
+        "target": {"cpu": CPU, "max_cycles": MAX_CYCLES, "batch_ns": batch_us * 1000,
+                   "hyperperiod_cycles": math.lcm(*(g["period_us"] // batch_us for g in plan["groups"]))},
+        "trace": {
+            "format": f"<{len(TRACE_TIMESTAMPS)}Q{len(labels)}d",
+            "timestamps": list(TRACE_TIMESTAMPS),
+            "signals": labels,
+        },
+        "tasks": [
+            {"name": g["job"], "period_ns": g["period_us"] * 1000,
+             "deadline_ns": g["let_us"] * 1000, "phase_ns": g["release_phase_us"] * 1000}
+            for g in plan["groups"]
+        ],
+        "modes": [{"id": i, "group": chr(ord("A") + i), "label": name}
+                  for i, name in enumerate(MODE_LABELS)],
+        "control": {"signals": list(CONTROL_SIGNALS), "sample_cycles": 20_000 // batch_us},
+    }
+
+
+def emit_trace_abi(contract, target):
+    trace = contract["trace"]
+    timestamps = ", ".join(trace["timestamps"])
+    nsignals = len(trace["signals"])
+    size = 8 * (len(trace["timestamps"]) + nsignals)
+    (target / "trace_abi.h").write_text(
+        "#pragma once\n#include <linux/types.h>\n"
+        # The runner copies raw payload words. Replay decodes the same bits as doubles.
+        f"struct record {{ __u64 {timestamps}; __u64 values[{nsignals}]; }};\n"
+        f"_Static_assert(sizeof(struct record) == {size}, \"ROSACE trace record size\");\n",
+        encoding="utf-8",
+    )
+
 
 def parse(root):
     c=(root/'ROSACE_LET.c').read_text()
@@ -27,6 +75,11 @@ def emit_rosace(plan,root,jobs,target):
     shutil.copy(jobs,target/'jobs.h')
     for name in ['kf_rosace.c','run.c','Makefile','test.sh']:
         shutil.copy(root/name,target/name)
+    contract = measurement_contract(plan)
+    emit_trace_abi(contract, target)
+    (target / "measurement.json").write_text(
+        json.dumps(contract, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
+    )
     h=(root/'ROSACE_LET.h').read_text().replace('#include "let.h"','typedef unsigned UBaseType_t;')
     (target/'app.h').write_text(h)
     # Keep original init and math. Platform startup, serial output and LED end condition are replaced.
@@ -50,9 +103,11 @@ typedef struct { void *pxData; unsigned uSize; } label_t;
             f=f[:f.index('static double Time =')]+'}\n'
         app+=f+'\n'
     app+=re.search(r'^void InitOuputVZC\(void\) \{.*?^\}',c,re.M|re.S)[0]+'\n'
-    hdr='''#include <linux/types.h>
-#define PERIOD 5000000ULL
-struct bus {
+    hdr=f'''#include <linux/types.h>
+#define PERIOD {contract["target"]["batch_ns"]}ULL
+#define ROSACE_CPU {CPU}
+#define ROSACE_MAX_CYCLES {MAX_CYCLES}
+''' + '''struct bus {
     __u64 slot[17][4], input[19], result[17];
     __u8 live[17], snapshot[19], pending[17];
     __u32 done, mode;

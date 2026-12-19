@@ -1,16 +1,20 @@
-# Raspberry Pi clean-build and ROSACE validation
+# ROSACE build, experiment and replay
 
-From the kfusion directory in a clean checkout of this commit, run the following with the matching PREEMPT_RT kernel headers, make, GCC, Python 3, debugfs, hackbench and sudo access.
+The ROSACE target uses one experiment file, experiment.toml, and its referenced task plan. The task plan defines job timing and communication. The experiment configuration defines run length, case order, same-core pressure, and the measurement window. Only the ROSACE target is exposed through this entry point.
 
-    bash scripts/build_rt_release.sh /home/pi/kfusion-build
-    taskset -c 0 bash scripts/run_rosace_600.sh /home/pi/kfusion-build /home/pi/rosace-600
+Run the following commands from the kfusion directory with Python 3.11 or newer. The build and experiment require the matching PREEMPT_RT headers and GCC on the Pi. The experiment also requires CPU3 isolation, hackbench, sudo, and the ability to load the local module. For a local inspection of generated files, add --emit-only to build.
 
-Each test directory is created by its script. Leave CPU3 isolated and available. The stress script loads only the just-built ROSACE module, verifies the copied runner and module digests, and logs the corresponding source commit. It runs the same 600 s duration and load for each mode in the fixed order B, E, A, D, C. It restores the prior governor and unloads the module at the end. Each run records the published control signals, read/write times, and task-level deadline results. A failed group retains its completed records and exit status.
+    python3 scripts/kfusion.py build examples/rosace_let/experiment.toml --out /tmp/rosace-build
+    python3 scripts/kfusion.py experiment examples/rosace_let/experiment.toml --cycles 200 --rounds 1 --out /tmp/rosace-smoke
 
-Use the original ONERA checker over the recorded trajectories. The analysis script verifies the expected checker SHA-256 and can also read the saved prefixes of failed runs.
+The experiment command performs the build, runs the configured modes, and analyzes the recorded data. The output directory must be new. In the output, build/rosace contains the generated C headers, build template, plan, and measurement.json. Its trace format is also emitted as a C header and checked by the compiler. The runs directory holds the original measurements. The results directory holds the trial, task, and control CSVs with the measured source and binary hashes.
+
+The sample configuration defaults to five modes in each of three 600-second rounds. The 200-cycle override runs all five modes in one round and verifies the signal hash against the 200-cycle reference. The complete LevelChange simulation independently runs the official ONERA checker. Supply it with --checker FILE for a full run. The short run retains the output samples and omits the 600-second ONERA calculation.
+
+To replay an existing three-round evidence package, point --data to the extracted board directory. Passing --expect compares all previously reported fields in the four CSVs and fails on any disagreement. Replay checks the archived plan and build digests and preserves the original measured Git commit.
 
     curl -fL https://svn.onera.fr/schedmcore/branches/ROSACE_CaseStudy/checker/check_result.py -o /tmp/check_result.py
-    python3 scripts/analyze_rosace_600.py /home/pi/rosace-600 /tmp/check_result.py --output /home/pi/rosace-analysis
+    python3 scripts/kfusion.py replay examples/rosace_let/experiment.toml --data /path/to/board --checker /tmp/check_result.py --expect /path/to/results --out /tmp/rosace-replayed
 
-A read or write over-window is a completion delay strictly above 60 µs. A task logical miss is a computed result ready later than that task's nominal release plus LET. The 5 ms batch guard remains separate. Publication boundaries missing from an incomplete trace are reported separately in the task tables. The closed-loop measures use the ROSACE LevelChange software plant.
+The tools check the downloaded ONERA checker's SHA-256. A read or write over-window is a completion delay above the configured window. A task logical miss is a computed result ready later than its nominal release plus LET. The batch fail-stop and unobserved publication counts remain distinct. The binary trace stays compatible with the historical 184-byte little-endian record. The earlier scripts still accept their original arguments.
 

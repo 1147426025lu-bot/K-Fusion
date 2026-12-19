@@ -1,6 +1,7 @@
 """Summarize and validate five identical-duration ROSACE runs."""
 import argparse
 import csv
+from dataclasses import dataclass
 import hashlib
 import json
 from math import isfinite
@@ -21,6 +22,45 @@ LABELS = (
 )
 CHECKER_SHA = "9d734e574baf9284ac82eef1fbe11478f16d6d713b7e6fa9c37ad15604436a9d"
 REFERENCE_SHA = "fec1f4853d8fd172daa7787eb3ad1d049ba77d4e8c43a21c6a606293c871d09e"
+
+
+@dataclass(frozen=True)
+class RunSpec:
+    cycles: int
+    period_ns: int
+    window_ns: int
+    frame: struct.Struct
+    signals: struct.Struct
+    modes: tuple
+    tasks: dict | None
+    control_indices: tuple
+    sample_cycles: int
+    onera_cycles: int
+    reference_sha: str | None
+
+    @classmethod
+    def from_manifest(cls, manifest):
+        trace = manifest["trace"]
+        names = trace["signals"]
+        target = manifest["target"]
+        analysis = manifest["analysis"]
+        cycles = manifest["experiment"]["cycles"]
+        require(trace["timestamps"] == ["due", "irq", "begin", "pub", "cap", "finish"],
+                "unsupported timestamp layout")
+        require(trace["format"] == f"<{len(trace['timestamps'])}Q{len(names)}d",
+                "unsupported frame layout")
+        return cls(cycles, target["batch_ns"], analysis["window_ns"],
+                   struct.Struct(trace["format"]), struct.Struct(f"<{len(names)}d"),
+                   tuple(m["label"] for m in manifest["modes"]),
+                   {t["name"]: t for t in manifest["tasks"]},
+                   tuple(names.index(s) for s in manifest["control"]["signals"]),
+                   manifest["control"]["sample_cycles"], analysis["onera_cycles"],
+                   analysis["reference_sha256"].get(str(cycles)))
+
+
+# Keep the original script entry point available for existing evidence packages.
+LEGACY_SPEC = RunSpec(N, PERIOD_NS, WINDOW_NS, FRAME, SIGNALS, LABELS, None,
+                      (4, 1, 3, 2, 0, 13, 14), 4, N, REFERENCE_SHA)
 
 
 def require(condition, message):
@@ -56,24 +96,31 @@ def pressure_summary(path, start, end):
     return len(active), 100*coverage, 1000*largest_gap
 
 
-def task_summary(path, recorded, period_count=N):
+def task_summary(path, recorded, period_count=N, spec=LEGACY_SPEC):
     with path.open(newline="", encoding="utf-8") as f:
         tasks = list(csv.DictReader(f))
-    require(len(tasks) == 11 and len({t["task"] for t in tasks}) == len(tasks),
+    names = {t["task"] for t in tasks}
+    expected_names = set(spec.tasks) if spec.tasks else names
+    require(len(tasks) == (len(spec.tasks) if spec.tasks else 11) and
+            len(names) == len(tasks) and names == expected_names,
             f"{path} incorrect task set")
     jobs = misses = unobserved = 0
     for t in tasks:
         period = int(t["period_ns"])
         deadline = int(t["deadline_ns"])
-        require(period in (5_000_000, 10_000_000, 20_000_000) and deadline == period,
+        task = spec.tasks[t["task"]] if spec.tasks else None
+        valid = (period == task["period_ns"] and deadline == task["deadline_ns"]
+                 if task else period in (5_000_000, 10_000_000, 20_000_000) and deadline == period)
+        require(valid,
                 f"{path} invalid task timing")
         n = int(t["jobs"])
         late = int(t["logical_misses"])
         missing = int(t["publication_unobserved"])
         finish = int(t["max_finish_delay_ns"])
         lateness = int(t["max_lateness_ns"])
-        period_ticks = period // PERIOD_NS
-        expected = (min(recorded,period_count) + period_ticks-1) // period_ticks
+        period_ticks = period // spec.period_ns
+        phase_ticks = task["phase_ns"] // spec.period_ns if task else 0
+        expected = max(0, (min(recorded, period_count) - phase_ticks + period_ticks-1) // period_ticks)
         require(n == expected and 0 <= late <= n and 0 <= missing <= n and
                 lateness == max(0, finish-deadline) and bool(lateness) == bool(late),
                 f"{path} inconsistent task statistics for {t['task']}")
@@ -83,10 +130,12 @@ def task_summary(path, recorded, period_count=N):
     return dict(task_jobs=jobs, task_logical_misses=misses, task_publication_unobserved=unobserved)
 
 
-def summarize(directory, output, checker, start, end, status, mode, pressure_alive):
+def summarize(directory, output, checker, start, end, status, mode, pressure_alive, spec=LEGACY_SPEC):
+    cycles = spec.cycles
+    tick_s = 1e9 / spec.period_ns
     group = directory / f"group-{mode}"
     aid = chr(ord("A") + mode)
-    row = dict(group=aid, process_status=status, mode=LABELS[mode],
+    row = dict(group=aid, process_status=status, mode=spec.modes[mode],
                wrapper_wall_s=round(end-start, 3), pressure_intervals=0,
                pressure_command_coverage_pct=None, pressure_max_gap_ms=None,
                start_temp_c=None, end_temp_c=None, throttle_pre=None, throttle_post=None,
@@ -124,41 +173,41 @@ def summarize(directory, output, checker, start, end, status, mode, pressure_ali
             return row
         reason, boundary, count, error = failure.groups()
         boundary, count, error = int(boundary), int(count), int(error)
-        require(0 <= boundary <= N and count == boundary + (reason == "batch_late"),
+        require(0 <= boundary <= cycles and count == boundary + (reason == "batch_late"),
                 f"{aid} inconsistent failure metadata")
         row.update(failure_reason=reason, failure_boundary=boundary, failure_errno=error)
     else:
-        count = N+1
+        count = cycles+1
     raw = trace_path.read_bytes()
-    require(len(raw) == count*FRAME.size, f"{aid} unexpected trace size")
-    row.update(trace_records=count, periods_recorded=min(count,N))
+    require(len(raw) == count*spec.frame.size, f"{aid} unexpected trace size")
+    row.update(trace_records=count, periods_recorded=min(count,cycles))
     task_path = trace_path.with_suffix(".bin.tasks.csv")
     if task_path.exists():
-        row.update(task_summary(task_path,count))
+        row.update(task_summary(task_path,count,cycles,spec))
     if not count:
         if row["failure_reason"]=="prior_batch_unfinished":
             row["missed_batches"]=1
         return row
-    first = FRAME.unpack_from(raw)[0]
+    first = spec.frame.unpack_from(raw)[0]
     digest = hashlib.sha256()
     slow_read = slow_write = over_either = missed = 0
     max_read = max_write = max_done = -1
     peak_r = peak_w = peak_timer = peak_start = -1
     published = []
-    for n, rec in enumerate(FRAME.iter_unpack(raw)):
+    for n, rec in enumerate(spec.frame.iter_unpack(raw)):
         target, irq, start_io, write, read, done, *sig = rec
-        require(target == first+n*PERIOD_NS and 0 < target <= irq <= start_io <= write <= read <= done,
+        require(target == first+n*spec.period_ns and 0 < target <= irq <= start_io <= write <= read <= done,
                 f"{aid} invalid timestamp at {n}")
         require(all(map(isfinite, sig)), f"{aid} non-finite data at {n}")
-        digest.update(SIGNALS.pack(*sig))
+        digest.update(spec.signals.pack(*sig))
         lag_read, lag_write = read-target, write-target
-        read_counted = n < N and lag_read > WINDOW_NS
-        write_counted = n > 0 and lag_write > WINDOW_NS
+        read_counted = n < cycles and lag_read > spec.window_ns
+        write_counted = n > 0 and lag_write > spec.window_ns
         slow_read += read_counted
         slow_write += write_counted
         over_either += (read_counted or write_counted)
-        if n < N:
-            missed += (done >= target+PERIOD_NS)
+        if n < cycles:
+            missed += (done >= target+spec.period_ns)
             max_done = max(done-target, max_done)
             if lag_read > max_read:
                 max_read, peak_r = lag_read, n
@@ -166,8 +215,8 @@ def summarize(directory, output, checker, start, end, status, mode, pressure_ali
         if n > 0:
             if lag_write > max_write:
                 max_write, peak_w = lag_write, n
-            if n % 4 == 1:
-                published.append([(n-1)/200, *[sig[i] for i in (4, 1, 3, 2, 0, 13, 14)]])
+            if (n-1) % spec.sample_cycles == 0:
+                published.append([(n-1)/tick_s, *[sig[i] for i in spec.control_indices]])
     row.update(max_read_us=max_read/1000 if peak_r>=0 else None,
                max_write_us=max_write/1000 if peak_w>=0 else None,
                read_over=slow_read, write_over=slow_write, over_either=over_either,
@@ -181,14 +230,23 @@ def summarize(directory, output, checker, start, end, status, mode, pressure_ali
         if row["failure_reason"]=="batch_late":
             require(missed >= 1, f"{aid} late batch is missing from the saved trace")
         return row
-    require(len(published) == 30_000, f"{aid} incorrect sample count")
+    require(len(published) == (cycles + spec.sample_cycles-1)//spec.sample_cycles,
+            f"{aid} incorrect sample count")
     csv_path = output/f"control-{aid}.csv"
     with csv_path.open("w", encoding="ascii", newline="") as f:
         f.write("# t_s,Va,az,q,Vz,h,delta_thc,delta_ec\n")
         csv.writer(f).writerows(published)
+    result = re.search(r"ticks=(\d+) cpu_us=(\d+)", run_log)
+    require(result and int(result[1]) == cycles, f"{aid} bad runner metadata")
+    duration_s = cycles*spec.period_ns/1e9
+    row.update(measured_duration_s=duration_s, proc_pct=round(int(result[2])/(duration_s*10_000), 4),
+               reference_match=(digest.hexdigest()==spec.reference_sha if spec.reference_sha else None))
+    if cycles != spec.onera_cycles:
+        return row
+    require(checker is not None, "ONERA checker required for the complete LevelChange scenario")
     h = [p[5] for p in published]
     last_out = max((i for i, v in enumerate(h) if abs(v-11000) > 50), default=-1)
-    settle_time = (last_out+1)/50 if last_out < len(h)-1 else None
+    settle_time = (last_out+1)/(tick_s/spec.sample_cycles) if last_out < len(h)-1 else None
     p2 = (max(h)-h[-1]) / 10
     p4 = abs(11000-h[-1]) / 10
     checker_out = subprocess.check_output(
@@ -197,14 +255,27 @@ def summarize(directory, output, checker, start, end, status, mode, pressure_ali
     )
     (output/f"onera-{aid}.txt").write_text(checker_out, encoding="utf-8")
     checked = checker_out.count("True") == 2 and p2 < 10 and p4 < 5
-    result = re.search(r"ticks=(\d+) cpu_us=(\d+)", run_log)
-    require(result and int(result[1]) == N, f"{aid} bad runner metadata")
-    row.update(measured_duration_s=N*PERIOD_NS/1e9,
-               proc_pct=round(int(result[2])/6e6, 4), reference_match=digest.hexdigest()==REFERENCE_SHA,
-               P2_pct=p2, P4_pct=p4, altitude_peak_m=max(h), altitude_final_m=h[-1],
+    row.update(P2_pct=p2, P4_pct=p4, altitude_peak_m=max(h), altitude_final_m=h[-1],
                settle_50m_s=settle_time, max_airspeed_error_mps=max(abs(p[1]-230) for p in published),
                min_vertical_speed_mps=min(p[4] for p in published), onera_pass=checked)
     return row
+
+
+def analyze_round(run, output, checker, spec=LEGACY_SPEC, partial=False):
+    log = (run/"session.log").read_text()
+    begin = {int(a): float(b) for a, b in re.findall(r"^BEGIN (\d) (\d+\.\d+)$", log, re.M)}
+    end = {int(a): (float(b), int(c)) for a, c, b in re.findall(r"^END (\d) (\d+) (\d+\.\d+)$", log, re.M)}
+    alive = {int(a): int(b) for a, b in re.findall(r"^PRESSURE_ALIVE (\d) (\d+)$", log, re.M)}
+    if not partial:
+        require(set(begin) == set(end) == set(alive) == set(range(len(spec.modes))) and "SESSION_END" in log,
+                "campaign incomplete")
+    output.mkdir(parents=True, exist_ok=True)
+    rows = [summarize(run, output, checker, begin[i], end[i][0], end[i][1], i, alive[i], spec)
+            for i in sorted(end)]
+    require(bool(rows), "no completed groups")
+    write_csv(output/"summary.csv", rows)
+    (output/"summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    return rows
 
 
 def main():
@@ -215,19 +286,7 @@ def main():
     parser.add_argument("--partial", action="store_true")
     args = parser.parse_args()
     require(hashlib.sha256(args.checker.read_bytes()).hexdigest() == CHECKER_SHA, "unexpected ONERA checker")
-    log = (args.run/"session.log").read_text()
-    begin = {int(a): float(b) for a, b in re.findall(r"^BEGIN (\d) (\d+\.\d+)$", log, re.M)}
-    end = {int(a): (float(b), int(c)) for a, c, b in re.findall(r"^END (\d) (\d+) (\d+\.\d+)$", log, re.M)}
-    alive = {int(a): int(b) for a, b in re.findall(r"^PRESSURE_ALIVE (\d) (\d+)$", log, re.M)}
-    if not args.partial:
-        require(set(begin) == set(end) == set(alive) == set(range(5)) and "SESSION_END" in log,
-                "campaign incomplete")
-    args.output.mkdir(parents=True, exist_ok=True)
-    rows = [summarize(args.run, args.output, args.checker, begin[i], end[i][0], end[i][1], i, alive[i])
-            for i in sorted(end)]
-    require(bool(rows), "no completed groups")
-    write_csv(args.output/"summary.csv", rows)
-    (args.output/"summary.json").write_text(json.dumps(rows, ensure_ascii=False, indent=2), encoding="utf-8")
+    rows = analyze_round(args.run, args.output, args.checker, partial=args.partial)
     for r in rows:
         print(*(r[k] for k in ("group", "process_status", "max_read_us", "max_write_us",
                                "read_over", "write_over", "missed_batches", "onera_pass")))
