@@ -11,6 +11,8 @@ The experiment command performs the build, runs the configured modes, and analyz
 
 The sample configuration defaults to five modes in each of three 600-second rounds. The 200-cycle override runs all five modes in one round and verifies the signal hash against the 200-cycle reference. The complete LevelChange simulation independently runs the official ONERA checker. Supply it with --checker FILE for a full run. The short run retains the output samples and omits the 600-second ONERA calculation.
 
+The compiler generates host_abi.h and the corresponding entry in measurement.json. The runner uses GET_INFO to validate the host interface version, plan identity, shared layout and platform before mapping the buffer. START validates the caller's interface, experiment mode and cycle count in the kernel before arming the timer. The shared done word is reserved for completed cycle acknowledgments. The original timing trace can still be replayed without a live device; use paired binaries for a live experiment.
+
 To replay an existing three-round evidence package, point --data to the extracted board directory. Passing --expect compares all previously reported fields in the four CSVs and fails on any disagreement. Replay checks the archived plan and build digests and preserves the original measured Git commit.
 
     curl -fL https://svn.onera.fr/schedmcore/branches/ROSACE_CaseStudy/checker/check_result.py -o /tmp/check_result.py

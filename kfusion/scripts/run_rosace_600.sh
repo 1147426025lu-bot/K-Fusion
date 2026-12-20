@@ -30,7 +30,7 @@ test "${#commit}" = 40
     sha256sum -c build.sha256
 )
 cp "$build"/rosace/{runner,kf_rosace.ko,plan.json} .
-for artifact in measurement.json trace_abi.h; do
+for artifact in measurement.json trace_abi.h host_abi.h; do
     if [[ -f "$build/rosace/$artifact" ]]; then cp "$build/rosace/$artifact" .; fi
 done
 cp "$build"/{build.sha256,commit.txt} .

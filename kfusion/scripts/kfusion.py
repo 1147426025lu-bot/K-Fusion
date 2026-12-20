@@ -100,7 +100,7 @@ def build(plan, manifest, root, emit_only=False):
     (root/"commit.txt").write_text(origin["commit"]+"\n")
     if not emit_only:
         subprocess.run(["make","-s","-C",str(case)],check=True)
-        files = ("runner","kf_rosace.ko","plan.json","measurement.json","trace_abi.h")
+        files = ("runner","kf_rosace.ko","plan.json","measurement.json","trace_abi.h","host_abi.h")
         with (root/"build.sha256").open("w",encoding="ascii") as f:
             for name in files:
                 f.write(f"{digest(case/name)}  rosace/{name}\n")
@@ -155,6 +155,10 @@ def verify_round(run, order, manifest, expected_plan):
         prior = json.loads((run/"measurement.json").read_text(encoding="utf-8"))
         require(all(prior[k]==manifest[k] for k in ("schema_version","target","trace","tasks","modes","control","experiment","pressure","analysis")),
                 f"{run} measurement contract differs")
+        if "host_abi" in prior:
+            require(prior["host_abi"]==manifest["host_abi"] and
+                    digest(run/"host_abi.h")==file_hashes["rosace/host_abi.h"],
+                    f"{run} host ABI contract differs")
     return found[0], {k:v for k,v in file_hashes.items() if k.startswith("rosace/")}
 
 

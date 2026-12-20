@@ -12,8 +12,9 @@
 #include <time.h>
 #include <string.h>
 #include <sys/mman.h>
+#include <sys/ioctl.h>
 #include <sys/resource.h>
-#include "exchange.h"
+#include "host_abi.h"
 #include "trace_abi.h"
 static struct record *trace;
 static struct bus *b;
@@ -140,7 +141,8 @@ static const char *boundary_failure(int error){
 int main(int argc,char **argv){
     if (argc!=5) return 1;
     policy=atoi(argv[1]); count=atoi(argv[2]); offline=atoi(argv[3]);
-    if (policy<0 || policy>4 || !count || count>ROSACE_MAX_CYCLES || count%4) return 1;
+    if (policy<0 || policy>=ROSACE_MODE_COUNT || !count || count>ROSACE_MAX_CYCLES ||
+        count%ROSACE_HYPERPERIOD_CYCLES) return 1;
     int separate=!offline && (policy==1 || policy==2);
     pthread_t svc;
     cpu_set_t mask;
@@ -157,19 +159,36 @@ int main(int argc,char **argv){
         for (unsigned n=0;n<count;n++)
             *(volatile __u64 *)&task_trace[n].finished_at[0]=0;
     }
-    if (offline) b=calloc(1,sizeof(*b));
+    size_t map_bytes=0;
+    if (offline) {
+        b=calloc(1,sizeof(*b));
+        check(b!=NULL,"offline bus allocation");
+    }
     else {
+        struct kf_rosace_info info;
+        long page_size=sysconf(_SC_PAGESIZE);
         fd=open("/dev/kf_rosace",O_RDWR);
         check(fd>=0,"device");
-        b=mmap(NULL,4096,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
+        check(ioctl(fd,KF_ROSACE_GET_INFO,&info)==0,"ROSACE GET_INFO");
+        if (memcmp(&info.abi,&kf_rosace_local_abi,sizeof(info.abi)) ||
+            page_size<=0 || info.map_bytes!=(size_t)page_size || info.map_bytes<sizeof(*b) ||
+            info.cpu!=ROSACE_CPU || info.batch_ns!=PERIOD ||
+            info.max_cycles!=ROSACE_MAX_CYCLES || info.mode_count!=ROSACE_MODE_COUNT) {
+            fprintf(stderr,"ROSACE host ABI, plan, layout or platform mismatch\n");
+            close(fd);
+            return 1;
+        }
+        map_bytes=info.map_bytes;
+        b=mmap(NULL,map_bytes,PROT_READ|PROT_WRITE,MAP_SHARED,fd,0);
         check(b!=MAP_FAILED,"mmap");
     }
     initial(b);
-    b->mode=policy;b->done=count+1;
     check(!sem_init(&released,0,0),"sem_init");
     if (!offline) {
+        struct kf_rosace_start request={.abi=kf_rosace_local_abi,.mode=policy,.cycles=count};
         check(!mlockall(MCL_CURRENT|MCL_FUTURE),"mlockall");
         check(!realtime(50),"FIFO");
+        check(ioctl(fd,KF_ROSACE_START,&request)==0,"ROSACE START");
     }
     struct rusage before,after;
     getrusage(RUSAGE_SELF,&before);
@@ -208,7 +227,7 @@ int main(int argc,char **argv){
             if (status) pthread_cancel(svc);
             pthread_join(svc,NULL);
         }
-        munmap(b,4096);close(fd);
+        munmap(b,map_bytes);close(fd);
     }
     getrusage(RUSAGE_SELF,&after);
     /* Write only after stopping real-time execution. Include the failed batch

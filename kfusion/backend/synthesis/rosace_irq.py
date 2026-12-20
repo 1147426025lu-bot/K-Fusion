@@ -1,11 +1,24 @@
 """ROSACE adapter for the K-Fusion multi-task plan and IRQ emitter."""
-import json, math, re, shutil, sys
+import hashlib
+import json
+import math
+import re
+import shutil
+import sys
 from pathlib import Path
 
 TRACE_TIMESTAMPS = ("due", "irq", "begin", "pub", "cap", "finish")
 CONTROL_SIGNALS = ("va", "az", "q", "vz", "h", "delta_thc", "delta_ec")
 CPU = 3
 MAX_CYCLES = 120_000
+HOST_ABI_VERSION = 1
+BUS_LAYOUT = """struct bus {
+    __u64 slot[17][4], input[19], result[17];
+    __u8 live[17], snapshot[19], pending[17];
+    __u32 done;
+    __u64 deadline, start, write_end, read_end, entered;
+};
+"""
 MODE_LABELS = (
     "计算线程复制", "集中服务线程复制", "集中服务线程零拷贝",
     "硬中断复制", "硬中断零拷贝",
@@ -18,6 +31,13 @@ def measurement_contract(plan):
     return {
         "schema_version": 1,
         "workload": "rosace",
+        "host_abi": {
+            "version": HOST_ABI_VERSION,
+            "plan_sha256": hashlib.sha256(
+                json.dumps(plan, sort_keys=True, separators=(",", ":")).encode("utf-8")
+            ).hexdigest(),
+            "layout_sha256": hashlib.sha256(BUS_LAYOUT.encode("utf-8")).hexdigest(),
+        },
         "target": {"cpu": CPU, "max_cycles": MAX_CYCLES, "batch_ns": batch_us * 1000,
                    "hyperperiod_cycles": math.lcm(*(g["period_us"] // batch_us for g in plan["groups"]))},
         "trace": {
@@ -50,6 +70,54 @@ def emit_trace_abi(contract, target):
     )
 
 
+def emit_host_abi(contract, target):
+    abi = contract["host_abi"]
+
+    def initializer(key):
+        return ", ".join(f"0x{b:02x}" for b in bytes.fromhex(abi[key]))
+
+    declarations = """#pragma once
+#include <linux/ioctl.h>
+#include <linux/types.h>
+#include "exchange.h"
+
+struct kf_rosace_abi {
+    __u32 version;
+    __u32 bus_bytes;
+    __u8 plan_sha256[32];
+    __u8 layout_sha256[32];
+};
+struct kf_rosace_info {
+    struct kf_rosace_abi abi;
+    __u32 map_bytes;
+    __u32 cpu;
+    __u64 batch_ns;
+    __u32 max_cycles;
+    __u32 mode_count;
+};
+struct kf_rosace_start {
+    struct kf_rosace_abi abi;
+    __u32 mode;
+    __u32 cycles;
+};
+_Static_assert(sizeof(struct kf_rosace_abi) == 72, "ROSACE ABI identity size");
+_Static_assert(sizeof(struct kf_rosace_info) == 96, "ROSACE host descriptor size");
+_Static_assert(sizeof(struct kf_rosace_start) == 80, "ROSACE start request size");
+
+#define KF_ROSACE_GET_INFO _IOR('K', 0, struct kf_rosace_info)
+#define KF_ROSACE_START _IOW('K', 1, struct kf_rosace_start)
+"""
+    definitions = f"""
+static const struct kf_rosace_abi kf_rosace_local_abi = {{
+    .version = {abi["version"]},
+    .bus_bytes = sizeof(struct bus),
+    .plan_sha256 = {{ {initializer("plan_sha256")} }},
+    .layout_sha256 = {{ {initializer("layout_sha256")} }},
+}};
+"""
+    (target / "host_abi.h").write_text(declarations + definitions, encoding="utf-8")
+
+
 def parse(root):
     c=(root/'ROSACE_LET.c').read_text()
     labels=re.findall(r'xLetInitLabel\("[^"]+", sizeof\(double\), &(\w+)_label,  LET_COM_COPY',c)
@@ -73,10 +141,11 @@ def emit_rosace(plan,root,jobs,target):
         raise ValueError('plan no longer matches input, regenerate')
     target.mkdir(parents=True,exist_ok=True)
     shutil.copy(jobs,target/'jobs.h')
-    for name in ['kf_rosace.c','run.c','Makefile','test.sh']:
+    for name in ['kf_rosace.c','run.c','Makefile','test.sh','test_host_abi.c']:
         shutil.copy(root/name,target/name)
     contract = measurement_contract(plan)
     emit_trace_abi(contract, target)
+    emit_host_abi(contract, target)
     (target / "measurement.json").write_text(
         json.dumps(contract, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
     )
@@ -103,17 +172,14 @@ typedef struct { void *pxData; unsigned uSize; } label_t;
             f=f[:f.index('static double Time =')]+'}\n'
         app+=f+'\n'
     app+=re.search(r'^void InitOuputVZC\(void\) \{.*?^\}',c,re.M|re.S)[0]+'\n'
-    hdr=f'''#include <linux/types.h>
+    hdr=f'''#pragma once
+#include <linux/types.h>
 #define PERIOD {contract["target"]["batch_ns"]}ULL
 #define ROSACE_CPU {CPU}
 #define ROSACE_MAX_CYCLES {MAX_CYCLES}
-''' + '''struct bus {
-    __u64 slot[17][4], input[19], result[17];
-    __u8 live[17], snapshot[19], pending[17];
-    __u32 done, mode;
-    __u64 deadline, start, write_end, read_end, entered;
-};
-'''
+#define ROSACE_HYPERPERIOD_CYCLES {contract["target"]["hyperperiod_cycles"]}
+#define ROSACE_MODE_COUNT {len(MODE_LABELS)}
+''' + BUS_LAYOUT
     app+='static const struct task_timing task_timing[] = {\n'
     for g in plan['groups']:
         app+=f'    {{"{g["job"]}", {g["period_us"]//5000}, {g["let_us"]*1000}ULL}},\n'
