@@ -145,7 +145,7 @@ def main():
 
     # 两端必须 include 同一份头
     for src in ("kfusion/runtime/xshm/root_side.c",
-                "crtos/jailhouse_overlay_pi4/nuttx/apps/examples/xipc/xipc_main.c"):
+                "kfusion/runtime/xshm/nuttx/xipc_main.c"):
         t = io.open(src, encoding="utf-8").read()
         check("%s include ecos_xipc.h" % src.split("/")[-1],
               '#include "ecos_xipc.h"' in t, True)

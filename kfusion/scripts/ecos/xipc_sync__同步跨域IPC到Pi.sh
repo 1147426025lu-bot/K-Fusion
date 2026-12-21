@@ -21,7 +21,7 @@ STAGE="$ROOT/build/xipc_stage"
 TGZ="$ROOT/build/xipc_stage.tgz"
 
 HDR="$ROOT/kfusion/runtime/xshm/ecos_xipc.h"
-APPSRC="$ROOT/crtos/jailhouse_overlay_pi4/nuttx/apps/examples/xipc"
+APPSRC="$ROOT/kfusion/runtime/xshm/nuttx"
 RSRC="$ROOT/kfusion/runtime/xshm/root_side.c"
 
 [ -f "$HDR" ] || { echo "缺 $HDR" >&2; exit 1; }

@@ -69,7 +69,7 @@
 | `compare/kfusion/`、`paper/`、`crtos/` | ❌ 不跟踪 |  soak/stress/日志 |
 
 `.gitignore` 规则：`compare/*` + `!compare/README.md` + `!compare/.gitignore`。  
-**勿**在 `compare/` 下提交 bin/log；`results/` 仅为指向 `compare/` 的符号链接。
+请将原始 bin 和 log 保存在本地实验输出目录。早期 `results/` 的已提交内容见 [历史归档](ARCHIVE.md)。
 
 ## 6. 文档索引
 
@@ -79,4 +79,5 @@
 | [REPO_LAYOUT__仓库结构.md](../REPO_LAYOUT__仓库结构.md) | 目录角色 |
 | [kfusion/scripts/README.md](../kfusion/scripts/README.md) | 脚本入口表 |
 | [kfusion/manifests/README.md](../kfusion/manifests/README.md) | Manifest 字段 |
-| [crtos/docs/](../crtos/docs/) | Jailhouse 对照实验（非主线） |
+| [EXPERIMENTS.md](EXPERIMENTS.md) | 当前实板实验与复算 |
+| [ARCHIVE.md](ARCHIVE.md) | 早期实验及历史对照 |

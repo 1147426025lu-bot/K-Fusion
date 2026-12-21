@@ -1,13 +1,3 @@
-# 多任务实验与论文证据
+# 多任务实验
 
-| 主题 | 入口 |
-| --- | --- |
-| 多任务 LET 对照 | [三臂对照](RESULT__多任务LET__三臂对照_20261208.md) · [多任务测量摘要](multitask/paper_multitask_summary.md) |
-| 同核干扰和收益边界 | [多任务同核压力梯度](RESULT__多任务x同核梯度__收益边界_20261212.md) · [负载与干扰实验](RESULT__负载与同核干扰__收益边界_20261207.md) |
-| 任务集与生成时序 | [任务集可变性](RESULT__任务集可变性_T1_20261214.md) · [编译器生成时序表](RESULT__时序表由编译器生成_M2_20261213.md) |
-| 任务契约与数据版本 | [任务契约抽取](RESULT__任务契约抽取_M1b_20261213.md) · [数据版本化](RESULT__数据版本化_M1c_20261213.md) |
-| 宿主与读写窗口 | [读写窗契约](RESULT__读写窗契约_M4_20261213.md) · [按宿主区分窗口](RESULT__窗口按宿主分治_M4b_20261214.md) · [发布区间契约](RESULT__发布区间进契约_M6_20261214.md) |
-
-ROSACE 与 TACLeBench 的实验配置、指标定义和复现方法随示例维护。运行生成的 CSV 和原始轨迹位于各自的实验输出目录。对照不同报告时，请先核对平台、读写偏差定义、观测窗和试验长度。 [ROSACE 复现指南](../../examples/rosace_let/REPRODUCTION.md) · [TACLeBench 实验说明](../../examples/taclebench_mt_irq/README.md)
-
-论文的研究问题和实验设计见 [论文全貌与实验设计](../../../docs/PAPER_WALKTHROUGH__论文全貌与实验设计.md)，更早的写作材料见 [论文草稿](../../docs/paper/)。
+ROSACE 与 TACLeBench 的当前复现说明见 [当前实板实验](../../../docs/EXPERIMENTS.md)。早期 `kfusion/results/paper/` 的报告与数据见 [历史归档](../../../docs/ARCHIVE.md)。

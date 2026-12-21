@@ -18,7 +18,7 @@ compare/*
 !compare/.gitignore
 ```
 
-克隆后本目录提供说明和忽略规则，运行本地长测后才会生成数据。已提交的实验摘要与精选数据见 [早期实验归档](../results/README.md) 和 [多任务实验索引](../kfusion/results/paper/README.md)。
+克隆后本目录提供说明和忽略规则。当前 ROSACE 与 TACLeBench 命令使用各自显式指定的输出目录。早期测量摘要与精选数据保存在 [历史归档](../docs/ARCHIVE.md)。
 
 ## 子目录（本地生成）
 

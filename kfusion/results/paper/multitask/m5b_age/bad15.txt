@@ -1,6 +1,0 @@
-MtCell: reads=4197 torn=0 over=1799 undeclared=0 edges=5
-MtCellEdge: g_alarm_active pid_control->alarm_log reads=150 age_max_us=15007 limit_us=10250 over=150 excess_max_us=4757 prod_let_us=5000 prod_wmin_us=11
-MtCellEdge: g_alarm_active pid_control->watchdog reads=2997 age_max_us=20010 limit_us=15250 over=749 excess_max_us=4760 prod_let_us=5000 prod_wmin_us=11
-MtCellEdge: g_fused_temp sensor_fusion->alarm_log reads=150 age_max_us=5 limit_us=7550 over=0 excess_max_us=0 prod_let_us=3000 prod_wmin_us=11
-MtCellEdge: g_fused_temp sensor_fusion->pid_control reads=750 age_max_us=5010 limit_us=2551 over=750 excess_max_us=2459 prod_let_us=3000 prod_wmin_us=11
-MtCellEdge: g_pid_output pid_control->alarm_log reads=150 age_max_us=15007 limit_us=10250 over=150 excess_max_us=4757 prod_let_us=5000 prod_wmin_us=11

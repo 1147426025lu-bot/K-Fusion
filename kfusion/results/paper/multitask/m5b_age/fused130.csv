@@ -1,2 +1,0 @@
-run_id,timestamp,baseline,measure_kind,isolation,run_idx,duration_min,abs_max_ns,min_ns,max_ns,cycles,spike_resync,exit_code,raw_log,notes,ko_sha256,ko_size
-mt_20261213_212415,2026-12-13T21:30:36+08:00,fused,soak,2,1,2,22604,-22604,22604,140010,0,0,/home/pi/K-Fusion/kfusion/results/paper/multitask/mt_20261213_212415_fused_soak_r1.log,window=140s uprio=99 fprio=99 chunk_us=0 ,c32b3b40fae71b4aedc823895ecaeb9f9d1fdcbb1ea408e4cc85adaff12bff7b,108960

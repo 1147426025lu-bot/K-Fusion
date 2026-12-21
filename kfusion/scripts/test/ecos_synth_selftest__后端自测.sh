@@ -258,7 +258,7 @@ expect_grep "环带 session（防残留 magic 误判）" "$XHDR" \
 expect_grep "32 位回绕差（不是直接截断比较）" \
     "$HERE/../../runtime/xshm/root_side.c" "s.b - sent_lo"
 expect_grep "inmate 侧也用回绕差" \
-    "$HERE/../../../crtos/jailhouse_overlay_pi4/nuttx/apps/examples/xipc/xipc_main.c" \
+    "$HERE/../../runtime/xshm/nuttx/xipc_main.c" \
     "XIPC_KIND_MODE" "XIPC_KIND_STOP"
 
 # 串口只有单向时，开机入口必须让 xipc 自启动；否则实验无法由 root 侧驱动

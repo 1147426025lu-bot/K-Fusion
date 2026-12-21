@@ -8,9 +8,9 @@ K-Fusion 是面向逻辑执行时间（LET）任务的编译工具链。项目�
 | --- | --- |
 | 阅读编译器与宿主源码 | [工具链](kfusion/README.md) · [目录结构](REPO_LAYOUT.md#kfusion-工具链) |
 | 构建示例并复现实验 | [示例索引](kfusion/examples/README.md) · [ROSACE 构建、实验与复算](kfusion/examples/rosace_let/REPRODUCTION.md) · [TACLeBench 实板对照](kfusion/examples/taclebench_mt_irq/README.md) |
-| 查看已提交的实验结果 | [多任务证据](kfusion/results/paper/README.md) · [早期实验归档](results/README.md) |
-| 了解设计与论文 | [统一流水线架构](docs/architecture_unify__统一架构方案.md) · [多任务 LET 方案](docs/MULTITASK_LET__多任务LET转换方案.md) · [论文与实验设计](docs/PAPER_WALKTHROUGH__论文全貌与实验设计.md) |
-| 查看参考实现 | [cRTOS / Jailhouse 与 Timed C / KTC](REPO_LAYOUT.md#参考实现) |
+| 查看测量方法与证据入口 | [当前实验](docs/EXPERIMENTS.md) |
+| 了解编译与调度设计 | [统一流水线架构](docs/architecture_unify__统一架构方案.md) · [多任务 LET 方案](docs/MULTITASK_LET__多任务LET转换方案.md) |
+| 查找旧项目、历史实验与论文稿 | [历史归档](docs/ARCHIVE.md) |
 | 开发与维护 | [开发指南](docs/DEV__开发指南.md) · [运行脚本](kfusion/scripts/README.md) · [应用清单](kfusion/manifests/README.md) |
 
 ## 快速开始

@@ -72,6 +72,6 @@ sudo rmmod plc_multitask_mod
 PAPER_RUNS=3 DURATION_SEC=120 bash scripts/paper/run_paper_multitask__论文多任务.sh
 ```
 
-详见 [docs/paper/MULTITASK_EVAL__多任务评估.md](../../docs/paper/MULTITASK_EVAL__多任务评估.md)。
+早期多任务评估及原始材料见 [历史归档](../../../docs/ARCHIVE.md)。
 
 单 job LET 最小示例见 [plc_let_demo__LET演示](../plc_let_demo__LET演示/README.md)。

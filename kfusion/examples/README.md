@@ -43,5 +43,5 @@
 
 ## `plc_multitask__多任务示例/`（PLCFusion + STRICT LET，W5）
 
-6 job 单线程 LET 调度 + 多 TU + Q 定点。Manifest：`manifest_plc_multitask__多任务优先级.env`；论文测量：`manifest_plc_multitask_paper__论文多任务测量.env`。详见 [plc_multitask__多任务示例/README.md](plc_multitask__多任务示例/README.md) 与 [docs/paper/MULTITASK_EVAL__多任务评估.md](../docs/paper/MULTITASK_EVAL__多任务评估.md)。
+6 job 单线程 LET 调度、多 TU 和 Q 定点。Manifest 为 `manifest_plc_multitask__多任务优先级.env`。构建见 [多任务示例说明](plc_multitask__多任务示例/README.md)，早期测量见 [历史归档](../../docs/ARCHIVE.md)。
 

@@ -1,8 +1,0 @@
-MtCell: reads=39198 torn=0 over=16799 undeclared=0 edges=5
-MtCellEdge: g_alarm_active pid_control->alarm_log reads=1400 age_max_us=15001 limit_us=14930 over=1400 excess_max_us=71 prod_let_us=5000 pub_us=120..3450 pub_src=decl wmin_us=8
-MtCellEdge: g_alarm_active pid_control->watchdog reads=27998 age_max_us=20000 limit_us=19930 over=6999 excess_max_us=70 prod_let_us=5000 pub_us=120..3450 pub_src=decl wmin_us=8
-MtCellEdge: g_fused_temp sensor_fusion->alarm_log reads=1400 age_max_us=0 limit_us=9945 over=0 excess_max_us=0 prod_let_us=3000 pub_us=105..1600 pub_src=decl wmin_us=7
-MtCellEdge: g_fused_temp sensor_fusion->pid_control reads=7000 age_max_us=5006 limit_us=4945 over=7000 excess_max_us=61 prod_let_us=3000 pub_us=105..1600 pub_src=decl wmin_us=7
-MtCellEdge: g_pid_output pid_control->alarm_log reads=1400 age_max_us=15000 limit_us=14930 over=1400 excess_max_us=70 prod_let_us=5000 pub_us=120..3450 pub_src=decl wmin_us=8
-MtWin: job=sensor_fusion read_lim_us=0 pub_us=105..1600 read_off_max_us=0 write_off_max_us=26 write_off_min_us=7 order_violation=0 read_late=0 write_late=0 write_early=14001
-MtWin: job=pid_control read_lim_us=200 pub_us=120..3450 read_off_max_us=15 write_off_max_us=16 write_off_min_us=8 order_violation=0 read_late=0 write_late=0 write_early=14000

@@ -4,10 +4,10 @@
 | --- | --- | --- |
 | 项目核心 | [`kfusion/`](kfusion/) | 编译器、宿主运行时、任务配置、测试与示例 |
 | 设计文档 | [`docs/`](docs/) · [`kfusion/docs/`](kfusion/docs/) | 项目架构、LET 方法、开发指南、专题设计与论文草稿 |
-| 版本化实验结果 | [`kfusion/results/paper/`](kfusion/results/paper/README.md) · [`results/`](results/README.md) | 多任务论文证据与早期实验归档 |
-| 参考与对照 | [`crtos/`](crtos/) · [`timedc/`](timedc/) | cRTOS、Jailhouse、Timed C 和 KTC |
+| 实验方法与复现 | [当前实验](docs/EXPERIMENTS.md) | ROSACE 与 TACLeBench 的配置、运行和输出 |
+| 历史版本 | [历史归档](docs/ARCHIVE.md) | 旧对照项目、早期实验数据和论文稿 |
 | 本地实验输出 | [`compare/`](compare/README.md) | 本地基准记录、日志和输出目录约定 |
-| 仓库维护 | [`.github/workflows/`](.github/workflows/) · [`scripts/`](scripts/) | GitHub 工作流和仓库管理脚本 |
+| 仓库维护 | [`.github/workflows/`](.github/workflows/) | GitHub 工作流 |
 
 ## kfusion 工具链
 
@@ -21,10 +21,5 @@
 | 构建、部署与检查 | [`scripts/`](kfusion/scripts/README.md) · [`test/`](kfusion/test/README.md) · [`diagnostics/`](kfusion/diagnostics/) | 入口脚本、Kbuild、回归测试、实板测量与诊断 |
 
 ROSACE 专用宿主模板与工作负载放在 [`kfusion/examples/rosace_let/`](kfusion/examples/rosace_let/)，由 [`rosace_irq.py`](kfusion/backend/synthesis/rosace_irq.py) 生成配套接口。根目录 `plc-cc` 是指向工具链入口的符号链接。
-
-## 参考实现
-
-- [`crtos/`](crtos/) 存放 cRTOS / Jailhouse 的移植与空间隔离对照。Pi 4 的 NuttX inmate 配置见 [移植目录](crtos/jailhouse_overlay_pi4/)，板上数据见 [cRTOS 实验结果](crtos/results/)。
-- [`timedc/`](timedc/) 存放 Timed C / KTC 的时间语义对照、移植和测量材料。
 
 文件命名与历史索引见 [文件索引](FILES.md)。平台与脚本约定见 [开发指南](docs/DEV__开发指南.md)。

@@ -1,0 +1,11 @@
+# 当前实板实验
+
+| 工作负载 | 使用场景 | 复现入口 |
+| --- | --- | --- |
+| ROSACE | 多速率闭环控制，比较计算线程、集中服务线程与硬中断读写，核对 ONERA 闭环结果 | [实验配置](../kfusion/examples/rosace_let/experiment.toml) · [生成、运行和复算](../kfusion/examples/rosace_let/REPRODUCTION.md) |
+| TACLeBench | 五个整数计算任务，比较实时线程与硬中断执行读写 | [构建、加压和校验](../kfusion/examples/taclebench_mt_irq/README.md) |
+| LET 块 | 连续 LET 块及读写边界行为 | [示例与验证](../kfusion/examples/let_block/README.md) |
+
+ROSACE 的实验输出包括原始轨迹、逐轮与跨轮统计、逐任务漏交、闭环检查及构建来源。超窗按配置中的观测窗统计，逐任务漏交按各自的逻辑截止点统计。工作负载、计时口径及原始文件格式见各自复现指南。
+
+早期结果、旧对照脚本和论文草稿见 [历史归档](ARCHIVE.md)。
