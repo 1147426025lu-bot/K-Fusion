@@ -2,7 +2,7 @@
 
 本目录存放 **K-Fusion cyclictest 长测**、论文三基线对比、Jailhouse enable 日志等。
 
-## 与 Git 的关系（重要）
+## 与 Git 的关系
 
 | 内容 | 是否纳入 Git |
 |------|----------------|
@@ -18,8 +18,7 @@ compare/*
 !compare/.gitignore
 ```
 
-因此：**克隆仓库后 `compare/` 除 README 外为空**；本地跑长测后才会生成 bin/log。  
-`results/` 是指向本目录的符号链接，同样不跟踪测量数据。
+克隆后本目录提供说明和忽略规则，运行本地长测后才会生成数据。已提交的实验摘要与精选数据见 [早期实验归档](../results/README.md) 和 [多任务实验索引](../kfusion/results/paper/README.md)。
 
 ## 子目录（本地生成）
 

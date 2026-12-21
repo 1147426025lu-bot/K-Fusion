@@ -1,46 +1,30 @@
-# K-Fusion 仓库结构
+# 仓库目录
 
-```
-K-Fusion/                          # 本地与 GitHub: 1147426025lu-bot/K-Fusion
-├── kfusion/          FIXED       # K-Fusion 工具链（主线）
-├── crtos/            REF         # cRTOS/Jailhouse 对照实验
-├── timedc/           REF         # Timed C/KTC 灵感与三基线对照
-├── compare/          LOCAL       # 基准数据（gitignore）
-├── results/          → compare/
-└── plc-cc            → kfusion/scripts/plc-cc__低抖动编译器
-```
+| 类别 | 目录 | 内容 |
+| --- | --- | --- |
+| 项目核心 | [`kfusion/`](kfusion/) | 编译器、宿主运行时、任务配置、测试与示例 |
+| 设计文档 | [`docs/`](docs/) · [`kfusion/docs/`](kfusion/docs/) | 项目架构、LET 方法、开发指南、专题设计与论文草稿 |
+| 版本化实验结果 | [`kfusion/results/paper/`](kfusion/results/paper/README.md) · [`results/`](results/README.md) | 多任务论文证据与早期实验归档 |
+| 参考与对照 | [`crtos/`](crtos/) · [`timedc/`](timedc/) | cRTOS、Jailhouse、Timed C 和 KTC |
+| 本地实验输出 | [`compare/`](compare/README.md) | 本地基准记录、日志和输出目录约定 |
+| 仓库维护 | [`.github/workflows/`](.github/workflows/) · [`scripts/`](scripts/) | GitHub 工作流和仓库管理脚本 |
 
-## kfusion/（主线）
+## kfusion 工具链
 
-```
-kfusion/
-├── backend/pass/     LLVM Pass（kernelization / fixed-point / low-jitter）
-├── frontend/         AST 工具
-├── include/          plc_* 运行时 ABI
-├── src/              宿主与 POSIX 桩
-├── manifests/        每应用融合清单（SWAPPABLE）
-├── scripts/fuse/     融合主流程
-├── scripts/deploy/   cyclictest 长测
-└── test/             Kbuild 工作区
-```
+| 阶段 | 路径 | 职责 |
+| --- | --- | --- |
+| 源码分析 | [`frontend/`](kfusion/frontend/) · [`analysis/`](kfusion/analysis/) | AST 阶段提取与副作用分析 |
+| 任务契约与中间表示 | [`contracts/`](kfusion/contracts/) · [`ir/`](kfusion/ir/) · [`verify/`](kfusion/verify/) | 周期、LET、时间效果、数据依赖与计划校验 |
+| 后端 | [`backend/pass/`](kfusion/backend/pass/) · [`backend/synthesis/`](kfusion/backend/synthesis/) | LLVM 变换、宿主代码生成与任务时序表生成 |
+| 宿主接口与运行时 | [`include/`](kfusion/include/) · [`src/`](kfusion/src/) · [`runtime/`](kfusion/runtime/) | 运行时 ABI、LET 实现、Linux 定时器宿主、跨域共享内存 |
+| 配置与工作负载 | [`manifests/`](kfusion/manifests/) · [`examples/`](kfusion/examples/README.md) | 应用清单、可替换任务集、ROSACE、TACLeBench 与 ECoS |
+| 构建、部署与检查 | [`scripts/`](kfusion/scripts/README.md) · [`test/`](kfusion/test/README.md) · [`diagnostics/`](kfusion/diagnostics/) | 入口脚本、Kbuild、回归测试、实板测量与诊断 |
 
-## crtos/ · timedc/（非主线）
+ROSACE 专用宿主模板与工作负载放在 [`kfusion/examples/rosace_let/`](kfusion/examples/rosace_let/)，由 [`rosace_irq.py`](kfusion/backend/synthesis/rosace_irq.py) 生成配套接口。根目录 `plc-cc` 是指向工具链入口的符号链接。
 
-- **crtos/** — Jailhouse 补丁与 enable 脚本；cRTOS 为论文 **spatial isolation 对照**
-  - `crtos/jailhouse_overlay_pi4/` — **Pi4B NuttX-inmate 移植产物**（cell 配置 / defconfig / head.S 补丁 / 部署脚本 / `rtlat` 实时抖动 app）
-  - `crtos/results/` — **Pi4 实测数据**（root_cell vs inmate 对照表 + schema 对齐 JSON）
-  - `crtos/docs/` — 实验方案、cell 约束规格（含实测结果回填）、NuttX 移植笔记
-- **timedc/** — KTC 移植；Timed C 为 **语言层时间语义对照**
+## 参考实现
 
-## compare/
+- [`crtos/`](crtos/) 存放 cRTOS / Jailhouse 的移植与空间隔离对照。Pi 4 的 NuttX inmate 配置见 [移植目录](crtos/jailhouse_overlay_pi4/)，板上数据见 [cRTOS 实验结果](crtos/results/)。
+- [`timedc/`](timedc/) 存放 Timed C / KTC 的时间语义对照、移植和测量材料。
 
-本地 soak/stress/paper 输出；**仅 `compare/README.md` 与 `compare/.gitignore` 纳入 Git**（见 [`compare/README.md`](compare/README.md)）。`results/` 为符号链接，不跟踪数据。
-
-## 根目录平台快照（非 Git 依赖）
-
-| 文件 | 说明 |
-|------|------|
-| `docs/kernel_version__内核版本.txt` | 手工记录的内核版本；脚本请用 `uname -r` |
-| `docs/gpio_map_info__GPIO映射.txt` | 某次 GPIO 映射导出，供 PLC 示例对照 |
-
-维护与贡献约定见 [`docs/DEV__开发指南.md`](docs/DEV__开发指南.md)。
+文件命名与历史索引见 [文件索引](FILES.md)。平台与脚本约定见 [开发指南](docs/DEV__开发指南.md)。

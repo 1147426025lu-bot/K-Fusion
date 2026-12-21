@@ -17,6 +17,7 @@
 
 | 脚本 | 用途 |
 |------|------|
+| [`kfusion.py`](kfusion.py) | ROSACE 统一入口，支持生成、实板实验和离线复算。见 [复现指南](../examples/rosace_let/REPRODUCTION.md) |
 | **`plc_kernelize__内核化.sh`** | **主入口**：fuse → check → `.ko` |
 | `plc_fuse__内核化主流程.sh` | 仅 Pass 融合 → `_kernel.o`（symlink → fuse/） |
 | `ignite_fused__通用ko构建.sh` | 兼容：仅 Kbuild（generic 宿主） |
@@ -31,4 +32,4 @@
 
 `scripts/plc_fuse__*.sh`、`scripts/plc_fusion_*.sh` 指向 **`scripts/fuse/`** 内真实文件，旧文档路径仍可用。
 
-详见 [REPO_LAYOUT.md](../REPO_LAYOUT.md)。
+详见 [仓库目录](../../REPO_LAYOUT.md)。

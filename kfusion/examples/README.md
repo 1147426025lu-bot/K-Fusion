@@ -1,6 +1,11 @@
-# examples/ — 示例程序（SWAPPABLE）
+# 示例与实验工作负载
 
-**角色：SWAPPABLE**
+| 目的 | 入口 |
+| --- | --- |
+| 多速率闭环控制与五组加压对照 | [ROSACE](rosace_let/README.md) · [统一构建、运行与复算](rosace_let/REPRODUCTION.md) |
+| 多任务整数计算和线程 / 硬中断读写对照 | [TACLeBench](taclebench_mt_irq/README.md) |
+| 连续 LET 块与块边界实验 | [LET 块](let_block/README.md) |
+| 基础用法、任务图与 PLC 示例 | 见下文各示例 |
 
 ## `plc-cc__低抖动示例/`（plc-cc 路线）
 
