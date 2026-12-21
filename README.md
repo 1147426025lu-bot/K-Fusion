@@ -1,5 +1,16 @@
 # K-Fusion
 
+> 默认分支 `main` 保留早期项目快照。当前编译器、多任务 LET 示例与实板复现文档在 [`kfbranch`](https://github.com/1147426025lu-bot/K-Fusion/tree/kfbranch)。
+
+| 查找内容 | 当前入口 |
+| --- | --- |
+| 项目介绍与目录分类 | [项目首页](https://github.com/1147426025lu-bot/K-Fusion/blob/kfbranch/README.md) · [仓库目录](https://github.com/1147426025lu-bot/K-Fusion/blob/kfbranch/REPO_LAYOUT.md) |
+| 编译器与宿主运行时 | [工具链说明](https://github.com/1147426025lu-bot/K-Fusion/blob/kfbranch/kfusion/README.md) |
+| ROSACE 与 TACLeBench | [示例与实验复现](https://github.com/1147426025lu-bot/K-Fusion/blob/kfbranch/kfusion/examples/README.md) |
+| 论文与实验数据 | [多任务实验索引](https://github.com/1147426025lu-bot/K-Fusion/blob/kfbranch/kfusion/results/paper/README.md) · [早期实验归档](https://github.com/1147426025lu-bot/K-Fusion/blob/kfbranch/results/README.md) |
+
+## 早期项目说明
+
 **An LLVM-based Kernelization and Fusion Compiler**
 
 将用户态 C 通过 LLVM Pass **内核化（kernelization）** 并 **融合（fusion）** 进 PREEMPT_RT 内核模块，在隔离的执行域中降低周期抖动。
