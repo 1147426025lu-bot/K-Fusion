@@ -1,0 +1,271 @@
+"""Lower the periodic version/storage plan through the existing Linux LET host."""
+
+import hashlib
+import json
+from pathlib import Path
+
+from .rosace_irq import (
+    CPU, HOST_ABI_VERSION, MAX_CYCLES, TRACE_TIMESTAMPS, application_header,
+    application_source, emit_host_abi, emit_trace_abi, parse as parse_rosace,
+)
+from .versioned_let import compile_plan
+
+
+ROOT = Path(__file__).resolve().parents[2]
+HOST = ROOT / "examples/rosace_let"
+
+
+def replace_template(source, replacements):
+    for old, new in replacements.items():
+        if source.count(old) != 1:
+            raise ValueError(f"the Linux LET host template changed around {old!r}")
+        source = source.replace(old, new)
+    return source
+
+
+def kernel_source():
+    return replace_template((HOST / "kf_rosace.c").read_text(encoding="utf-8"), {
+        "#include <linux/wait.h>": "#include <linux/wait.h>\n#include <linux/vmalloc.h>",
+        "static struct page *page;": "#define MAP_BYTES PAGE_ALIGN(sizeof(struct bus))",
+        "        return HRTIMER_NORESTART;": "        s->callback_ns=ktime_get_ns()-now;\n        return HRTIMER_NORESTART;",
+        "    if (step==limit) return HRTIMER_NORESTART;": """    if (step==limit) {
+        s->callback_ns=ktime_get_ns()-now;
+        return HRTIMER_NORESTART;
+    }""",
+        "    return HRTIMER_RESTART;": "    s->callback_ns=ktime_get_ns()-now;\n    return HRTIMER_RESTART;",
+        "!=PAGE_SIZE || v->vm_pgoff": "!=MAP_BYTES || v->vm_pgoff",
+        "return vm_insert_page(v,v->vm_start,page);": "return remap_vmalloc_range(v,s,0);",
+        ".map_bytes = PAGE_SIZE": ".map_bytes = MAP_BYTES",
+        "request.mode >= ROSACE_MODE_COUNT": "request.mode != KF_STUDY_MODE",
+        """    BUILD_BUG_ON(sizeof(*s)>PAGE_SIZE);
+    page=alloc_page(GFP_KERNEL|__GFP_ZERO);
+    if (!page) return -ENOMEM;
+    s=page_address(page);""": """    s=vmalloc_user(MAP_BYTES);
+    if (!s) return -ENOMEM;""",
+        "if (r) __free_page(page);": "if (r) vfree(s);",
+        "    __free_page(page);": "    vfree(s);",
+    })
+
+
+def runner_source(trace_values):
+    return replace_template((HOST / "run.c").read_text(encoding="utf-8"), {
+        "    unsigned period_ticks;": "    unsigned period_ticks, phase_ticks, let_ticks;",
+        "for (unsigned n=0;n<records && n<count;n+=timing->period_ticks)":
+            "for (unsigned n=timing->phase_ticks;n<records && n<count;n+=timing->period_ticks)",
+        "n+timing->period_ticks>=records": "n+timing->let_ticks>=records",
+        "if (policy<0 || policy>=ROSACE_MODE_COUNT": "if (policy!=KF_STUDY_MODE",
+        "info.map_bytes!=(size_t)page_size": "info.map_bytes%(size_t)page_size!=0",
+        "for (int j=0;j<17;j++) r->values[j]=b->slot[j][b->live[j]];":
+            "r->callback_ns=b->callback_ns;\n        " + "\n        ".join(trace_values),
+    })
+
+
+def channel_code(tasks, channels, contract):
+    bank, pub, cap, trace = [], [], [], []
+    inputs = [[] for _ in tasks]
+    outputs = [[] for _ in tasks]
+    channel_count = len(channels)
+    next_reader = 0
+    for i, (channel, storage) in enumerate(zip(channels, contract["channels"])):
+        words = channel.size // 8
+        ref = storage["storage"] == "ref"
+        slots = storage["slots"]
+        bank.append(f"    __u64 data_{i}[{slots if ref else 2 + len(channel.readers)}][{words}];")
+        visible = f"s->live[{i}]" if ref else "0"
+        pending = f"s->next[{i}]" if ref else "1"
+        trace.extend((f"r->values[{2*i}]=b->data_{i}[{visible.replace('s->', 'b->')}][0];",
+                      f"r->values[{2*i+1}]=b->visible_generation[{i}];"))
+        if channel.producer is not None:
+            producer = tasks[channel.producer]
+            first = producer.phase + producer.let
+            pub.extend((f"    if (n >= {first} && (n - {first}) % {producer.period} == 0 &&",
+                        f"        s->pending_generation[{i}] == (n - {first}) / {producer.period} + 1 &&",
+                        f"        (!s->deadline || s->ready_ns[{i}] <= s->deadline)) {{"))
+            setup = []
+            if ref:
+                pub.append(f"        s->live[{i}]=s->next[{i}];")
+                setup.append(f"        s->next[{i}]=(s->live[{i}] + 1) % {slots};")
+            else:
+                pub.append(f"        memcpy(s->data_{i}[0], s->data_{i}[1], {channel.size});")
+            pub.extend((f"        s->visible_generation[{i}]=s->pending_generation[{i}];", "    }"))
+            outputs[channel.producer].append((i, setup, f"s->data_{i}[{pending}]", words))
+        for reader_slot, reader in enumerate(channel.readers):
+            edge = next_reader
+            next_reader += 1
+            consumer = tasks[reader]
+            cap.append(f"    if (n % {consumer.period} == {consumer.phase}) {{")
+            if ref:
+                cap.append(f"        s->snapshot[{edge}]=s->live[{i}];")
+            else:
+                cap.append(f"        memcpy(s->data_{i}[{2+reader_slot}], s->data_{i}[0], {channel.size});")
+            cap.extend((f"        s->input_generation[{edge}]=s->visible_generation[{i}];", "    }"))
+            where = f"s->snapshot[{edge}]" if ref else str(2 + reader_slot)
+            inputs[reader].append((i, f"s->data_{i}[{where}]", words, edge))
+            trace.append(f"r->values[{2*channel_count+edge}]=b->input_generation[{edge}];")
+    fields = bank + [f"    __u32 visible_generation[{channel_count}], pending_generation[{channel_count}];",
+                     f"    __u32 input_generation[{max(1, next_reader)}];",
+                     f"    __u8 live[{channel_count}], next[{channel_count}], snapshot[{max(1, next_reader)}];",
+                     f"    __u64 ready_ns[{channel_count}];",
+                     "    __u32 done, corrupt;",
+                     "    __u64 deadline, start, write_end, read_end, entered, callback_ns;"]
+    layout = "struct bus {\n" + "\n".join(fields) + "\n};\n"
+    exchange = ["#include <linux/types.h>", "#ifdef __KERNEL__", "#include <linux/string.h>",
+                "#else", "#include <string.h>", "#endif", layout,
+                "static inline void publish(struct bus *s, unsigned n, int ref) {", "    (void)ref;", *pub, "}",
+                "static inline void capture(struct bus *s, unsigned n, int ref) {", "    (void)ref; (void)s; (void)n;", *cap, "}"]
+    trace.append(f"r->values[{2*channel_count+next_reader}]=b->corrupt;")
+    return layout, exchange, trace, inputs, outputs
+
+
+def task_table(tasks, batch):
+    code = ["static const struct task_timing task_timing[] = {"]
+    for task in tasks:
+        code.append(f'    {{"{task.name}", {task.period}, {task.phase}, {task.let}, {task.let * batch * 1000}ULL}},')
+    return code + ["};", f"#define ROSACE_TASKS {len(tasks)}"]
+
+
+def prepared_lines(outputs, task, index):
+    code = ["        __u64 prepared=stamp();"]
+    for channel, _, _, _ in outputs:
+        code.extend((f"        s->ready_ns[{channel}]=prepared;",
+                     f"        s->pending_generation[{channel}]=(n - {task.phase}) / {task.period} + 1;"))
+    return code + [f"        if (finish) finish[{index}]=prepared;", "    }"]
+
+
+def job_source(tasks, inputs, outputs, batch):
+    code = task_table(tasks, batch)
+    code.extend(("static void initial(struct bus *s) { (void)s; }", """
+static void fill_payload(__u64 *data, unsigned words, __u64 packed)
+{
+    for (unsigned i=0;i<words;i++)
+        data[i]=packed ^ (i * 0x9e3779b97f4a7c15ULL);
+}
+
+static __u64 read_payload(struct bus *s, const __u64 *data, unsigned words, unsigned generation)
+{
+    __u64 packed=data[0];
+    for (unsigned i=0;i<words;i++) {
+        __u64 want=generation ? packed ^ (i * 0x9e3779b97f4a7c15ULL) : 0;
+        if (data[i]!=want) {
+            s->corrupt++;
+            break;
+        }
+    }
+    return packed;
+}
+
+static void compute(struct bus *s, unsigned n, int ref, __u64 *finish)
+{
+    (void)ref;"""))
+    for i, task in enumerate(tasks):
+        code.append(f"    if (n % {task.period} == {task.phase}) {{")
+        for k, (_, data, words, edge) in enumerate(inputs[i]):
+            code.append(f"        __u64 input_{k}=read_payload(s, {data}, {words}, s->input_generation[{edge}]);")
+        if task.operation == "scan":
+            code.append(f"        uint32_t value=(n-{task.phase})/{task.period}+1;")
+            code.extend(f"        (void)input_{k};" for k in range(len(inputs[i])))
+            origin = "(n + 1ULL)"
+        else:
+            code.append(f"        uint32_t value=n + {i+1}U;")
+            code.extend(f"        value ^= (uint32_t)input_{k};" for k in range(len(inputs[i])))
+            code.extend((f"        for (uint32_t k=0;k<{32 + (i*13)%32};k++)",
+                         "            value=(value ^ k)*1664525U + 1013904223U;"))
+            origin = "(input_0 >> 32)" if inputs[i] else "(n + 1ULL)"
+        code.append(f"        __u64 packed=({origin} << 32) | value;")
+        for _, setup, pointer, words in outputs[i]:
+            code.extend(setup)
+            code.append(f"        fill_payload({pointer}, {words}, packed);")
+        code.extend(prepared_lines(outputs[i], task, i))
+    return "\n".join(code + ["}", ""])
+
+
+def rosace_graph(plan, source_root):
+    c, expected = parse_rosace(source_root)
+    if plan != expected:
+        raise ValueError("ROSACE task plan does not match the application")
+    labels = plan["rosace"]["labels"]
+    groups = plan["groups"]
+    read_fields, write_fields, writers = {}, {}, {}
+    for operation, task, label, field in plan["rosace"]["edges"]:
+        if operation == "Write":
+            if label in writers:
+                raise ValueError(f"ROSACE: duplicate writer for {label}")
+            writers[label] = task
+            write_fields[label] = field
+        else:
+            if (label, task) in read_fields:
+                raise ValueError(f"ROSACE: duplicate input for {task}/{label}")
+            read_fields[label, task] = field
+    normalized = dict(adapter="rosace", batch_us=plan["meta"]["period_us"],
+                      tasks=[dict(name=g["job"], period_us=g["period_us"], phase_us=g["release_phase_us"],
+                                  let_us=g["let_us"]) for g in groups],
+                      channels=[dict(name=label, producer=writers.get(label), bytes=8,
+                                     readers=[g["job"] for g in groups if (label, g["job"]) in read_fields])
+                                for label in labels])
+
+    def render(tasks, inputs, outputs, batch):
+        prologue = application_source(c, ((label, f"&s->data_{i}[0][0]") for i, label in enumerate(labels)))
+        code = task_table(tasks, batch) + ["static void compute(struct bus *s, unsigned n, int ref, __u64 *finish) {",
+                                           "    (void)ref;"]
+        for i, (task, group) in enumerate(zip(tasks, groups)):
+            code.append(f"    if (n % {task.period} == {task.phase}) {{")
+            for channel, pointer, _, _ in inputs[i]:
+                field = read_fields[labels[channel], group["job"]]
+                code.append(f"        {field}=(double*){pointer};")
+            for channel, setup, pointer, _ in outputs[i]:
+                code.extend(setup)
+                code.append(f"        {write_fields[labels[channel]]}=(double*){pointer};")
+            code.append(f'        {group["task"]}();')
+            code.extend(prepared_lines(outputs[i], task, i))
+        return prologue + "\n".join(code + ["}", ""])
+
+    return normalized, render
+
+
+def emit_versioned(plan, target, arm, budget, pool_limit, source_root):
+    rosace = "rosace" in plan
+    render_jobs = job_source
+    if rosace:
+        plan, render_jobs = rosace_graph(plan, source_root)
+    tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit)
+    _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
+    mode = 1 if arm == "thread-copy" else 3
+    batch = contract["batch_us"]
+    header = f"""#pragma once
+#define PERIOD {batch * 1000}ULL
+#define ROSACE_CPU {CPU}
+#define ROSACE_MAX_CYCLES {MAX_CYCLES}
+#define ROSACE_HYPERPERIOD_CYCLES {contract['hyperperiod_batches']}
+#define ROSACE_MODE_COUNT 5
+#define KF_STUDY_MODE {mode}
+"""
+    exchange_text = header + "\n".join(exchange) + "\n"
+    plan_text = json.dumps(plan, sort_keys=True, separators=(",", ":"))
+    descriptor = dict(
+        schema_version=1, workload="rosace" if rosace else "versioned_let", mode=mode,
+        host_abi=dict(version=HOST_ABI_VERSION,
+                      plan_sha256=hashlib.sha256(plan_text.encode()).hexdigest(),
+                      layout_sha256=hashlib.sha256(exchange_text.encode()).hexdigest()),
+        target=dict(cpu=CPU, max_cycles=MAX_CYCLES, batch_ns=batch * 1000,
+                    hyperperiod_cycles=contract["hyperperiod_batches"]),
+        trace=dict(format=f"<{len(TRACE_TIMESTAMPS)+1+len(trace)}Q",
+                   timestamps=[*TRACE_TIMESTAMPS, "callback_ns"], signals=list(range(len(trace)))),
+    )
+    # Check all template assumptions before creating any output.
+    kernel = kernel_source()
+    runner = runner_source(trace)
+    makefile = (HOST / "Makefile").read_text(encoding="utf-8")
+    if not rosace:
+        makefile = replace_template(makefile, {" jobs.c.inc app.h ": " jobs.c.inc "})
+    jobs = render_jobs(tasks, inputs, outputs, batch)
+    target.mkdir(parents=True, exist_ok=False)
+    emit_host_abi(descriptor, target)
+    emit_trace_abi(descriptor, target)
+    (target / "exchange.h").write_text(exchange_text, encoding="utf-8")
+    (target / "jobs.c.inc").write_text(jobs, encoding="utf-8")
+    if rosace:
+        (target / "app.h").write_text(application_header(source_root), encoding="utf-8")
+    for name, source in (("kf_rosace.c", kernel), ("run.c", runner), ("Makefile", makefile)):
+        (target / name).write_text(source, encoding="utf-8")
+    for name, value in (("plan.json", plan), ("measurement.json", descriptor), ("versioned_contract.json", contract)):
+        (target / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")

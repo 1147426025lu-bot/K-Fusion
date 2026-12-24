@@ -1,0 +1,13 @@
+{
+  "batch_us": 2000,
+  "tasks": [
+    {"name": "Task100ms", "period_us": 100000, "let_us": 100000},
+    {"name": "Task10ms", "period_us": 10000, "let_us": 10000},
+    {"name": "Task2ms", "period_us": 2000, "let_us": 2000}
+  ],
+  "channels": [
+    {"name": "Label_4258", "producer": "Task100ms", "readers": ["Task10ms"], "bytes": 8},
+    {"name": "Label_2197", "producer": "Task10ms", "readers": ["Task2ms"], "bytes": 8192},
+    {"name": "sink", "producer": "Task2ms", "readers": [], "bytes": 8}
+  ]
+}

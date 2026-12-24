@@ -259,8 +259,27 @@ def main():
         if name=="replay":
             sub.add_argument("--data",type=Path,required=True)
             sub.add_argument("--expect",type=Path)
+    from backend.synthesis.versioned_let import ARMS, Budget, MAX_POOL_BYTES
+
+    versioned = commands.add_parser("compile-let", help="compile a versioned periodic LET task graph")
+    versioned.add_argument("plan", type=Path)
+    versioned.add_argument("--out", type=Path, required=True)
+    versioned.add_argument("--arm", choices=ARMS, default="irq-budget")
+    versioned.add_argument("--budget-ns", type=int, default=20_000)
+    versioned.add_argument("--pool-bytes", type=int, default=MAX_POOL_BYTES)
+    versioned.add_argument("--emit-only", action="store_true")
     args=parser.parse_args()
     try:
+        if args.command == "compile-let":
+            from backend.synthesis.versioned_irq import emit_versioned
+
+            plan = json.loads(args.plan.read_text(encoding="utf-8"))
+            output = args.out.resolve()
+            emit_versioned(plan, output, args.arm, Budget(args.budget_ns), args.pool_bytes, args.plan.resolve().parent)
+            dump(output / "source.json", source_version())
+            if not args.emit_only:
+                subprocess.run(["make", "-s", "-C", str(output)], check=True)
+            return
         plan,manifest=read_config(args)
         output=args.out.resolve()
         if args.command=="build":

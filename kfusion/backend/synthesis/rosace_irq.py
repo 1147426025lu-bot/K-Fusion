@@ -1,11 +1,15 @@
 """ROSACE adapter for the K-Fusion multi-task plan and IRQ emitter."""
 import hashlib
 import json
-import math
 import re
 import shutil
 import sys
 from pathlib import Path
+
+if __package__:
+    from .let_timing import hyperperiod_us
+else:
+    from let_timing import hyperperiod_us
 
 TRACE_TIMESTAMPS = ("due", "irq", "begin", "pub", "cap", "finish")
 CONTROL_SIGNALS = ("va", "az", "q", "vz", "h", "delta_thc", "delta_ec")
@@ -39,7 +43,7 @@ def measurement_contract(plan):
             "layout_sha256": hashlib.sha256(BUS_LAYOUT.encode("utf-8")).hexdigest(),
         },
         "target": {"cpu": CPU, "max_cycles": MAX_CYCLES, "batch_ns": batch_us * 1000,
-                   "hyperperiod_cycles": math.lcm(*(g["period_us"] // batch_us for g in plan["groups"]))},
+                   "hyperperiod_cycles": hyperperiod_us(g["period_us"] for g in plan["groups"]) // batch_us},
         "trace": {
             "format": f"<{len(TRACE_TIMESTAMPS)}Q{len(labels)}d",
             "timestamps": list(TRACE_TIMESTAMPS),
@@ -135,6 +139,34 @@ def parse(root):
               groups=groups,rosace=dict(labels=labels,edges=[list(e) for e in edges]))
     return c,plan
 
+def application_header(root):
+    return (root/'ROSACE_LET.h').read_text().replace('#include "let.h"','typedef unsigned UBaseType_t;')
+
+
+def application_source(c, initial_bindings):
+    """Keep the original math and initial conditions for either Linux emitter."""
+    app=c[:c.index('#pragma')]+'''
+#include <math.h>
+#include <string.h>
+#include "app.h"
+typedef struct { void *pxData; unsigned uSize; } label_t;
+'''
+    app+=c[c.index('/** START USER CODE'):c.index('/* Task handles')]
+    app+=c[c.index('/* Data buffers'):c.index('UBaseType_t xInitRosace_let')]
+    app+='static void initial(struct bus *s){\n'
+    for label, address in initial_bindings:
+        app+=f'    {label}_label = (label_t){{ {address}, 8 }};\n'
+    app+=c[c.index('/* Initialize global variables.'):c.index('/* Create the LET tasks.')]+'}\n'
+    funcs=re.findall(r'^void v\w+_job\(void\) \{.*?^\}',c,re.M|re.S)
+    if len(funcs)!=11: raise ValueError('job count')
+    for f in funcs:
+        if 'static double Time =' in f:
+            f=f[:f.index('static double Time =')]+'}\n'
+        app+=f+'\n'
+    app+=re.search(r'^void InitOuputVZC\(void\) \{.*?^\}',c,re.M|re.S)[0]+'\n'
+    return app
+
+
 def emit_rosace(plan,root,jobs,target):
     c,expected=parse(root)
     if plan!=expected:
@@ -149,29 +181,9 @@ def emit_rosace(plan,root,jobs,target):
     (target / "measurement.json").write_text(
         json.dumps(contract, ensure_ascii=False, indent=2) + "\n", encoding="utf-8",
     )
-    h=(root/'ROSACE_LET.h').read_text().replace('#include "let.h"','typedef unsigned UBaseType_t;')
-    (target/'app.h').write_text(h)
-    # Keep original init and math. Platform startup, serial output and LED end condition are replaced.
-    app=c[:c.index('#pragma')]+'''
-#include <math.h>
-#include <string.h>
-#include "app.h"
-typedef struct { void *pxData; unsigned uSize; } label_t;
-'''
-    app+=c[c.index('/** START USER CODE'):c.index('/* Task handles')]
-    app+=c[c.index('/* Data buffers'):c.index('UBaseType_t xInitRosace_let')]
-    app+='static void initial(struct bus *s){\n'
+    (target/'app.h').write_text(application_header(root))
     labels=plan['rosace']['labels']
-    for i,l in enumerate(labels):
-        app+=f'    {l}_label = (label_t){{ &s->slot[{i}][0], 8 }};\n'
-    app+=c[c.index('/* Initialize global variables.'):c.index('/* Create the LET tasks.')]+'}\n'
-    funcs=re.findall(r'^void v\w+_job\(void\) \{.*?^\}',c,re.M|re.S)
-    if len(funcs)!=11: raise ValueError('job count')
-    for f in funcs:
-        if 'static double Time =' in f:
-            f=f[:f.index('static double Time =')]+'}\n'
-        app+=f+'\n'
-    app+=re.search(r'^void InitOuputVZC\(void\) \{.*?^\}',c,re.M|re.S)[0]+'\n'
+    app=application_source(c, ((label, f'&s->slot[{i}][0]') for i,label in enumerate(labels)))
     hdr=f'''#pragma once
 #include <linux/types.h>
 #define PERIOD {contract["target"]["batch_ns"]}ULL

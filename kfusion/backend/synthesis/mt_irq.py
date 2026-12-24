@@ -1,10 +1,11 @@
 """Lower the W5 plan and versioned cell accesses to one pinned IRQ schedule."""
 import json
-import math
 from pathlib import Path
 import re
 import runpy
 import shutil
+
+from .let_timing import PeriodicRelease, compile_slots, hyperperiod_us
 
 HERE = Path(__file__).resolve().parent
 ROOT = HERE.parents[1]
@@ -53,14 +54,12 @@ def emit(plan, example, jobs_header, target, commit):
     cells = sorted({e["var"] for e in contract["edges"]})
     if set(cells) != {"g_fused_temp", "g_pid_output", "g_alarm_active"}:
         raise ValueError("unexpected W5 cell set")
-    period = math.lcm(*(g["period_us"] for g in groups))
+    period = hyperperiod_us(g["period_us"] for g in groups)
     if period > 1000000 or period < 1000 or min(g["period_us"] for g in groups) < 1000:
         raise ValueError("W5 hyperperiod must fit 1 s and task periods must be >= 1 ms")
-    events = {}
-    def slot(at):
-        return events.setdefault(at, [0, 0])
     jobs = []
-    for i, g in enumerate(groups):
+    timing = []
+    for g in groups:
         name = g["job"]
         p, phase = g["period_us"], g["release_phase_us"]
         if not 0 <= phase < p or not 0 < g["let_us"] <= p:
@@ -80,11 +79,9 @@ def emit(plan, example, jobs_header, target, commit):
             raise ValueError("commit outside W5 kernel window for " + name)
         jobs.append('    {"%s", %s, %d, %d, %d, %d, %d, %d, %d},' % (
             name, BODIES[g["task"]], reads, writes, g["prio"], read_end, lo, hi, g["let_us"]))
-        for at in range(phase, period, p):
-            slot(at)[0] |= 1 << i
-            if writes:
-                slot(at + commit)[1] |= 1 << i
-    times = sorted(events)
+        timing.append(PeriodicRelease(p, phase, commit if writes else None))
+    _, slots = compile_slots(timing, max_hyperperiod_us=1000000)
+    times = [at for at, _, _ in slots]
     if min(b-a for a,b in zip(times, times[1:]+[times[0]+period])) < 20:
         raise ValueError("time slots closer than 20 us")
     count = sum((int(bool(contract["io"][g["job"]]["reads"])) +
@@ -94,7 +91,7 @@ def emit(plan, example, jobs_header, target, commit):
              f"#define COMMIT_US {commit}", "enum cell_id { " + ", ".join(cells) + ", NCELLS };"]
     schedule = ["static const struct task_def defs[] = {", *jobs, "};",
                 "static const struct timer_slot slots[] = {"]
-    schedule.extend("    {%d, %d, %d}," % (t, *events[t]) for t in times)
+    schedule.extend("    {%d, %d, %d}," % s for s in slots)
     schedule.append("};")
     outputs = {"layout.h": "\n".join(lines), "schedule.h": "\n".join(schedule),
                "compute.h": lower_tasks(tasks), "Kbuild": "obj-m := kf_mt_irq.o",

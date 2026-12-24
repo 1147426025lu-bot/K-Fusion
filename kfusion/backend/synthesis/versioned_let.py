@@ -1,0 +1,214 @@
+"""Version and storage planning for the single-worker Linux LET host."""
+
+from collections import defaultdict
+from dataclasses import dataclass
+from itertools import product
+
+from .let_timing import hyperperiod_us
+
+
+ARMS = ("thread-copy", "irq-copy", "irq-ref-fixed", "irq-ref-live", "irq-budget")
+MAX_BOUNDARIES = 10_000
+MAX_CHANNELS = 64
+MAX_OP_BYTES = 16_384
+MAX_IRQ_COPY_BYTES = 65_536
+MAX_POOL_BYTES = 1_048_576
+
+
+@dataclass(frozen=True)
+class Task:
+    name: str
+    period: int
+    phase: int
+    let: int
+    operation: str
+
+
+@dataclass(frozen=True)
+class Channel:
+    name: str
+    producer: int | None
+    readers: tuple[int, ...]
+    size: int
+
+
+@dataclass(frozen=True)
+class Budget:
+    limit_ns: int
+    base_ns: int = 12_000
+    schedule_check_ns: int = 48
+    action_ns: int = 160
+    copy_ns_per_16_bytes: int = 32
+
+    def exchange_ns(self, size, reference):
+        return self.action_ns + (0 if reference else self.copy_ns_per_16_bytes * ((size + 15) // 16))
+
+
+def checked_int(value, low, high, name):
+    if type(value) is not int or not low <= value <= high:
+        raise ValueError(f"{name} must be an integer in {low}..{high}")
+    return value
+
+
+def read_plan(plan):
+    batch = checked_int(plan["batch_us"], 200, 1_000_000, "batch_us")
+    if plan.get("worker_model", "single_worker") != "single_worker":
+        raise ValueError("version storage requires the single-worker Linux LET host")
+    tasks = []
+    names = {}
+    for item in plan["tasks"]:
+        name = item["name"]
+        if not isinstance(name, str) or not name.isascii() or not name.isidentifier() or name in names:
+            raise ValueError(f"invalid or duplicate task name {name!r}")
+        period = checked_int(item["period_us"], batch, batch * MAX_BOUNDARIES, "period_us")
+        phase = checked_int(item.get("phase_us", 0), 0, period - 1, "phase_us")
+        let = checked_int(item["let_us"], batch, period, "let_us")
+        if item.get("hold_us", 0) != 0:
+            raise ValueError(f"{name}: retained views are outside this worker's storage contract")
+        if period % batch or phase % batch or let % batch:
+            raise ValueError(f"{name}: time fields must align to batch_us")
+        operation = item.get("operation", "arithmetic")
+        if operation not in {"arithmetic", "scan"}:
+            raise ValueError(f"{name}: unknown operation {operation!r}")
+        names[name] = len(tasks)
+        tasks.append(Task(name, period // batch, phase // batch, let // batch, operation))
+    checked_int(len(tasks), 1, MAX_CHANNELS, "task count")
+    cycle = hyperperiod_us(t.period for t in tasks)
+    checked_int(cycle, 1, MAX_BOUNDARIES, "hyperperiod in batches")
+
+    channels = []
+    seen = set()
+    for item in plan["channels"]:
+        name = item["name"]
+        if not isinstance(name, str) or not name or name in seen:
+            raise ValueError(f"invalid or duplicate channel name {name!r}")
+        seen.add(name)
+        source = item["producer"]
+        producer = None if source is None else names[source]
+        readers = tuple(names[reader] for reader in item["readers"])
+        if len(readers) != len(set(readers)):
+            raise ValueError(f"{name}: duplicate reader")
+        size = checked_int(item["bytes"], 8, MAX_OP_BYTES, "bytes")
+        if size % 8:
+            raise ValueError(f"{name}: bytes must be 8-byte aligned")
+        channels.append(Channel(name, producer, readers, size))
+    checked_int(len(channels), 1, MAX_CHANNELS, "channel count")
+    if {c.producer for c in channels if c.producer is not None} != set(range(len(tasks))):
+        raise ValueError("all jobs need a publication channel on this host")
+    return batch, cycle, tuple(tasks), tuple(channels)
+
+
+def events(tasks, channels, cycle):
+    rows = defaultdict(lambda: ([], []))
+    version_rules = []
+    for index, channel in enumerate(channels):
+        producer = None if channel.producer is None else tasks[channel.producer]
+        first_commit = None if producer is None else producer.phase + producer.let
+        if producer is not None:
+            for phase in range(first_commit % producer.period, cycle, producer.period):
+                rows[phase][0].append(index)
+        for reader_index, reader in enumerate(channel.readers):
+            consumer = tasks[reader]
+            for phase in range(consumer.phase, cycle, consumer.period):
+                rows[phase][1].append((index, reader_index))
+            version_rules.append(dict(channel=index, consumer=reader, first_release=consumer.phase,
+                                      stride=consumer.period, first_commit=first_commit,
+                                      producer_stride=None if producer is None else producer.period))
+    return rows, version_rules
+
+
+def storage_bytes(channels, references, slots):
+    return sum(channel.size * (slots[i] if references[i] else 2 + len(channel.readers))
+               for i, channel in enumerate(channels))
+
+
+def choose_references(channels, counts, budget, slots, pool_limit, base_ns):
+    """Prefer legal copies on small graphs, or use a checked bounded greedy search."""
+    n = len(channels)
+    base = [base_ns + budget.action_ns * sum(row) for row in counts]
+    all_ref = (True,) * n
+    if max(base) > budget.limit_ns or storage_bytes(channels, all_ref, slots) > pool_limit:
+        raise ValueError("even the all-reference plan exceeds the IRQ estimate or pool budget")
+
+    def load(selection):
+        extra = [budget.exchange_ns(c.size, False) - budget.action_ns if not ref else 0
+                 for c, ref in zip(channels, selection)]
+        return [start + sum(a * b for a, b in zip(row, extra)) for start, row in zip(base, counts)]
+
+    def feasible(selection):
+        return storage_bytes(channels, selection, slots) <= pool_limit and max(load(selection)) <= budget.limit_ns
+
+    # The tie-break prefers smaller memory, then lower estimated peak.
+    def score(selection):
+        return (sum(not ref for ref in selection), -storage_bytes(channels, selection, slots), -max(load(selection)))
+
+    if n <= 9:
+        candidates = [(True,) if c.producer is None else (True, False) for c in channels]
+        return max((p for p in product(*candidates) if feasible(p)), key=score)
+    order = sorted(range(n), key=lambda i: (channels[i].size * max(row[i] for row in counts), i))
+    picked = list(all_ref)
+    for i in order:
+        if channels[i].producer is None:
+            continue
+        picked[i] = False
+        if not feasible(picked):
+            picked[i] = True
+    return tuple(picked)
+
+
+def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES):
+    if arm not in ARMS:
+        raise ValueError(f"unknown LET mode {arm!r}")
+    batch, cycle, tasks, channels = read_plan(plan)
+    checked_int(pool_limit, 8, MAX_POOL_BYTES, "pool_limit")
+    for name in ("base_ns", "schedule_check_ns", "action_ns", "copy_ns_per_16_bytes"):
+        checked_int(getattr(budget, name), 1, batch * 1000 - 1, name)
+    checked_int(budget.limit_ns, 1, batch * 1000 - 1, "limit_ns")
+    rows, rules = events(tasks, channels, cycle)
+
+    # A writer and its consumers run on the same worker and retire before it
+    # acknowledges the batch. That leaves the current visible version and at
+    # most one pending version per channel, including after a dropped result.
+    slots = tuple(1 if c.producer is None else 4 if arm == "irq-ref-fixed" else 2 for c in channels)
+    schedule_checks = sum(int(c.producer is not None) + len(c.readers) for c in channels)
+    irq_schedule_base = budget.base_ns + budget.schedule_check_ns * schedule_checks
+    counts = []
+    for publish, capture in rows.values():
+        row = [0] * len(channels)
+        for i in publish:
+            row[i] += 1
+        for i, _ in capture:
+            row[i] += 1
+        counts.append(row)
+    if arm == "irq-budget":
+        refs = choose_references(channels, counts, budget, slots, pool_limit, irq_schedule_base)
+    else:
+        refs = tuple(c.producer is None or arm in {"irq-ref-fixed", "irq-ref-live"} for c in channels)
+    payload = storage_bytes(channels, refs, slots)
+    if payload > pool_limit:
+        raise ValueError(f"{arm}: {payload} payload bytes exceed pool limit {pool_limit}")
+
+    boundaries = []
+    for phase, (publish, capture) in sorted(rows.items()):
+        actions = publish + [i for i, _ in capture]
+        copied = sum(channels[i].size for i in actions if not refs[i])
+        estimated = (budget.base_ns if arm == "thread-copy" else
+                     irq_schedule_base + sum(budget.exchange_ns(channels[i].size, refs[i]) for i in actions))
+        if arm != "thread-copy" and copied > MAX_IRQ_COPY_BYTES:
+            raise ValueError(f"{arm}: boundary {phase} exceeds the hard IRQ copy limit of {MAX_IRQ_COPY_BYTES} bytes")
+        boundaries.append(dict(phase=phase, publish=publish, capture=capture,
+                               exchange_copy_bytes=copied, estimated_irq_ns=estimated))
+    peak = max(row["estimated_irq_ns"] for row in boundaries)
+    if arm == "irq-budget" and peak > budget.limit_ns:
+        raise ValueError("generated hard IRQ actions exceed the configured cost estimate")
+    contract = dict(arm=arm, batch_us=batch, hyperperiod_batches=cycle, payload_bytes=payload,
+                    budget=vars(budget), max_estimated_irq_ns=peak, boundaries=boundaries,
+                    max_schedule_checks_per_irq=0 if arm == "thread-copy" else schedule_checks,
+                    version_rule="max(-1, floor((capture - first_commit) / producer_stride))",
+                    initial_version=-1, failed_commit="keep the last complete visible version",
+                    read_versions=rules,
+                    channels=[dict(name=c.name, bytes=c.size, storage="ref" if refs[i] else "copy",
+                                   slots=slots[i] if refs[i] else 2, readers=len(c.readers),
+                                   snapshot_copies=0 if refs[i] else len(c.readers))
+                              for i, c in enumerate(channels)])
+    return tasks, channels, contract

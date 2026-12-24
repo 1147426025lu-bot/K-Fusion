@@ -3,9 +3,13 @@
 import argparse
 import hashlib
 import json
-import math
 from pathlib import Path
 import shutil
+
+if __package__:
+    from .let_timing import PeriodicRelease, compile_slots
+else:
+    from let_timing import PeriodicRelease, compile_slots
 
 HERE = Path(__file__).resolve().parent
 
@@ -40,13 +44,9 @@ def emit(sources, target):
                           input=(i - 1) % len(BENCHMARKS), output=i, git_blob=actual,
                           source=f"https://github.com/tacle/tacle-bench/blob/master/bench/{subtree}/{name}/{source}"))
 
-    hyper = math.lcm(*(d["period_us"] for d in tasks))
-    events = {}
+    timing = [PeriodicRelease(d["period_us"], d["phase_us"], COMMIT_US) for d in tasks]
+    hyper, slots = compile_slots(timing, max_hyperperiod_us=1000000)
     slots_per_hyper = sum(hyper // d["period_us"] for d in tasks)
-    for j, d in enumerate(tasks):
-        for at in range(d["phase_us"], hyper, d["period_us"]):
-            events.setdefault(at, [0, 0])[0] |= 1 << j
-            events.setdefault(at + COMMIT_US, [0, 0])[1] |= 1 << j
     cells = ", ".join(d["name"] + "_cell" for d in tasks)
     layout = [
         "#define MT_TACLE_PROFILE 1",
@@ -61,7 +61,7 @@ def emit(sources, target):
         table.append(f'    {{"{name}", run_{name}, {1<<d["input"]}, {1<<d["output"]}, '
                      f'{d["priority"]}, {READ_END_US}, {WRITE_MIN_US}, {WRITE_END_US}, {d["period_us"]}}},')
     table.extend(["};", "static const struct timer_slot slots[] = {"])
-    table.extend(f"    {{{t}, {read}, {write}}}," for t, (read, write) in sorted(events.items()))
+    table.extend(f"    {{{t}, {read}, {write}}}," for t, read, write in slots)
     table.append("};")
 
     target.mkdir(parents=True, exist_ok=True)
@@ -72,12 +72,12 @@ def emit(sources, target):
     (target / "Kbuild").write_text("obj-m := kf_mt_irq.o\n", encoding="utf8")
     manifest = dict(workload="TACLeBench integer kernels with LET data dependencies",
                     hyper_us=hyper, read_end_us=READ_END_US, write_min_us=WRITE_MIN_US,
-                    write_end_us=WRITE_END_US, commit_us=COMMIT_US, slots=len(events),
+                    write_end_us=WRITE_END_US, commit_us=COMMIT_US, slots=len(slots),
                     samples=2 * slots_per_hyper, tasks=tasks)
     (target / "contract.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf8")
     shutil.copyfile(HERE / "mt_irq_host.c", target / "kf_mt_irq.c")
     shutil.copyfile(HERE / "mt_irq_tacle_compute.h", target / "compute.h")
-    print(f"TACLeBench LET: {len(tasks)} tasks, {len(events)} slots and "
+    print(f"TACLeBench LET: {len(tasks)} tasks, {len(slots)} slots and "
           f"{manifest['samples']} I/O batches per {hyper} us")
 
 
