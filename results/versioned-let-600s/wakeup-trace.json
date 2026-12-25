@@ -1,0 +1,395 @@
+{
+  "available": true,
+  "directory": "diagnostic-clean-75",
+  "index": 38763,
+  "pid": 2038957,
+  "due_ns": 40036576792941,
+  "wake_ns": 40036576876338,
+  "latency_us": 83.397,
+  "timer_arm_offset_us": -966.941,
+  "timer_expire_offset_us": 8.059,
+  "sched_waking_offset_us": 10.059,
+  "sched_switch_offset_us": 42.059,
+  "irq_off_segments": [
+    {
+      "begin_us": 1.059,
+      "end_us": 2.059,
+      "overlap_us": 1,
+      "disable": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c",
+      "enable": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "begin_us": 4.059,
+      "end_us": 5.059,
+      "overlap_us": 1,
+      "disable": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0",
+      "enable": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    }
+  ],
+  "events": [
+    {
+      "offset_us": -29.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -27.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -27.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -24.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -23.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -21.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -21.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -18.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -17.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -15.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -15.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -12.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -11.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -9.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -9.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -5.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": -4.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -3.941,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": -2.941,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 1.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 2.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 4.059,
+      "cpu": 0,
+      "event": "irq_handler_entry",
+      "fields": "irq=12 name=arch_timer"
+    },
+    {
+      "offset_us": 4.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 5.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 8.059,
+      "cpu": 0,
+      "event": "hrtimer_expire_entry",
+      "fields": "hrtimer=000000009a0ae4a3 function=hrtimer_wakeup now=40036576798080"
+    },
+    {
+      "offset_us": 8.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 9.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 10.059,
+      "cpu": 0,
+      "event": "sched_waking",
+      "fields": "comm=victim-diag pid=2038957 prio=4 target_cpu=003"
+    },
+    {
+      "offset_us": 11.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 11.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 15.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 16.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 17.059,
+      "cpu": 0,
+      "event": "sched_wakeup",
+      "fields": "comm=victim-diag pid=2038957 prio=4 target_cpu=003"
+    },
+    {
+      "offset_us": 19.059,
+      "cpu": 0,
+      "event": "hrtimer_expire_exit",
+      "fields": "hrtimer=000000009a0ae4a3"
+    },
+    {
+      "offset_us": 20.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_interrupt+0x24/0x170 parent=__el0_irq_handler_common+0x18/0x24"
+    },
+    {
+      "offset_us": 22.059,
+      "cpu": 0,
+      "event": "irq_handler_exit",
+      "fields": "irq=12 ret=handled"
+    },
+    {
+      "offset_us": 22.059,
+      "cpu": 3,
+      "event": "irq_handler_entry",
+      "fields": "irq=1 name=IPI"
+    },
+    {
+      "offset_us": 25.059,
+      "cpu": 3,
+      "event": "ipi_entry",
+      "fields": "(Rescheduling interrupts)"
+    },
+    {
+      "offset_us": 25.059,
+      "cpu": 3,
+      "event": "ipi_exit",
+      "fields": "(Rescheduling interrupts)"
+    },
+    {
+      "offset_us": 26.059,
+      "cpu": 0,
+      "event": "cpu_idle",
+      "fields": "state=4294967295 cpu_id=0"
+    },
+    {
+      "offset_us": 26.059,
+      "cpu": 3,
+      "event": "irq_handler_exit",
+      "fields": "irq=1 ret=handled"
+    },
+    {
+      "offset_us": 27.059,
+      "cpu": 0,
+      "event": "cpu_idle",
+      "fields": "state=1 cpu_id=0"
+    },
+    {
+      "offset_us": 42.059,
+      "cpu": 3,
+      "event": "sched_switch",
+      "fields": "prev_comm=hackbench prev_pid=2040948 prev_prio=120 prev_state=R ==> next_comm=victim-diag next_pid=2038957 next_prio=4"
+    },
+    {
+      "offset_us": 56.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=finish_task_switch.isra.0+0x90/0x270 parent=__schedule+0x318/0x8e0"
+    },
+    {
+      "offset_us": 57.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=enter_from_kernel_mode+0x2c/0x64 parent=enter_el1_irq_or_nmi+0x10/0x1c"
+    },
+    {
+      "offset_us": 58.059,
+      "cpu": 3,
+      "event": "irq_handler_entry",
+      "fields": "irq=12 name=arch_timer"
+    },
+    {
+      "offset_us": 60.059,
+      "cpu": 3,
+      "event": "hrtimer_expire_entry",
+      "fields": "hrtimer=0000000058e3216e function=tick [kf_rosace] now=40036576851912"
+    },
+    {
+      "offset_us": 67.059,
+      "cpu": 3,
+      "event": "hrtimer_expire_exit",
+      "fields": "hrtimer=0000000058e3216e"
+    },
+    {
+      "offset_us": 68.059,
+      "cpu": 3,
+      "event": "hrtimer_start",
+      "fields": "hrtimer=0000000058e3216e function=tick [kf_rosace] expires=40036578836228 softexpires=40036578836228 mode=ABS"
+    },
+    {
+      "offset_us": 69.059,
+      "cpu": 3,
+      "event": "irq_handler_exit",
+      "fields": "irq=12 ret=handled"
+    },
+    {
+      "offset_us": 72.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=exit_to_kernel_mode.isra.0+0x18/0x4c parent=exit_el1_irq_or_nmi.isra.0+0x10/0x20"
+    },
+    {
+      "offset_us": 76.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 77.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=do_notify_resume+0x90/0x137c parent=el0_svc+0xf4/0x100"
+    },
+    {
+      "offset_us": 79.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=do_notify_resume+0xc8/0x137c parent=el0_svc+0xf4/0x100"
+    },
+    {
+      "offset_us": 80.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 92.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc+0x20/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    },
+    {
+      "offset_us": 93.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc_common.constprop.0+0x44/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 95.059,
+      "cpu": 3,
+      "event": "irq_disable",
+      "fields": "caller=el0_svc_common.constprop.0+0x70/0x124 parent=do_el0_svc+0x30/0x9c"
+    },
+    {
+      "offset_us": 96.059,
+      "cpu": 3,
+      "event": "irq_enable",
+      "fields": "caller=el0_svc+0x48/0x100 parent=el0t_64_sync_handler+0x1a4/0x1b0"
+    }
+  ],
+  "segments_us": {
+    "late_arm": 0,
+    "waiting_for_expiry": 8.059,
+    "expiry_to_waking": 2,
+    "waking_to_switch": 32,
+    "switch_to_user": 41.338
+  },
+  "previous_sample_us": 24.755,
+  "previous_return_offset_us": -972.245,
+  "kf_callback_overlap_us": 6.296
+}

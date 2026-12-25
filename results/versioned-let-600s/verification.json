@@ -1,0 +1,105 @@
+{
+  "commit": "7e12c669059f0eef33f100f679be0bace4ba49a8",
+  "complete": 45,
+  "failures": [],
+  "retried_attempts": [
+    {
+      "path": "long/interrupted-1798170497425912340-r2-waters_chain-irq-copy",
+      "runner_log": ""
+    }
+  ],
+  "first_pass": {
+    "complete": 43,
+    "failures": [
+      {
+        "round": 1,
+        "workload": "rosace",
+        "arm": "thread-copy",
+        "error": "/home/pi/kfusion_results/versioned-600s.Tjj6XN/long/r1/rosace/thread-copy/victim.bin: probe did not cover LET"
+      },
+      {
+        "round": 1,
+        "workload": "rosace",
+        "arm": "irq-budget",
+        "error": "/home/pi/kfusion_results/versioned-600s.Tjj6XN/long/r1/rosace/irq-budget/victim.bin: probe did not cover LET"
+      }
+    ]
+  },
+  "probe_complete_windows": 43,
+  "probe_coverage_supplement": [
+    {
+      "workload": "rosace",
+      "round": 1,
+      "arm": "thread-copy",
+      "completed": 1,
+      "runner_status": 0,
+      "records": 120001,
+      "jobs": 750000,
+      "read_max_us": 108.351,
+      "write_max_us": 108.018,
+      "read_over_60us": 27,
+      "write_over_60us": 25,
+      "batch_misses": 0,
+      "task_misses": 0,
+      "publication_unobserved": 0,
+      "omitted_commits": 0,
+      "irq_max_us": 13.537,
+      "irq_callbacks": 120001,
+      "irq_over_estimate_limit": 0,
+      "probe_max_us": 93.007,
+      "probe_samples": 601805,
+      "probe_misses": 0,
+      "probe_peak_due_ns": 40853456766469,
+      "probe_peak_wake_ns": 40853456859476,
+      "probe_peak_irq_overlap_us": 0.0,
+      "payload_bytes": 392,
+      "irq_cost_estimate_ns": 12000,
+      "pressure_command_pct": 98.4654,
+      "throttled_before": 0,
+      "throttled_after": 0,
+      "rosace_200cycle_reference_match": 1,
+      "data_sha256": "48c66b6735a5d12c06f30b1520747ac4e8f29f1c575371d3b3eeadf3334c44e5",
+      "rosace_600s_reference_match": 1,
+      "probe_missing_head_ms": 0.0,
+      "probe_missing_tail_ms": 0.0,
+      "probe_complete_window": 1
+    },
+    {
+      "workload": "rosace",
+      "round": 1,
+      "arm": "irq-budget",
+      "completed": 1,
+      "runner_status": 0,
+      "records": 120001,
+      "jobs": 750000,
+      "read_max_us": 19.522,
+      "write_max_us": 19.207,
+      "read_over_60us": 0,
+      "write_over_60us": 0,
+      "batch_misses": 0,
+      "task_misses": 0,
+      "publication_unobserved": 0,
+      "omitted_commits": 0,
+      "irq_max_us": 11.092,
+      "irq_callbacks": 120001,
+      "irq_over_estimate_limit": 0,
+      "probe_max_us": 58.23,
+      "probe_samples": 601806,
+      "probe_misses": 0,
+      "probe_peak_due_ns": 41825376710385,
+      "probe_peak_wake_ns": 41825376768615,
+      "probe_peak_irq_overlap_us": 0.0,
+      "payload_bytes": 376,
+      "irq_cost_estimate_ns": 20000,
+      "pressure_command_pct": 98.5018,
+      "throttled_before": 0,
+      "throttled_after": 0,
+      "rosace_200cycle_reference_match": 1,
+      "data_sha256": "48c66b6735a5d12c06f30b1520747ac4e8f29f1c575371d3b3eeadf3334c44e5",
+      "rosace_600s_reference_match": 1,
+      "probe_missing_head_ms": 0.0,
+      "probe_missing_tail_ms": 0.0,
+      "probe_complete_window": 1
+    }
+  ]
+}
