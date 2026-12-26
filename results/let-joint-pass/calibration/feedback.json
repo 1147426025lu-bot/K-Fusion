@@ -1,0 +1,835 @@
+{
+  "plan_sha256": "c6a0474fd11cc09ec79afc02c9e45283a7f62db448a0f623a325f1a015c755e2",
+  "workload": "waters_chain",
+  "train_rounds": [
+    1,
+    2
+  ],
+  "environment": {
+    "seconds": 600,
+    "cpu": 3,
+    "compiler_counts_sha256": "cf51149fd2fd9b4a73d36c7741e3436c25fd1e84302d4471344f165c360b6811"
+  },
+  "builds": [
+    {
+      "arm": "baseline",
+      "commit": "8abb3ab0a87328ccf577fb61d3a36cbe99ebfcec",
+      "dirty": false,
+      "sha256": {
+        "plan.json": "230f3163fc67f20b0a10fb119ffbeca64cf6e307c5f7df97db976c3c56f4cb45",
+        "measurement.json": "cc91b80a0d77e4d6c63eb565ffbe93c7878860e9fce98daa8de0b8a4e99a5d3a",
+        "versioned_contract.json": "a1a654271184d2faf07722b7c4504b7087a2fb08e76e0cc24a656899324d5de5",
+        "source.json": "89df2ef2ea636e2aec4f2a971e09014f42a4c6ef6c4bf6163f4cbd1bc27efa78",
+        "exchange.h": "07e7d2ffd0af74a7b195c6938101b7cbcd41978dfd006c54a06047c290955ccf",
+        "runner": "f64970679a4dc1b6015e49969f00b5c368d141a108f6f79e745be0cad65cffb9",
+        "kf_rosace.ko": "5604ecf85b9c8454c92496572053b3db5c14637df57c93a8ba6181910cc4d9e5"
+      }
+    },
+    {
+      "arm": "reuse-only",
+      "commit": "8abb3ab0a87328ccf577fb61d3a36cbe99ebfcec",
+      "dirty": false,
+      "sha256": {
+        "plan.json": "230f3163fc67f20b0a10fb119ffbeca64cf6e307c5f7df97db976c3c56f4cb45",
+        "measurement.json": "15ce90a754c7277042bd9ffcf97eda8efc779e04e6c353a92c448f0127c6883f",
+        "versioned_contract.json": "4479d5c8abd375873c4903bcfa06c6fb038ebb79fc2d231c42876fb2390270c4",
+        "source.json": "89df2ef2ea636e2aec4f2a971e09014f42a4c6ef6c4bf6163f4cbd1bc27efa78",
+        "exchange.h": "c88dd979c45ba879d943df718d38f9a86f8bf04c1174c636e061c3472fc74fe5",
+        "runner": "77911832c032e2feafc994c9a15625409656871534a35d7b71ecaacae39af524",
+        "kf_rosace.ko": "a3cb063536a06597114609aa0faa26b32feb4883ce135f4924bcd5dab61ada83"
+      }
+    },
+    {
+      "arm": "full",
+      "commit": "8abb3ab0a87328ccf577fb61d3a36cbe99ebfcec",
+      "dirty": false,
+      "sha256": {
+        "plan.json": "230f3163fc67f20b0a10fb119ffbeca64cf6e307c5f7df97db976c3c56f4cb45",
+        "measurement.json": "31b6e241573b99246c396dc6519608e6a76faa3ebf2c15b1c79142ddad47624f",
+        "versioned_contract.json": "f631d055bce3ed380a4ddba756c0e4d857015f048dd66ea12dec3b1775f5558b",
+        "source.json": "89df2ef2ea636e2aec4f2a971e09014f42a4c6ef6c4bf6163f4cbd1bc27efa78",
+        "exchange.h": "9109292f01c8d3317f57cae2c3ac093228ac51314ebfd38a34b3a101340f45c0",
+        "runner": "ac3e32ffc4483c1d5d2ef90400c9ee1b236a68dbf16b82cc6e7449d0130e18ee",
+        "kf_rosace.ko": "1200c554546543688e1670ea15aab00b2d6fd598e2736528385aebba3cba33ab"
+      }
+    }
+  ],
+  "trials": [
+    {
+      "round": 1,
+      "arm": "baseline",
+      "trace_sha256": "18c8b87805c75a1fb1cb7c4d046935b6c8160e7832b52ede605cc7c78891df3c",
+      "data_sha256": "8e3f617be2954c504b6de02acb84250222c0da2af5ee2b61ceb6e5caa800cfe0",
+      "peaks": [
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "baseline",
+          "metric": "read",
+          "peak_ns": 24398,
+          "batch": 28033,
+          "phase": 33,
+          "due_ns": 158421243140958,
+          "exchange_context": "irq",
+          "entry_delay_ns": 23175,
+          "entry_to_exchange_ns": 686,
+          "publish_ns": 481,
+          "capture_ns": 56,
+          "callback_ns": 6519,
+          "estimated_irq_ns": 12592,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 1,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "baseline",
+          "metric": "write",
+          "peak_ns": 24342,
+          "batch": 28033,
+          "phase": 33,
+          "due_ns": 158421243140958,
+          "exchange_context": "irq",
+          "entry_delay_ns": 23175,
+          "entry_to_exchange_ns": 686,
+          "publish_ns": 481,
+          "capture_ns": 56,
+          "callback_ns": 6519,
+          "estimated_irq_ns": 12592,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 1,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "baseline",
+          "metric": "irq",
+          "peak_ns": 21277,
+          "batch": 101468,
+          "phase": 18,
+          "due_ns": 158568113140958,
+          "exchange_context": "irq",
+          "entry_delay_ns": 6248,
+          "entry_to_exchange_ns": 500,
+          "publish_ns": 1426,
+          "capture_ns": 74,
+          "callback_ns": 21277,
+          "estimated_irq_ns": 12592,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 1,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        }
+      ],
+      "records": 300001,
+      "pressure_command_pct": 98.4845,
+      "probe_samples": 601805
+    },
+    {
+      "round": 1,
+      "arm": "reuse-only",
+      "trace_sha256": "3321f59118bb57e154fe5b60dce5ce15b86d7bfe170cbb543ef7fa1d8959410d",
+      "data_sha256": "8e3f617be2954c504b6de02acb84250222c0da2af5ee2b61ceb6e5caa800cfe0",
+      "peaks": [
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "reuse-only",
+          "metric": "read",
+          "peak_ns": 25829,
+          "batch": 25525,
+          "phase": 25,
+          "due_ns": 159046039583688,
+          "exchange_context": "irq",
+          "entry_delay_ns": 24089,
+          "entry_to_exchange_ns": 592,
+          "publish_ns": 1111,
+          "capture_ns": 37,
+          "callback_ns": 7759,
+          "estimated_irq_ns": 12496,
+          "planned_publishes": 2,
+          "due_publishes": 2,
+          "observed_publishes": 2,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "reuse-only",
+          "metric": "write",
+          "peak_ns": 25792,
+          "batch": 25525,
+          "phase": 25,
+          "due_ns": 159046039583688,
+          "exchange_context": "irq",
+          "entry_delay_ns": 24089,
+          "entry_to_exchange_ns": 592,
+          "publish_ns": 1111,
+          "capture_ns": 37,
+          "callback_ns": 7759,
+          "estimated_irq_ns": 12496,
+          "planned_publishes": 2,
+          "due_publishes": 2,
+          "observed_publishes": 2,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "reuse-only",
+          "metric": "irq",
+          "peak_ns": 16259,
+          "batch": 180676,
+          "phase": 26,
+          "due_ns": 159356341583688,
+          "exchange_context": "irq",
+          "entry_delay_ns": 8437,
+          "entry_to_exchange_ns": 1871,
+          "publish_ns": 1092,
+          "capture_ns": 56,
+          "callback_ns": 16259,
+          "estimated_irq_ns": 12336,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        }
+      ],
+      "records": 300001,
+      "pressure_command_pct": 98.5119,
+      "probe_samples": 601805
+    },
+    {
+      "round": 1,
+      "arm": "full",
+      "trace_sha256": "6a3df2d41182affd86b9d2ff53ea38a32cdfa9a39eb5ff3d1be0c26f6647184a",
+      "data_sha256": "8e3f617be2954c504b6de02acb84250222c0da2af5ee2b61ceb6e5caa800cfe0",
+      "peaks": [
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "full",
+          "metric": "read",
+          "peak_ns": 29673,
+          "batch": 25367,
+          "phase": 17,
+          "due_ns": 159674995065593,
+          "exchange_context": "irq",
+          "entry_delay_ns": 27562,
+          "entry_to_exchange_ns": 1315,
+          "publish_ns": 759,
+          "capture_ns": 37,
+          "callback_ns": 8611,
+          "estimated_irq_ns": 12304,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 0,
+          "inferred_copy_bytes": 0
+        },
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "full",
+          "metric": "write",
+          "peak_ns": 29636,
+          "batch": 25367,
+          "phase": 17,
+          "due_ns": 159674995065593,
+          "exchange_context": "irq",
+          "entry_delay_ns": 27562,
+          "entry_to_exchange_ns": 1315,
+          "publish_ns": 759,
+          "capture_ns": 37,
+          "callback_ns": 8611,
+          "estimated_irq_ns": 12304,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 0,
+          "inferred_copy_bytes": 0
+        },
+        {
+          "workload": "waters_chain",
+          "round": 1,
+          "arm": "full",
+          "metric": "irq",
+          "peak_ns": 16907,
+          "batch": 28056,
+          "phase": 6,
+          "due_ns": 159680373065593,
+          "exchange_context": "irq",
+          "entry_delay_ns": 7470,
+          "entry_to_exchange_ns": 1093,
+          "publish_ns": 537,
+          "capture_ns": 37,
+          "callback_ns": 16907,
+          "estimated_irq_ns": 12304,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 0,
+          "inferred_copy_bytes": 0
+        }
+      ],
+      "records": 300001,
+      "pressure_command_pct": 98.5159,
+      "probe_samples": 601805
+    },
+    {
+      "round": 2,
+      "arm": "baseline",
+      "trace_sha256": "80493816a68a29776ec4d51db8c78a9479ccce41bef357138db3060e57f49257",
+      "data_sha256": "8e3f617be2954c504b6de02acb84250222c0da2af5ee2b61ceb6e5caa800cfe0",
+      "peaks": [
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "baseline",
+          "metric": "read",
+          "peak_ns": 29999,
+          "batch": 20198,
+          "phase": 48,
+          "due_ns": 161552435256620,
+          "exchange_context": "irq",
+          "entry_delay_ns": 27128,
+          "entry_to_exchange_ns": 1482,
+          "publish_ns": 1333,
+          "capture_ns": 56,
+          "callback_ns": 10519,
+          "estimated_irq_ns": 12592,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 1,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "baseline",
+          "metric": "write",
+          "peak_ns": 29943,
+          "batch": 20198,
+          "phase": 48,
+          "due_ns": 161552435256620,
+          "exchange_context": "irq",
+          "entry_delay_ns": 27128,
+          "entry_to_exchange_ns": 1482,
+          "publish_ns": 1333,
+          "capture_ns": 56,
+          "callback_ns": 10519,
+          "estimated_irq_ns": 12592,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 1,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "baseline",
+          "metric": "irq",
+          "peak_ns": 18630,
+          "batch": 178200,
+          "phase": 0,
+          "due_ns": 161868439256620,
+          "exchange_context": "irq",
+          "entry_delay_ns": 4338,
+          "entry_to_exchange_ns": 834,
+          "publish_ns": 1277,
+          "capture_ns": 445,
+          "callback_ns": 18630,
+          "estimated_irq_ns": 13136,
+          "planned_publishes": 3,
+          "due_publishes": 3,
+          "observed_publishes": 3,
+          "omitted_publishes": 0,
+          "planned_captures": 2,
+          "planned_copy_bytes": 24,
+          "inferred_copy_bytes": 24
+        }
+      ],
+      "records": 300001,
+      "pressure_command_pct": 98.5036,
+      "probe_samples": 601805
+    },
+    {
+      "round": 2,
+      "arm": "reuse-only",
+      "trace_sha256": "4b15a05895229ca589b2b2e81ee65c182b12fa5273386be945cf7e3d0c1438b4",
+      "data_sha256": "8e3f617be2954c504b6de02acb84250222c0da2af5ee2b61ceb6e5caa800cfe0",
+      "peaks": [
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "reuse-only",
+          "metric": "read",
+          "peak_ns": 27530,
+          "batch": 22770,
+          "phase": 20,
+          "due_ns": 160298991257211,
+          "exchange_context": "irq",
+          "entry_delay_ns": 25530,
+          "entry_to_exchange_ns": 1278,
+          "publish_ns": 666,
+          "capture_ns": 56,
+          "callback_ns": 8185,
+          "estimated_irq_ns": 12496,
+          "planned_publishes": 2,
+          "due_publishes": 2,
+          "observed_publishes": 2,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "reuse-only",
+          "metric": "write",
+          "peak_ns": 27474,
+          "batch": 22770,
+          "phase": 20,
+          "due_ns": 160298991257211,
+          "exchange_context": "irq",
+          "entry_delay_ns": 25530,
+          "entry_to_exchange_ns": 1278,
+          "publish_ns": 666,
+          "capture_ns": 56,
+          "callback_ns": 8185,
+          "estimated_irq_ns": 12496,
+          "planned_publishes": 2,
+          "due_publishes": 2,
+          "observed_publishes": 2,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        },
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "reuse-only",
+          "metric": "irq",
+          "peak_ns": 19222,
+          "batch": 26183,
+          "phase": 33,
+          "due_ns": 160305817257211,
+          "exchange_context": "irq",
+          "entry_delay_ns": 3729,
+          "entry_to_exchange_ns": 1019,
+          "publish_ns": 518,
+          "capture_ns": 56,
+          "callback_ns": 19222,
+          "estimated_irq_ns": 12336,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 8,
+          "inferred_copy_bytes": 8
+        }
+      ],
+      "records": 300001,
+      "pressure_command_pct": 98.5112,
+      "probe_samples": 601806
+    },
+    {
+      "round": 2,
+      "arm": "full",
+      "trace_sha256": "b3e22bf86d9bea454f4166d6826da88c0ccb30a30e64cb74b9acc14e8d830f2d",
+      "data_sha256": "8e3f617be2954c504b6de02acb84250222c0da2af5ee2b61ceb6e5caa800cfe0",
+      "peaks": [
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "full",
+          "metric": "read",
+          "peak_ns": 33320,
+          "batch": 182653,
+          "phase": 3,
+          "due_ns": 161248137569630,
+          "exchange_context": "irq",
+          "entry_delay_ns": 31653,
+          "entry_to_exchange_ns": 1093,
+          "publish_ns": 537,
+          "capture_ns": 37,
+          "callback_ns": 9759,
+          "estimated_irq_ns": 12304,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 0,
+          "inferred_copy_bytes": 0
+        },
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "full",
+          "metric": "write",
+          "peak_ns": 33283,
+          "batch": 182653,
+          "phase": 3,
+          "due_ns": 161248137569630,
+          "exchange_context": "irq",
+          "entry_delay_ns": 31653,
+          "entry_to_exchange_ns": 1093,
+          "publish_ns": 537,
+          "capture_ns": 37,
+          "callback_ns": 9759,
+          "estimated_irq_ns": 12304,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 0,
+          "inferred_copy_bytes": 0
+        },
+        {
+          "workload": "waters_chain",
+          "round": 2,
+          "arm": "full",
+          "metric": "irq",
+          "peak_ns": 17629,
+          "batch": 181613,
+          "phase": 13,
+          "due_ns": 161246057569630,
+          "exchange_context": "irq",
+          "entry_delay_ns": 12375,
+          "entry_to_exchange_ns": 1111,
+          "publish_ns": 445,
+          "capture_ns": 55,
+          "callback_ns": 17629,
+          "estimated_irq_ns": 12304,
+          "planned_publishes": 1,
+          "due_publishes": 1,
+          "observed_publishes": 1,
+          "omitted_publishes": 0,
+          "planned_captures": 0,
+          "planned_copy_bytes": 0,
+          "inferred_copy_bytes": 0
+        }
+      ],
+      "records": 300001,
+      "pressure_command_pct": 98.511,
+      "probe_samples": 601806
+    }
+  ],
+  "phase_begin_ns": [
+    {
+      "min": 880,
+      "max": 16135,
+      "samples": 35994
+    },
+    {
+      "min": 912,
+      "max": 22096,
+      "samples": 36000
+    },
+    {
+      "min": 898,
+      "max": 17593,
+      "samples": 36000
+    },
+    {
+      "min": 808,
+      "max": 32746,
+      "samples": 36000
+    },
+    {
+      "min": 929,
+      "max": 24035,
+      "samples": 36000
+    },
+    {
+      "min": 898,
+      "max": 15536,
+      "samples": 36000
+    },
+    {
+      "min": 871,
+      "max": 19777,
+      "samples": 36000
+    },
+    {
+      "min": 902,
+      "max": 23215,
+      "samples": 36000
+    },
+    {
+      "min": 886,
+      "max": 22236,
+      "samples": 36000
+    },
+    {
+      "min": 863,
+      "max": 19170,
+      "samples": 36000
+    },
+    {
+      "min": 888,
+      "max": 19845,
+      "samples": 36000
+    },
+    {
+      "min": 930,
+      "max": 20888,
+      "samples": 36000
+    },
+    {
+      "min": 926,
+      "max": 15943,
+      "samples": 36000
+    },
+    {
+      "min": 847,
+      "max": 15326,
+      "samples": 36000
+    },
+    {
+      "min": 908,
+      "max": 30116,
+      "samples": 36000
+    },
+    {
+      "min": 809,
+      "max": 22837,
+      "samples": 36000
+    },
+    {
+      "min": 884,
+      "max": 26697,
+      "samples": 36000
+    },
+    {
+      "min": 873,
+      "max": 28877,
+      "samples": 36000
+    },
+    {
+      "min": 877,
+      "max": 17479,
+      "samples": 36000
+    },
+    {
+      "min": 876,
+      "max": 15075,
+      "samples": 36000
+    },
+    {
+      "min": 877,
+      "max": 26808,
+      "samples": 36000
+    },
+    {
+      "min": 873,
+      "max": 24839,
+      "samples": 36000
+    },
+    {
+      "min": 904,
+      "max": 17940,
+      "samples": 36000
+    },
+    {
+      "min": 892,
+      "max": 17067,
+      "samples": 36000
+    },
+    {
+      "min": 924,
+      "max": 23380,
+      "samples": 36000
+    },
+    {
+      "min": 1009,
+      "max": 24681,
+      "samples": 36000
+    },
+    {
+      "min": 856,
+      "max": 18500,
+      "samples": 36000
+    },
+    {
+      "min": 940,
+      "max": 20474,
+      "samples": 36000
+    },
+    {
+      "min": 853,
+      "max": 15664,
+      "samples": 36000
+    },
+    {
+      "min": 915,
+      "max": 17683,
+      "samples": 36000
+    },
+    {
+      "min": 1028,
+      "max": 21540,
+      "samples": 36000
+    },
+    {
+      "min": 959,
+      "max": 23388,
+      "samples": 36000
+    },
+    {
+      "min": 916,
+      "max": 17028,
+      "samples": 36000
+    },
+    {
+      "min": 853,
+      "max": 23861,
+      "samples": 36000
+    },
+    {
+      "min": 923,
+      "max": 18649,
+      "samples": 36000
+    },
+    {
+      "min": 888,
+      "max": 14778,
+      "samples": 36000
+    },
+    {
+      "min": 841,
+      "max": 19435,
+      "samples": 36000
+    },
+    {
+      "min": 936,
+      "max": 22316,
+      "samples": 36000
+    },
+    {
+      "min": 943,
+      "max": 15250,
+      "samples": 36000
+    },
+    {
+      "min": 838,
+      "max": 19353,
+      "samples": 36000
+    },
+    {
+      "min": 943,
+      "max": 16078,
+      "samples": 36000
+    },
+    {
+      "min": 910,
+      "max": 19460,
+      "samples": 36000
+    },
+    {
+      "min": 870,
+      "max": 22553,
+      "samples": 36000
+    },
+    {
+      "min": 936,
+      "max": 13746,
+      "samples": 36000
+    },
+    {
+      "min": 908,
+      "max": 15195,
+      "samples": 36000
+    },
+    {
+      "min": 821,
+      "max": 22772,
+      "samples": 36000
+    },
+    {
+      "min": 1004,
+      "max": 19129,
+      "samples": 36000
+    },
+    {
+      "min": 915,
+      "max": 20196,
+      "samples": 36000
+    },
+    {
+      "min": 980,
+      "max": 28610,
+      "samples": 36000
+    },
+    {
+      "min": 958,
+      "max": 25266,
+      "samples": 36000
+    }
+  ],
+  "stages": [
+    {
+      "direction": "capture",
+      "bytes": 8192,
+      "storage": "ref",
+      "samples": 480000,
+      "min_ns": 37,
+      "max_ns": 704
+    },
+    {
+      "direction": "publish",
+      "bytes": 8,
+      "storage": "copy",
+      "samples": 960000,
+      "min_ns": 56,
+      "max_ns": 2204
+    },
+    {
+      "direction": "publish",
+      "bytes": 8,
+      "storage": "ref",
+      "samples": 480000,
+      "min_ns": 74,
+      "max_ns": 2111
+    }
+  ]
+}

@@ -1,0 +1,4 @@
+workload,arm,completed,trials,read_max_us,write_max_us,irq_max_us,probe_max_us,jobs,read_over_60us,write_over_60us,batch_misses,task_misses,publication_unobserved,omitted_commits,irq_callbacks,irq_over_estimate_limit,probe_samples,probe_misses,payload_bytes,irq_cost_estimate_ns,irq_mean_us,entry_max_us,entry_to_read_max_us,entry_to_publish_max_us
+waters_chain,baseline,3,3,29.999,29.943,21.277,91.787,1098000,0,0,0,0,0,0,900003,1,1805415,0,16424,13136,2.679014,27.128,4.352,4.277
+waters_chain,reuse-only,3,3,35.003,34.947,25.166,104.909,1098000,0,0,0,0,0,0,900003,1,1805417,0,16416,12688,2.720969,33.077,4.759,4.703
+waters_chain,full,3,3,33.32,33.283,17.629,102.529,1098000,0,0,0,0,0,0,900003,0,1805417,0,16416,12624,2.70479,31.653,4.019,3.963
