@@ -1,0 +1,343 @@
+"""Task-graph transformation before Linux LET host and IRQ code generation."""
+
+from dataclasses import dataclass
+from functools import lru_cache
+from pathlib import Path
+import atexit
+import os
+import re
+import shlex
+import subprocess
+import tempfile
+import hashlib
+import json
+
+from .let_exchange import reusable, schedule, specialize
+from .versioned_let import (
+    ARMS, Budget, MAX_IRQ_COPY_BYTES, MAX_OP_BYTES, MAX_POOL_BYTES,
+    checked_int, read_plan, choose_references, storage_bytes, materialize,
+    allocate_snapshots, timing_model, InfeasiblePlan,
+)
+
+
+def digest(value):
+    return hashlib.sha256(json.dumps(value, sort_keys=True, separators=(",", ":")).encode()).hexdigest()
+
+
+def validate_feedback(plan, cycle, data):
+    if "io_profile" in plan:
+        raise ValueError("select one cost source, io_profile or feedback")
+    if not isinstance(data, dict) or data.get("plan_sha256") != digest(plan):
+        raise ValueError("feedback does not match the logical task plan")
+    phases = data["phase_begin_ns"]
+    if not isinstance(phases, list) or len(phases) != cycle or not isinstance(data["stages"], list):
+        raise ValueError("invalid feedback phases or stages")
+    table = {}
+    for row in phases + data["stages"]:
+        checked_int(row["samples"], 1, 10**12, "samples")
+        stage = "direction" in row
+        low = checked_int(row["min_ns" if stage else "min"], 0, 10**12, "minimum")
+        checked_int(row["max_ns" if stage else "max"], low, 10**12, "maximum")
+    for row in data["stages"]:
+        size = checked_int(row["bytes"], 8, MAX_OP_BYTES, "bytes")
+        key = row["direction"], size, row["storage"]
+        if (size % 8 or key[0] not in ("publish", "capture") or
+                key[2] not in ("copy", "ref") or key in table):
+            raise ValueError("invalid or duplicate feedback stage")
+        table[key] = row
+    return table
+
+
+class ObservationModel:
+    """Use per-phase entry ranges and only measured single-action stages.
+
+    These intervals are empirical proxies. They include scheduling checks.
+    The separate static IRQ admission test is never relaxed by observations.
+    """
+    def __init__(self, feedback, table, channels, tasks, rows, budget, write_checks, checks):
+        self.rows = rows
+        self.phases = feedback["phase_begin_ns"]
+        self.table = table
+        self.channels = channels
+        self.costs = []
+        for c in channels:
+            upper = {}
+            for ref, storage in ((True, "ref"), (False, "copy")):
+                costs = [table.get((direction, c.size, storage), {}) for direction in ("publish", "capture")]
+                upper[ref] = tuple(x.get("max_ns", budget.exchange_ns(c.size, ref)) for x in costs)
+            self.costs.append(upper)
+        self.extra = {}
+        for phase, (pub, cap) in rows.items():
+            # A measured whole stage already includes its checks. Keep the
+            # nominal schedule cost for an empty or wholly unmeasured stage.
+            def guard(direction, indices, count):
+                covered = any(all((direction, channels[i].size, mode) in table for mode in ("copy", "ref"))
+                              for i in indices)
+                return 0 if covered else count * budget.schedule_check_ns
+            w = guard("publish", pub, write_checks)
+            self.extra[phase] = w, w + guard("capture", (i for i, _ in cap), checks-write_checks)
+
+    def bases(self, phase):
+        start = self.phases[phase]["max"]
+        w, r = self.extra[phase]
+        return start + w, start + r
+
+    def coverage(self, refs):
+        used = set()
+        for pub, cap in self.rows.values():
+            for direction, indices in (("publish", pub), ("capture", (i for i, _ in cap))):
+                for i in indices:
+                    used.add((direction, self.channels[i].size, "ref" if refs[i] else "copy"))
+        return [dict(direction=d, bytes=size, storage=s, samples=self.table.get((d,size,s), {}).get("samples", 0))
+                for d,size,s in sorted(used)]
+
+
+def apply_partition(plan, partition):
+    if len(partition) == len(plan["channels"]):
+        return plan, None
+    packed, layout = [], []
+    for block in partition:
+        offset = 0
+        members = []
+        for i in block:
+            size = plan["channels"][i]["bytes"]
+            members.append(dict(logical=i, offset=offset, bytes=size))
+            offset += size
+        packed.append(dict(plan["channels"][block[0]], bytes=offset))
+        layout.append(members)
+    return dict(plan, channels=packed), layout
+
+
+@lru_cache(maxsize=1)
+def plugin():
+    """Build once per compiler invocation, or use a prebuilt LLVM plugin."""
+    custom = os.environ.get("KF_LET_PLUGIN")
+    if custom:
+        return Path(custom).resolve()
+    source = Path(__file__).resolve().parents[1] / "pass/KFusionLETJointPass.cpp"
+    config = os.environ.get("LLVM_CONFIG", "llvm-config")
+    flags = shlex.split(subprocess.check_output(
+        [config, "--cxxflags", "--ldflags", "--libs", "core", "passes"], text=True))
+    directory = tempfile.TemporaryDirectory(prefix="kf-let-")
+    atexit.register(directory.cleanup)
+    target = Path(directory.name) / "KFusionLETJointPass.so"
+    subprocess.run([os.environ.get("CXX", "clang++"), "-std=c++17", "-O2", "-fPIC",
+                    "-shared", str(source), *flags, "-o", str(target)], check=True)
+    return target
+
+
+def invoke(words):
+    ir = "@__kf_let_graph = private constant [%d x i64] [%s]\n" % (
+        len(words), ", ".join("i64 " + str(int(x)) for x in words))
+    out = subprocess.check_output([os.environ.get("LLVM_OPT", "opt"), "-load-pass-plugin=" + str(plugin()),
+                                   "-passes=kf-let-joint", "-verify-each", "-S", "-o", "-", "-"],
+                                  input=ir, text=True)
+    result = re.search(r'^@__kf_let_solution = private constant \[\d+ x i8\] c"(.*)"$', out, re.M)
+    if not result:
+        raise ValueError("kf-let-joint did not produce an LLVM solution")
+    data = json.loads(re.sub(r"\\([0-9A-Fa-f]{2})", lambda m: chr(int(m[1],16)), result[1]))
+    if "error" in data:
+        raise InfeasiblePlan(data["error"])
+    return data
+
+
+@dataclass(frozen=True)
+class LETJointPass:
+    """Driver for the LLVM New Pass Manager. No solver or fallback in the driver."""
+    arm: str
+    budget: Budget
+    pool_limit: int = MAX_POOL_BYTES
+    feedback: dict | None = None
+    candidate_limit: int = 512
+    work_limit: int = 2_000_000
+
+    def run(self, graph):
+        plan, b, batch = graph.plan, self.budget, graph.batch*1000
+        if self.arm != "irq-budget" and (self.feedback is not None or "io_profile" in plan):
+            raise ValueError("feedback or io_profile requires irq-budget")
+        checked_int(self.pool_limit, 8, MAX_POOL_BYTES, "pool_limit")
+        for key,value in vars(b).items():
+            checked_int(value, 1, batch-1, key)
+        words = [1, graph.cycle, batch, ARMS.index(self.arm), plan.get("publication_unit")=="job",
+                 b.limit_ns, self.pool_limit, b.base_ns, b.schedule_check_ns, b.action_ns,
+                 b.copy_ns_per_16_bytes, self.candidate_limit, self.work_limit,
+                 len(graph.tasks), len(graph.channels)]
+        for t in graph.tasks:
+            words.extend((t.period,t.phase,t.let))
+        for i,c in enumerate(graph.channels):
+            words.extend((c.producer if c.producer is not None else -1, c.size, reusable(plan,i),
+                          len(c.readers), *c.readers))
+        observations = None
+        if self.feedback is not None:
+            table = validate_feedback(plan,graph.cycle,self.feedback)
+            observations = self.feedback, table
+            words.extend((2,0,batch,batch))
+            for row in self.feedback["phase_begin_ns"]:
+                words.extend((row["min"],row["max"]))
+            keys = sorted({(size,mode) for _,size,mode in table})
+            words.append(len(keys))
+            for size,mode in keys:
+                words.extend((size,mode=="ref"))
+                for direction in ("publish","capture"):
+                    row = table.get((direction,size,mode),{})
+                    words.extend((row.get("min_ns",0),row.get("max_ns",-1)))
+        elif "io_profile" in plan:
+            profile = plan["io_profile"]
+            if not isinstance(profile,dict):
+                raise ValueError("io_profile requires a calibration source")
+            _,reserve,_,w,r = timing_model(plan, (), b, 0, 0)
+            words.extend((1,reserve,w,r,2*len(profile["sizes"])))
+            for size,values in profile["sizes"].items():
+                for mode in ("copy","ref"):
+                    words.extend((int(size),mode=="ref"))
+                    for key in ("publish_ns","capture_ns"):
+                        words.extend((0,checked_int(values[mode][key],1,batch,key)))
+        else:
+            words.extend((0,0,b.limit_ns,b.limit_ns,0))
+        answer = invoke(words)
+        blocks = answer.pop("partition")
+        if sorted(i for group in blocks for i in group) != list(range(len(graph.channels))):
+            raise ValueError("invalid LLVM publication partition")
+        physical, layout = apply_partition(plan, blocks)
+        eager = answer.pop("eager")
+        info = dict(compiler_pass="kf-let-joint", logical_labels=len(graph.channels),
+                    physical_channels=len(blocks), eager_channels=eager,
+                    evaluated=answer.pop("evaluated"), feasible=answer.pop("feasible"),
+                    search_complete=answer["search_complete"],
+                    rejected=[answer.pop("rejection_example")] if "rejection_example" in answer else [])
+        tasks, channels, c = compile_layout(physical, self.arm, b, self.pool_limit, True, False,
+                                            eager, observations, answer)
+        c["layout_search"] = info
+        if layout:
+            c["label_layout"] = layout
+            stats = c["version_reuse"]
+            stats["logical_reads"] = sum(graph.cycle // r["stride"] * len(layout[r["channel"]])
+                                         for r in c["read_versions"])
+            stats["eliminated_captures"] = stats["logical_reads"] - stats["emitted_captures"]
+        if observations:
+            c["feedback"] = self.feedback
+            c["feedback_sha256"] = digest(self.feedback)
+        return tasks, channels, c
+
+
+def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only, eager=(), observations=None,
+                   answer=None):
+    batch, cycle, tasks, channels = read_plan(plan)
+    checked_int(pool_limit, 8, MAX_POOL_BYTES, "pool_limit")
+    for name in ("base_ns", "schedule_check_ns", "action_ns", "copy_ns_per_16_bytes"):
+        checked_int(getattr(budget, name), 1, batch * 1000 - 1, name)
+    checked_int(budget.limit_ns, 1, batch * 1000 - 1, "limit_ns")
+    if optimize and reuse_only:
+        raise ValueError("choose either full optimization or reuse only")
+    full = optimize and not plan.get("adapter")
+    rows, rules, program, analysis = schedule(tasks, channels, plan, cycle,
+                                              reuse=optimize or reuse_only, merge=full, eager=eager)
+    if full and all(reusable(plan, i) for i in range(len(channels))):
+        specialize(rows, rules, program, cycle)
+    copies = [0] * len(channels)
+    for edge, rule in enumerate(rules):
+        if rule.get("sample_owner") == edge:
+            copies[rule["channel"]] += 1
+
+    # A writer and its consumers run on the same worker and retire before it
+    # acknowledges the batch. That leaves the current visible version and at
+    # most one pending version per channel, including after a dropped result.
+    slots = tuple(1 if c.producer is None else 4 if arm == "irq-ref-fixed" else 2 for c in channels)
+    write_checks = len(program["publish"])
+    schedule_checks = write_checks + sum(1 + ("refresh_period" in group) for group in program["capture"])
+    irq_schedule_base = budget.base_ns + budget.schedule_check_ns * schedule_checks
+    write_base = budget.base_ns + budget.schedule_check_ns * write_checks
+    if "io_profile" in plan and (arm != "irq-budget" or plan.get("adapter") or plan["io_profile"] is None):
+        raise ValueError("io_profile requires a generated irq-budget task graph and a cost table")
+    model = timing_model(plan, channels, budget, write_base, irq_schedule_base)
+    observed = None
+    if observations:
+        for phase in range(cycle):
+            rows.setdefault(phase, ([], []))
+        observed = ObservationModel(*observations, channels, tasks, rows, budget, write_checks, schedule_checks)
+        model = observed.costs, 0, 0, batch*1000, batch*1000
+    bases = {p: observed.bases(p) if observed else model[1:3] for p in rows}
+    counts = []
+    for publish, capture in rows.values():
+        row = [0] * len(channels)
+        for i in publish:
+            row[i] += 1
+        for i, _ in capture:
+            row[i] += 1
+        counts.append(row)
+    groups, exact = [], True
+    if full:
+        refs = answer.pop("refs")
+        groups = answer.pop("groups")
+        exact = answer["allocation_exact"]
+        # Cross-check the native version analysis against the emitter's
+        # independent periodic schedule before accepting the transformed IR.
+        bindings = [[{"visible":0,"capture":1,"on_change":2}[r["input_access"]],
+                     r.get("sample_owner",-1),r.get("retained",False)] for r in rules]
+        if (answer.pop("bindings") != bindings or len(refs) != len(channels)
+                or answer.pop("checks") != schedule_checks):
+            raise ValueError("LLVM version bindings and emitted schedule disagree")
+        selection = answer
+        selection["tie_break_complete"] = selection["search_complete"]
+        if not observed:
+            selection.pop("write_spread_ns")
+            selection.pop("read_spread_ns")
+    elif arm == "irq-budget":
+        refs = choose_references(channels, counts, budget, slots, pool_limit, irq_schedule_base, copies)
+    else:
+        refs = tuple(c.producer is None or arm in {"irq-ref-fixed", "irq-ref-live"} for c in channels)
+    allocation = allocate_snapshots(channels, rules, groups, refs, copies)
+    allocation["exact"] = exact
+    program["metadata_entries"] = materialize(rules, refs, full)
+    payload = storage_bytes(channels, refs, slots, copies) + sum(
+        buf["bytes"] for buf in allocation["shared_buffers"])
+    if payload > pool_limit:
+        raise InfeasiblePlan(f"{arm}: {payload} payload bytes exceed pool limit {pool_limit}")
+
+    boundaries = []
+    costs, base_w, base_r, limit_w, limit_r = model
+    for phase, (publish, capture) in sorted(rows.items()):
+        actions = publish + [i for i, _ in capture]
+        copied = sum(channels[i].size for i in actions if not refs[i])
+        estimated = (budget.base_ns if arm == "thread-copy" else
+                     irq_schedule_base + sum(budget.exchange_ns(channels[i].size, refs[i]) for i in actions))
+        pub_ns = sum(costs[i][refs[i]][0] for i in publish)
+        cap_ns = sum(costs[i][refs[i]][1] for i, _ in capture)
+        base_w, base_r = bases[phase]
+        write_cost = None if arm == "thread-copy" else base_w + pub_ns
+        read_cost = None if arm == "thread-copy" else base_r + pub_ns + cap_ns
+        if arm != "thread-copy" and copied > MAX_IRQ_COPY_BYTES:
+            raise InfeasiblePlan(f"{arm}: boundary {phase} exceeds the hard IRQ copy limit of {MAX_IRQ_COPY_BYTES} bytes")
+        boundaries.append(dict(phase=phase, publish=publish, capture=capture, estimated_write_ns=write_cost,
+                               exchange_copy_bytes=copied, estimated_irq_ns=estimated, estimated_read_ns=read_cost))
+    peak = max(row["estimated_irq_ns"] for row in boundaries)
+    peak_write = None if arm == "thread-copy" else max(row["estimated_write_ns"] for row in boundaries)
+    peak_read = None if arm == "thread-copy" else max(row["estimated_read_ns"] for row in boundaries)
+    if arm == "irq-budget" and peak > budget.limit_ns:
+        raise ValueError("generated hard IRQ actions exceed the configured cost estimate")
+    contract = dict(arm=arm, batch_us=batch, hyperperiod_batches=cycle, payload_bytes=payload,
+                    budget=vars(budget), max_estimated_irq_ns=peak, boundaries=boundaries,
+                    max_schedule_checks_per_irq=0 if arm == "thread-copy" else schedule_checks,
+                    version_rule="max(-1, floor((capture - first_commit) / producer_stride))",
+                    initial_version=-1, failed_commit="keep the last complete visible version",
+                    read_versions=rules, exchange_program=program, max_estimated_write_ns=peak_write,
+                    policy="optimized" if full else "reuse" if reuse_only and not plan.get("adapter") else "baseline",
+                    pool_limit_bytes=pool_limit, max_estimated_read_ns=peak_read,
+                    channels=[dict(name=c.name, bytes=c.size, storage="ref" if refs[i] else "copy",
+                                   slots=slots[i] if refs[i] else 2, readers=len(c.readers),
+                                   snapshot_copies=0 if refs[i] else copies[i])
+                              for i, c in enumerate(channels)])
+    if plan.get("io_profile"):
+        contract["io_profile"] = plan["io_profile"]
+    if optimize or reuse_only:
+        contract["version_reuse"] = analysis
+    if full:
+        contract["snapshot_allocation"] = allocation
+        if arm == "irq-budget":
+            if (selection["payload_bytes"] != payload or selection["estimated_read_ns"] != peak_read or
+                    selection["estimated_write_ns"] != peak_write or peak_read > limit_r or peak_write > limit_w):
+                raise ValueError("planned and emitted costs disagree")
+            if observed:
+                selection["stage_coverage"] = observed.coverage(refs)
+            contract["selection"] = selection
+    return tasks, channels, contract

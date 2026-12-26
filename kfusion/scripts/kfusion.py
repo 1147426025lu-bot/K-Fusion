@@ -257,11 +257,28 @@ def exchange_summary(contract):
                 storage=[channel["storage"] for channel in contract["channels"]])
 
 
+def calibrate_let(args):
+    from let_feedback import build_feedback
+    from backend.synthesis.versioned_let import LETGraph
+
+    graph = LETGraph.parse(json.loads(args.plan.read_text(encoding="utf-8")))
+    feedback, validation = build_feedback(args.data, args.workload or args.plan.stem, args.train_rounds,
+                                          args.holdout_rounds, graph.plan)
+    args.out.mkdir(parents=True, exist_ok=False)
+    dump(args.out / "feedback.json", feedback)
+    dump(args.out / "validation.json", validation)
+
+
 def compile_let(args):
     from backend.synthesis.versioned_irq import emit_versioned
     from backend.synthesis.versioned_let import Budget
 
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    feedback = None
+    if args.feedback:
+        require(args.optimize and args.arm == "irq-budget", "--feedback requires --optimize with irq-budget")
+        feedback = json.loads(args.feedback.read_text(encoding="utf-8"))
+        require(isinstance(feedback, dict), "expected a feedback object")
     output = args.out.resolve()
     origin = source_version()
     configs = [(output, args.optimize, args.reuse_only)]
@@ -274,7 +291,8 @@ def compile_let(args):
     contracts = []
     for directory, optimize, reuse_only in configs:
         contracts.append(emit_versioned(plan, directory, args.arm, Budget(args.budget_ns), args.pool_bytes,
-                                       args.plan.resolve().parent, optimize=optimize, reuse_only=reuse_only))
+                                       args.plan.resolve().parent, optimize=optimize, reuse_only=reuse_only,
+                                       feedback=feedback))
         dump(directory / "source.json", origin)
         if not args.emit_only:
             subprocess.run(["make", "-s", "-C", str(directory)], check=True)
@@ -300,7 +318,15 @@ def main():
             sub.add_argument("--expect",type=Path)
     from backend.synthesis.versioned_let import ARMS, MAX_POOL_BYTES
 
+    calibration = commands.add_parser("calibrate-let", help="estimate LET stage ranges from disjoint trace rounds")
+    calibration.add_argument("plan", type=Path)
+    calibration.add_argument("--workload", help="workload directory name, defaults to the plan stem")
+    calibration.add_argument("--data", type=Path, required=True)
+    calibration.add_argument("--train-rounds", type=int, nargs="+", default=[1, 2])
+    calibration.add_argument("--holdout-rounds", type=int, nargs="+", default=[3])
+    calibration.add_argument("--out", type=Path, required=True)
     versioned = commands.add_parser("compile-let", help="compile a versioned periodic LET task graph")
+    versioned.add_argument("--feedback", type=Path, help="feedback.json from calibrate-let for --optimize")
     versioned.add_argument("plan", type=Path)
     versioned.add_argument("--out", type=Path, required=True)
     versioned.add_argument("--arm", choices=ARMS, default="irq-budget")
@@ -316,6 +342,9 @@ def main():
                               help="reuse unchanged inputs only, preserving the original storage policy")
     args=parser.parse_args()
     try:
+        if args.command == "calibrate-let":
+            calibrate_let(args)
+            return
         if args.command == "compile-let":
             compile_let(args)
             return

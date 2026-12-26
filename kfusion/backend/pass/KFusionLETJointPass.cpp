@@ -1,0 +1,519 @@
+// K-Fusion system-level LET optimization. One module contains the whole graph.
+// Input is a typed i64 constant, not an external plan file. The rewritten
+// module carries the selected bindings, schedule and buffer assignment.
+#include "llvm/IR/Constants.h"
+#include "llvm/IR/Module.h"
+#include "llvm/Passes/PassBuilder.h"
+#include "llvm/Passes/PassPlugin.h"
+#include "llvm/Support/JSON.h"
+#include "llvm/Support/raw_ostream.h"
+#include <algorithm>
+#include <array>
+#include <functional>
+#include <map>
+#include <numeric>
+#include <set>
+#include <tuple>
+#include <vector>
+
+using namespace llvm;
+namespace {
+using Time = int64_t;
+using IDs = std::vector<int>;
+using Groups = std::vector<IDs>;
+using Mask = std::vector<bool>;
+using Range = std::pair<Time,Time>;
+using Cost = std::array<Range,2>; // publish, capture
+enum Arm { ThreadCopy, IRQCopy, FixedRef, LiveRef, Budget };
+struct Task { int period, phase, let; };
+struct Channel {
+  int writer, size;
+  bool reusable;
+  IDs readers;
+};
+struct Input {
+  int cycle, arm, model, candidateLimit;
+  Time batch, limit, pool, base, check, action, unit, workLimit;
+  Time reserve, writeLimit, readLimit;
+  bool pack;
+  std::vector<Task> tasks;
+  std::vector<Channel> labels;
+  std::vector<Range> entry;
+  std::map<std::pair<int,bool>, Cost> costs;
+  Time copyCost(int bytes) const { return unit*((bytes+15)/16); }
+  Range price(int bytes, bool ref, int dir) const {
+    auto it = costs.find({bytes, ref});
+    if (it != costs.end() && it->second[dir].second >= 0) return it->second[dir];
+    return {0, action + (ref ? 0 : copyCost(bytes))};
+  }
+  bool measured(int bytes, int dir) const {
+    for (bool ref : {false,true}) {
+      auto it = costs.find({bytes, ref});
+      if (it == costs.end() || it->second[dir].second < 0) return false;
+    }
+    return true;
+  }
+};
+
+// Checked wire format shared with the driver. Reject bad indices and arithmetic
+// operands before constructing the graph, even for hand-written LLVM IR.
+struct Decoder {
+  const ConstantDataSequential &data;
+  unsigned pos = 0;
+  bool ok = true;
+  Time take(Time lo, Time hi) {
+    if (!ok || pos >= data.getNumElements()) { ok=false; return lo; }
+    Time x = data.getElementAsInteger(pos++);
+    if (x < lo || x > hi) { ok=false; return lo; }
+    return x;
+  }
+  bool parse(Input &p) {
+    take(1,1);
+    p.cycle=take(1,10000); p.batch=take(200000,1000000000);
+    p.arm=take(0,4); p.pack=take(0,1);
+    p.limit=take(1,p.batch-1); p.pool=take(8,1048576);
+    p.base=take(1,p.batch-1); p.check=take(1,p.batch-1);
+    p.action=take(1,p.batch-1); p.unit=take(1,p.batch-1);
+    p.candidateLimit=take(1,4096); p.workLimit=take(0,20000000);
+    int n=take(1,64), m=take(1,64);
+    for (int i=0;i<n && ok;++i) {
+      int period=take(1,p.cycle);
+      p.tasks.push_back({period,int(take(0,period-1)),int(take(1,period))});
+      if (p.cycle % period) return false;
+    }
+    for (int i=0;i<m && ok;++i) {
+      Channel c{int(take(-1,n-1)),int(take(8,16384)),bool(take(0,1)),{}};
+      if (c.size%8) return false;
+      int k=take(0,n);
+      while (k-- && ok) c.readers.push_back(take(0,n-1));
+      p.labels.push_back(c);
+    }
+    p.model=take(0,2); p.reserve=take(0,p.batch-1);
+    p.writeLimit=take(1,p.batch); p.readLimit=take(1,p.batch);
+    if (p.model == 2) {
+      for (int i=0;i<p.cycle && ok;++i) {
+        Time lo=take(0,1000000000000LL);
+        p.entry.emplace_back(lo,take(lo,1000000000000LL));
+      }
+    }
+    int k=take(0,4096);
+    while (k-- && ok) {
+      int bytes=take(8,16384); bool ref=take(0,1);
+      Cost cost;
+      for (auto &v: cost) {
+        v.first=take(0,1000000000000LL);
+        v.second=take(-1,1000000000000LL);
+        if (v.second>=0 && v.second<v.first) return false;
+      }
+      if (!p.costs.emplace(std::make_pair(bytes,ref),cost).second) return false;
+    }
+    return ok && pos==data.getNumElements();
+  }
+};
+
+struct Rule {
+  int channel, reader, owner, kind; // visible=0, capture=1, refresh=2
+  bool retained;
+};
+struct Phase { IDs pub, cap; };
+struct Schedule {
+  std::vector<Rule> rules;
+  std::vector<Phase> phases;
+  int writes=0, checks=0, captures=0;
+  Schedule(const Input &p, const std::vector<Channel> &channels, const Mask &eager)
+      : phases(p.cycle) {
+    int segment=0;
+    std::set<std::tuple<int,int,int>> pubs;
+    std::set<std::pair<int,IDs>> guards;
+    for (int i=0;i<int(channels.size());++i) {
+      const auto &c=channels[i];
+      if (!c.reusable) ++segment;
+      int period=0, first=0;
+      if (c.writer>=0) {
+        auto t=p.tasks[c.writer];
+        first=t.phase+t.let; period=t.period;
+        for (int s=first%period;s<p.cycle;s+=period) phases[s].pub.push_back(i);
+        if (!c.reusable || pubs.emplace(segment,first,period).second) ++writes;
+      }
+      std::map<IDs,int> owners;
+      for (int reader:c.readers) {
+        auto t=p.tasks[reader];
+        int id=rules.size();
+        if (c.reusable && (!period || (!(period%t.period) && first%t.period==t.phase))) {
+          rules.push_back({i,reader,-1,0,false});
+          continue;
+        }
+        bool refresh=c.reusable && period>t.period && !eager[i];
+        IDs ticks;
+        for (int s=t.phase;s<p.cycle;s+=t.period)
+          if (!refresh || (s+p.cycle*2-first)%period<t.period) ticks.push_back(s);
+        int owner=c.reusable ? owners.emplace(ticks,id).first->second : id;
+        rules.push_back({i,reader,owner,refresh?2:1,false});
+        if (refresh) rules[owner].retained=true;
+        if (owner!=id) continue;
+        for (int s:ticks) phases[s].cap.push_back(i);
+        captures+=ticks.size();
+        if (c.reusable && !guards.emplace(segment,ticks).second) continue;
+        ++checks;
+        if (refresh) {
+          int step=p.cycle/int(ticks.size());
+          bool simple=(p.cycle%ticks.size()==0 && ticks.front()<step);
+          for (int j=1;j<int(ticks.size());++j)
+            simple &= ticks[j]-ticks[j-1]==step;
+          if (!simple) ++checks;
+        }
+      }
+    }
+    checks+=writes;
+  }
+};
+
+struct Allocation {
+  Time extra=0;
+  bool exact=true;
+  Groups shared;
+};
+
+// Two single-batch snapshots may alias iff they never release together.
+// Rebuild the interference subgraph for every candidate set of copies.
+Allocation allocate(const Input &p, const std::vector<Channel> &channels,
+                    const Schedule &s, const Mask &refs) {
+  Allocation result;
+  std::map<int,IDs> bins;
+  for (int e=0;e<int(s.rules.size());++e) {
+    auto r=s.rules[e]; auto &c=channels[r.channel];
+    if (r.owner!=e || refs[r.channel]) continue;
+    if (r.retained || !c.reusable) result.extra+=c.size;
+    else bins[c.size].push_back(e);
+  }
+  auto task=[&](int e){return p.tasks[s.rules[e].reader];};
+  auto conflict=[&](int a,int b) {
+    Task x=task(a),y=task(b);
+    return (x.phase-y.phase)%std::gcd(x.period,y.period)==0;
+  };
+  for (auto &bin:bins) {
+    int bytes=bin.first;
+    auto &edges=bin.second;
+    std::stable_sort(edges.begin(),edges.end(),[&](int a,int b){
+      return task(a).period<task(b).period;
+    });
+    auto fits=[&](int e,const IDs &group) {
+      return std::none_of(group.begin(),group.end(),[&](int a){return conflict(e,a);});
+    };
+    Groups best,colors;
+    IDs clique;
+    for (int e:edges) {
+      if (std::all_of(clique.begin(),clique.end(),[&](int a){return conflict(e,a);}))
+        clique.push_back(e);
+      auto it=std::find_if(best.begin(),best.end(),[&](auto &g){return fits(e,g);});
+      if (it==best.end()) best.push_back({e});
+      else it->push_back(e);
+    }
+    int left=edges.size()<=12 ? 2000000 : (edges.size()<=24 ? 2048 : 0);
+    std::function<void(unsigned)> color=[&](unsigned k) {
+      if (best.size()==clique.size() || colors.size()>=best.size()) return;
+      if (--left<0) return;
+      if (k==edges.size()) {best=colors; return;}
+      for (unsigned j=0;j<colors.size();++j) {
+        if (!fits(edges[k],colors[j])) continue;
+        colors[j].push_back(edges[k]);
+        color(k+1);
+        colors[j].pop_back();
+      }
+      colors.push_back({edges[k]});
+      color(k+1);
+      colors.pop_back();
+    };
+    color(0);
+    result.exact &= left>=0 || best.size()==clique.size();
+    result.extra+=bytes*best.size();
+    for (auto &group:best) if (group.size()>1) result.shared.push_back(group);
+  }
+  return result;
+}
+
+json::Array ids(const IDs &v) {
+  json::Array a;
+  for (int n:v) a.push_back(n);
+  return a;
+}
+json::Array groups(const Groups &v) {
+  json::Array a;
+  for (auto &g:v) a.push_back(ids(g));
+  return a;
+}
+
+// Worst normalized completion offset first. Predicted task-wise peak-to-peak
+// variation breaks ties. All products are formed only after window admission.
+using Rank=std::tuple<Time,Time,Time,int,Time,int,int>;
+struct Solver {
+  const Input &p;
+  int tried=0, feasible=0;
+  bool complete=true, found=false;
+  Rank best;
+  json::Object result;
+  std::string why;
+  explicit Solver(const Input &p):p(p) {}
+
+  struct Markers {Time w=0,r=0,loW=0,loR=0,irq=0,volume=0;};
+  void evaluate(const Groups &layout,const std::vector<Channel> &channels,const Mask &eager) {
+    ++tried;
+    Schedule s(p,channels,eager);
+    int n=channels.size();
+    Time minimum=0;
+    Mask refs(n,true);
+    IDs variables;
+    for (int i=0;i<n;++i) {
+      auto &c=channels[i];
+      minimum+=c.size*(c.writer<0 ? 1 : p.arm==FixedRef ? 4 : 2);
+      if (p.model==1 && !p.measured(c.size,0)) {
+        why="missing calibrated costs for "+std::to_string(c.size)+" bytes"; return;
+      }
+      if (c.writer<0) continue;
+      refs[i]=p.arm>=FixedRef;
+      if (p.arm==Budget) variables.push_back(i);
+    }
+    if (minimum>p.pool) {why="all-reference payload exceeds pool limit";return;}
+    Time base=p.base+p.check*s.checks;
+    Time highIRQ=base;
+    std::vector<Markers> marks(p.cycle);
+    // Each operation contributes to a write marker, a read marker, or both.
+    // Unassigned decisions use independent minima, a lower bound even if
+    // the best write and read prices come from incompatible choices.
+    struct Delta {int phase; Time w,r,loW,loR,irq,bytes;};
+    std::vector<std::array<std::vector<Delta>,2>> deltas(n);
+    for (int k=0;k<p.cycle;++k) {
+      auto &m=marks[k]; auto &phase=s.phases[k];
+      bool wCovered=false,rCovered=false;
+      auto apply=[&](int i,int dir) {
+        auto &c=channels[i];
+        if (p.model==2 && p.measured(c.size,dir)) (dir?rCovered:wCovered)=true;
+        auto cp=p.price(c.size,false,dir), ref=p.price(c.size,true,dir);
+        Time low=(p.arm==Budget && c.writer>=0) ? std::min(cp.second,ref.second)
+                                                : (refs[i]?ref.second:cp.second);
+        m.r+=low;
+        if (!dir) m.w+=low;
+        m.irq+=p.action;
+        if (p.arm==Budget && c.writer>=0) {
+          for (int b:{0,1}) {
+            auto price=b?ref:cp;
+            Time excess=price.second-low;
+            deltas[i][b].push_back({k,dir?0:excess,excess,dir?0:price.first,price.first,
+                                     b?0:p.copyCost(c.size),b?0:c.size});
+          }
+        } else if (!refs[i]) {
+          m.irq+=p.copyCost(c.size);
+          m.volume+=c.size;
+        }
+      };
+      for (int i:phase.pub) apply(i,0);
+      for (int i:phase.cap) apply(i,1);
+      Time start=p.model==2 ? p.entry[k].second : p.base+p.reserve;
+      if (p.model==2) m.loW=m.loR=p.entry[k].first;
+      Time checks=wCovered?0:p.check*s.writes;
+      m.w+=start+checks;
+      m.r+=start+checks+(rCovered?0:p.check*(s.checks-s.writes));
+      m.irq+=base;
+      highIRQ=std::max(highIRQ,m.irq);
+      if (p.arm!=ThreadCopy && m.volume>65536) {why="hard IRQ copy limit";return;}
+    }
+    if (p.arm==Budget && highIRQ>p.limit) {
+      why="even the all-reference plan requires "+std::to_string(highIRQ)+" ns"; return;
+    }
+    auto peaks=[&]() {
+      Time w=0,r=0;
+      for (auto &m:marks) {w=std::max(w,m.w); r=std::max(r,m.r);}
+      return Range{w,r};
+    };
+    auto lower=peaks();
+    auto spread=[&](bool read) {
+      Time worst=0;
+      if (p.model!=2) return worst;
+      for (int j=0;j<int(p.tasks.size());++j) {
+        if (read && std::none_of(s.rules.begin(),s.rules.end(),[&](auto &r){return r.reader==j;})) continue;
+        Task t=p.tasks[j];
+        Time hi=0,lo=INT64_MAX;
+        for (int k=(t.phase+(read?0:t.let))%t.period;k<p.cycle;k+=t.period) {
+          auto &m=marks[k];
+          lo=std::min(lo,read?m.loR:m.loW);
+          hi=std::max(hi,read?m.r:m.w);
+        }
+        worst=std::max(worst,hi-lo);
+      }
+      return worst;
+    };
+    auto change=[&](int i,bool ref,int sign) {
+      bool valid=true;
+      for (auto &d:deltas[i][ref]) {
+        auto &m=marks[d.phase];
+        m.w+=sign*d.w; m.r+=sign*d.r; m.loW+=sign*d.loW; m.loR+=sign*d.loR;
+        m.irq+=sign*d.irq; m.volume+=sign*d.bytes;
+        valid &= m.irq<=p.limit && m.volume<=65536;
+      }
+      return valid;
+    };
+    bool accepted=false;
+    Time left=p.workLimit;
+    std::function<void(unsigned,int)> search=[&](unsigned depth,int copied) {
+      auto [w,r]=peaks();
+      if (p.arm==Budget && (w>p.writeLimit || r>p.readLimit)) return;
+      if (p.arm==ThreadCopy) w=r=0;
+      Time objective=p.arm==Budget ? std::max(w*p.readLimit,r*p.writeLimit) : std::max(w,r);
+      int maxCopies=copied+int(variables.size()-depth);
+      if (accepted && found && Rank{objective,0,w+r,-maxCopies,minimum,n,s.captures}>=best) return;
+      if (depth==variables.size()) {
+        auto a=allocate(p,channels,s,refs);
+        complete &= a.exact;
+        if (minimum+a.extra>p.pool) {why="snapshot payload exceeds pool limit"; return;}
+        accepted=true;
+        Time sw=spread(false), sr=spread(true);
+        Rank score{objective,std::max(sw,sr),w+r,-copied,minimum+a.extra,n,s.captures};
+        if (found && score>=best) return;
+        found=true; best=score;
+        json::Array choices, bindings;
+        IDs forced;
+        for (int i=0;i<n;++i) {
+          choices.push_back(bool(refs[i]));
+          if (eager[i]) forced.push_back(i);
+        }
+        for (auto &rule:s.rules)
+          bindings.push_back(json::Array{rule.kind,rule.owner,rule.retained});
+        result=json::Object{
+          {"partition",groups(layout)},{"eager",ids(forced)},{"refs",std::move(choices)},
+          {"bindings",std::move(bindings)},{"groups",groups(a.shared)},{"allocation_exact",a.exact},
+          {"payload_bytes",minimum+a.extra},{"estimated_write_ns",w},{"estimated_read_ns",r},
+          {"peak_lower_bound_ns",lower.second},{"write_lower_bound_ns",lower.first},
+          {"write_spread_ns",sw},{"read_spread_ns",sr},{"direct_copy_channels",copied},
+          {"write_margin_ns",p.writeLimit-w},{"read_margin_ns",p.readLimit-r},
+          {"checks",s.checks},{"work_units",p.workLimit-left}};
+        return;
+      }
+      int i=variables[depth];
+      for (bool ref:{true,false}) {
+        left-=1+deltas[i][ref].size();
+        if (left<0) {complete=false;return;}
+        refs[i]=ref;
+        if (change(i,ref,1)) search(depth+1,copied+!ref);
+        change(i,ref,-1);
+        refs[i]=true;
+      }
+    };
+    if (!variables.empty()) {
+      for (int i:variables) change(i,true,1);
+      search(variables.size(),0);
+      for (int i:variables) change(i,true,-1);
+    }
+    search(0,0);
+    if (accepted) ++feasible;
+    else if (why.empty()) why="no channel assignment meets both estimated read/write windows and resource limits";
+  }
+
+  json::Object run() {
+    int n=p.labels.size();
+    int cap=std::min(p.candidateLimit,std::max(3,12000000/(p.cycle*n)));
+    std::vector<Groups> layouts;
+    Groups original;
+    for (int i=0;i<n;++i) original.push_back({i});
+    layouts.push_back(original);
+    if (p.pack) {
+      Groups blocks;
+      IDs sizes;
+      std::function<void(int,int)> visit=[&](int i,int first) {
+        if (int(layouts.size())>cap) return;
+        if (i==n) {
+          if (blocks!=original) layouts.push_back(blocks);
+          return;
+        }
+        auto &c=p.labels[i];
+        bool barrier=!c.reusable || c.writer<0;
+        if (!barrier) {
+          for (int b=first;b<int(blocks.size());++b) {
+            auto &prev=p.labels[blocks[b][0]];
+            if (prev.writer!=c.writer || prev.readers!=c.readers || sizes[b]+c.size>16384) continue;
+            sizes[b]+=c.size; blocks[b].push_back(i);
+            visit(i+1,first);
+            blocks[b].pop_back(); sizes[b]-=c.size;
+          }
+        }
+        sizes.push_back(c.size); blocks.push_back({i});
+        visit(i+1,barrier?int(blocks.size()):first);
+        blocks.pop_back(); sizes.pop_back();
+      };
+      visit(0,0);
+    }
+    // Round robin across layouts, testing lazy refresh first. A bounded
+    // search always reports truncation, including incomplete graph coloring.
+    for (int round=0;;++round) {
+      bool any=false;
+      for (auto &layout:layouts) {
+        std::vector<Channel> channels;
+        IDs optional;
+        for (auto &block:layout) {
+          Channel c=p.labels[block.front()];
+          c.size=0;
+          for (int i:block) c.size+=p.labels[i].size;
+          if (p.arm==Budget && c.reusable && c.writer>=0) {
+            auto t=p.tasks[c.writer];
+            for (int j:c.readers) {
+              Task r=p.tasks[j];
+              if (t.period>r.period && (t.period%r.period || (t.phase+t.let)%r.period!=r.phase)) {
+                optional.push_back(channels.size()); break;
+              }
+            }
+          }
+          channels.push_back(c);
+        }
+        if (optional.size()<31 && unsigned(round)>=(1U<<optional.size())) continue;
+        if (tried>=cap) {complete=false;break;}
+        Mask eager(channels.size(),false);
+        for (int k=0;k<int(optional.size());++k)
+          eager[optional[k]]=round==1 || (round>1 && k<31 && ((round-1)>>k & 1));
+        evaluate(layout,channels,eager);
+        any=true;
+      }
+      if (!any || tried>cap) break;
+    }
+    if (!found) result["error"]=(complete?"":"search incomplete: ")+why;
+    result["search_complete"]=complete;
+    result["evaluated"]=tried;
+    result["feasible"]=feasible;
+    if (!why.empty()) result["rejection_example"]=why;
+    return std::move(result);
+  }
+};
+
+struct LETJointPass : PassInfoMixin<LETJointPass> {
+  PreservedAnalyses run(Module &m,ModuleAnalysisManager &) {
+    auto *graph=m.getNamedGlobal("__kf_let_graph");
+    if (!graph) return PreservedAnalyses::all();
+    auto *data=graph->hasInitializer()?dyn_cast<ConstantDataSequential>(graph->getInitializer()):nullptr;
+    Input p{};
+    if (!data || !data->getElementType()->isIntegerTy(64) || !Decoder{*data}.parse(p)
+        || !graph->use_empty() || m.getNamedValue("__kf_let_solution")) {
+      m.getContext().emitError("invalid K-Fusion LET graph");
+      return PreservedAnalyses::all();
+    }
+    auto output=Solver(p).run();
+    std::string text;
+    raw_string_ostream stream(text);
+    stream<<json::Value(std::move(output));
+    stream.flush();
+    auto *value=ConstantDataArray::getString(m.getContext(),text,false);
+    new GlobalVariable(m,value->getType(),true,GlobalValue::PrivateLinkage,value,"__kf_let_solution");
+    graph->eraseFromParent();
+    return PreservedAnalyses::none();
+  }
+};
+} // namespace
+
+extern "C" LLVM_ATTRIBUTE_WEAK PassPluginLibraryInfo llvmGetPassPluginInfo() {
+  return {LLVM_PLUGIN_API_VERSION,"KFusionLETJointPass",LLVM_VERSION_STRING,
+    [](PassBuilder &pb) {
+      pb.registerPipelineParsingCallback([](StringRef name,ModulePassManager &pm,
+                                              ArrayRef<PassBuilder::PipelineElement>) {
+        if (name!="kf-let-joint") return false;
+        pm.addPass(LETJointPass());
+        return true;
+      });
+    }};
+}

@@ -10,7 +10,7 @@ def reusable(plan, i):
             and not any(raw.get(key) for key in ("external", "volatile", "side_effects")))
 
 
-def schedule(tasks, channels, plan, cycle, *, reuse, merge):
+def schedule(tasks, channels, plan, cycle, *, reuse, merge, eager=()):
     """Map logical reads to physical samples and factor equal time predicates.
 
     A bit p means that the edge may need a new sample at p modulo the
@@ -66,7 +66,7 @@ def schedule(tasks, channels, plan, cycle, *, reuse, merge):
                 continue
             trigger = dict(period=stride, phase=phase)
             mask = releases(stride, phase)
-            if optimize and period > stride:
+            if optimize and period > stride and i not in eager:
                 rule["input_access"] = "on_change"
                 trigger.update(refresh_period=period, offset=(-first) % period)
                 mask = 0
@@ -74,7 +74,7 @@ def schedule(tasks, channels, plan, cycle, *, reuse, merge):
                     if (t - first) % period < stride:
                         mask |= 1 << t
                 refreshes += mask.bit_count()
-            if optimize and mask != after_publish(period, first, stride, phase):
+            if optimize and i not in eager and mask != after_publish(period, first, stride, phase):
                 raise ValueError(f"version schedule mismatch on {channel.name} -> {task.name}")
             owner = owners.setdefault((i, mask), edge) if combine else edge
             rule["sample_owner"] = owner

@@ -1,0 +1,111 @@
+"""Synthetic costs for testing decisions, independent of the target board."""
+
+from copy import deepcopy
+import unittest
+
+from .let_joint_pass import LETJointPass, digest
+from .versioned_let import Budget, LETGraph, compile_plan
+from .versioned_irq import channel_code
+
+
+def example(count=1):
+    return dict(batch_us=1000, publication_unit="job",
+                tasks=[dict(name="A", period_us=1000, let_us=1000)],
+                channels=[dict(name=f"x{i}", producer="A", readers=["A"], bytes=8) for i in range(count)])
+
+
+def feedback_for(plan):
+    return dict(plan_sha256=digest(plan), phase_begin_ns=[dict(min=100, max=300, samples=5)],
+                stages=[dict(direction="publish", storage=storage, bytes=8, samples=5, min_ns=lo, max_ns=hi)
+                        for storage, lo, hi in (("copy", 60, 80), ("ref", 15, 140))])
+
+
+def optimize(plan, **kw):
+    return compile_plan(plan, "irq-budget", Budget(20000), optimize=True, **kw)[2]
+
+
+class JointPassTests(unittest.TestCase):
+    def test_partial_packing_wins_and_preserves_input(self):
+        plan = example(3)
+        plan["io_profile"] = dict(source="fixture", entry_reserve_ns=0,
+                                  write_window_ns=20000, read_window_ns=20000,
+                                  sizes={str(size): {m: dict(publish_ns=n, capture_ns=n) for m in ("copy", "ref")}
+                                         for size,n in ((8,100), (16,120), (24,400))})
+        original = deepcopy(plan)
+        t,c,result = LETJointPass("irq-budget", Budget(20000)).run(LETGraph.parse(plan))
+        self.assertEqual(original, plan)
+        self.assertEqual(result, optimize(plan))
+        self.assertEqual(sorted(ch.size for ch in c), [8,16])
+        self.assertEqual(result["layout_search"]["evaluated"], 5)
+        self.assertEqual(result["max_estimated_read_ns"], 12268)
+        self.assertTrue(result["selection"]["search_complete"])
+        _, _, _, inputs, outputs = channel_code(t,c,result)
+        self.assertEqual([i[0] for i in inputs[0]], [0,1,2])
+        self.assertEqual(len(outputs[0]), 3)
+
+    def test_eager_read_can_save_a_modular_test(self):
+        plan = example()
+        plan["tasks"][0].update(period_us=5000, let_us=5000)
+        plan["tasks"].append(dict(name="B", period_us=2000, let_us=2000))
+        plan["channels"][0]["readers"] = ["B"]
+        plan["channels"].append(dict(name="b", producer="B", readers=[], bytes=8))
+        best = optimize(plan)
+        first = LETJointPass("irq-budget", Budget(20000), candidate_limit=1).run(LETGraph.parse(plan))[2]
+        self.assertFalse(first["selection"]["search_complete"])
+        self.assertEqual(best["layout_search"]["eager_channels"], [0])
+        self.assertLess(best["max_estimated_read_ns"], first["max_estimated_read_ns"])
+        self.assertGreater(best["version_reuse"]["emitted_captures"], first["version_reuse"]["emitted_captures"])
+
+    def test_feedback_changes_emitted_exchange_without_relaxing_budget(self):
+        plan = example()
+        data = feedback_for(plan)
+        self.assertEqual(optimize(plan)["channels"][0]["storage"], "ref")
+        t,c,result = compile_plan(plan, "irq-budget", Budget(20000), optimize=True, feedback=data)
+        self.assertEqual(result["channels"][0]["storage"], "copy")
+        self.assertIn("memcpy(", "\n".join(channel_code(t,c,result)[1]))
+        self.assertEqual(result["max_estimated_read_ns"], 380)
+        self.assertEqual(result["selection"]["read_spread_ns"], 220)
+        self.assertEqual(result["max_estimated_irq_ns"], 12240)
+        safe = compile_plan(plan, "irq-budget", Budget(12210), optimize=True, feedback=data)[2]
+        self.assertEqual(safe["channels"][0]["storage"], "ref")
+        self.assertEqual(safe["feedback_sha256"], digest(data))
+
+    def test_equal_peaks_prefer_lower_variation(self):
+        plan = example()
+        data = feedback_for(plan)
+        data["stages"][0].update(max_ns=140, min_ns=12)
+        result = optimize(plan, feedback=data)
+        self.assertEqual(result["channels"][0]["storage"], "ref")
+        self.assertEqual(result["selection"]["write_spread_ns"], 325)
+
+    def test_feedback_covers_idle_phases_and_identifies_missing_costs(self):
+        plan = example()
+        plan["tasks"][0].update(period_us=2000, let_us=2000)
+        data = feedback_for(plan)
+        data["phase_begin_ns"].append(dict(min=10, max=2000, samples=3))
+        data["stages"] = []
+        result = optimize(plan, feedback=data)
+        self.assertEqual(result["max_estimated_read_ns"], 2048)
+        self.assertEqual(result["selection"]["stage_coverage"][0]["samples"], 0)
+        self.assertLess(result["selection"]["write_spread_ns"], 500)
+
+    def test_reject_mistaken_feedback(self):
+        plan = example()
+        for mutation in (lambda d: d.update(plan_sha256="wrong"),
+                         lambda d: d["stages"].append(d["stages"][0]),
+                         lambda d: d["stages"][0].update(samples=0),
+                         lambda d: d["phase_begin_ns"][0].update(min=400),
+                         lambda d: d["phase_begin_ns"].clear()):
+            data = feedback_for(plan)
+            mutation(data)
+            with self.assertRaises(ValueError):
+                optimize(plan, feedback=data)
+        with self.assertRaises(ValueError):
+            compile_plan(plan, "irq-copy", Budget(20000), optimize=True, feedback=feedback_for(plan))
+
+    def test_truncated_search_does_not_claim_optimality(self):
+        plan = example()
+        result = LETJointPass("irq-budget", Budget(20000), work_limit=0).run(LETGraph.parse(plan))[2]
+        self.assertFalse(result["layout_search"]["search_complete"])
+        self.assertFalse(result["selection"]["search_complete"])
+        self.assertEqual(result["channels"][0]["storage"], "ref")

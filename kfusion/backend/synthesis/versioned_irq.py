@@ -285,13 +285,14 @@ def rosace_graph(plan, source_root):
     return normalized, render
 
 
-def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False, reuse_only=False):
+def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False, reuse_only=False,
+                   feedback=None):
     rosace = "rosace" in plan
     render_jobs = job_source
     if rosace:
         plan, render_jobs = rosace_graph(plan, source_root)
     tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit,
-                                             optimize=optimize, reuse_only=reuse_only)
+                                             optimize=optimize, reuse_only=reuse_only, feedback=feedback)
     _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
     mode = 1 if arm == "thread-copy" else 3
     batch = contract["batch_us"]
