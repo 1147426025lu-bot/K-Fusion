@@ -60,74 +60,113 @@ def runner_source(trace_values):
     })
 
 
+def dispatch(contract, operation, blocks):
+    """Lower the very same physical actions that were admitted by the planner."""
+    program = contract["exchange_program"]
+    publish = operation == "publish"
+    members = "channels" if publish else "samples"
+    groups = program[operation]
+    lines = []
+    cases = program.get(operation + "_cases")
+    if cases:
+        lines.append(f"    switch (n % {contract['hyperperiod_batches']}) {{")
+        for case in cases:
+            lines.extend(f"    case {t}:" for t in case["phases"])
+            for index in case["actions"]:
+                lines.extend("        " + line for line in blocks[index])
+            lines.append("        break;")
+        return lines + ["    default: break;", "    }"]
+    for group in groups:
+        if publish:
+            cond = f"n >= {group['first']} && (n - {group['first']}) % {group['period']} == 0"
+        else:
+            cond = f"n % {group['period']} == {group['phase']}"
+            if "refresh_period" in group:
+                cond += f" && (n + {group['offset']}) % {group['refresh_period']} < {group['period']}"
+        lines.append(f"    if ({cond}) {{")
+        for index in group[members]:
+            lines.extend("        " + line for line in blocks[index])
+        lines.append("    }")
+    return lines
+
+
 def channel_code(tasks, channels, contract):
-    bank, pub, cap, trace = [], [], [], []
+    bank, signals, versions = [], {}, {}
+    writes, reads = {}, {}
+    program = contract["exchange_program"]
+    write_when = {i: g for g in program["publish"] for i in g["channels"]}
+    metadata = max(1, program["metadata_entries"])
     inputs = [[] for _ in tasks]
     outputs = [[] for _ in tasks]
     channel_count = len(channels)
+    layout = contract.get("label_layout")
     for index, buf in enumerate(contract.get("snapshot_allocation", {}).get("shared_buffers", [])):
         bank.append(f"    __u64 shared_{index}[{buf['bytes'] // 8}];")
     next_reader = 0
     for i, (channel, storage) in enumerate(zip(channels, contract["channels"])):
         words = channel.size // 8
+        members = layout[i] if layout else [dict(logical=i, offset=0, bytes=channel.size)]
         ref = storage["storage"] == "ref"
         slots = storage["slots"]
         buffers = slots if ref else 2 + storage["snapshot_copies"]
         bank.append(f"    __u64 data_{i}[{buffers}][{words}];")
         visible = f"s->live[{i}]" if ref else "0"
         pending = f"s->next[{i}]" if ref else "1"
-        trace.extend((f"r->values[{2*i}]=b->data_{i}[{visible.replace('s->', 'b->')}][0];",
-                      f"r->values[{2*i+1}]=b->visible_generation[{i}];"))
+        for member in members:
+            logical, offset = member["logical"], member["offset"] // 8
+            signals[2*logical] = f"b->data_{i}[{visible.replace('s->', 'b->')}][{offset}]"
+            signals[2*logical+1] = f"b->visible_generation[{i}]"
         if channel.producer is not None:
-            producer = tasks[channel.producer]
-            first = producer.phase + producer.let
-            pub.extend((f"    if (n >= {first} && (n - {first}) % {producer.period} == 0 &&",
-                        f"        s->pending_generation[{i}] == (n - {first}) / {producer.period} + 1 &&",
-                        f"        (!s->deadline || s->ready_ns[{i}] <= s->deadline)) {{"))
+            first, period = write_when[i]["first"], write_when[i]["period"]
+            guard = f"n >= {first} && " if "publish_cases" in program else ""
+            block = [f"if ({guard}s->pending_generation[{i}] == (n - {first}) / {period} + 1 &&",
+                     f"    (!s->deadline || s->ready_ns[{i}] <= s->deadline)) {{"]
             setup = []
             if ref:
-                pub.append(f"        s->live[{i}]=s->next[{i}];")
+                block.append(f"    s->live[{i}]=s->next[{i}];")
                 setup.append(f"        s->next[{i}]=(s->live[{i}] + 1) % {slots};")
             else:
-                pub.append(f"        memcpy(s->data_{i}[0], s->data_{i}[1], {channel.size});")
-            pub.extend((f"        s->visible_generation[{i}]=s->pending_generation[{i}];", "    }"))
-            outputs[channel.producer].append((i, setup, f"s->data_{i}[{pending}]", words))
-        reader_slot = 2
-        for reader in channel.readers:
+                block.append(f"    memcpy(s->data_{i}[0], s->data_{i}[1], {channel.size});")
+            writes[i] = block + [f"    s->visible_generation[{i}]=s->pending_generation[{i}];", "}"]
+            for j, member in enumerate(members):
+                start = member["offset"] // 8
+                dst = f"s->data_{i}[{pending}]" + (f" + {start}" if start else "")
+                outputs[channel.producer].append((i, setup if j == 0 else [], dst, member["bytes"] // 8))
+        for local, reader in enumerate(channel.readers):
             edge = next_reader
             next_reader += 1
-            consumer = tasks[reader]
             rule = contract["read_versions"][edge]
-            access = rule.get("input_access", "capture")
-            shared = rule.get("shared_buffer")
-            if access == "visible":
+            if rule["input_access"] == "visible":
                 pointer = f"s->data_{i}[{visible}]"
                 generation = f"visible_generation[{i}]"
             else:
-                condition = f"n % {consumer.period} == {consumer.phase}"
-                if access == "on_change":
-                    period = rule["producer_stride"]
-                    offset = (-rule["first_commit"]) % period
-                    condition += f" && (n + {offset}) % {period} < {consumer.period}"
-                cap.append(f"    if ({condition}) {{")
-                generation = f"input_generation[{edge}]"
+                owner = rule["sample_owner"]
+                sample = contract["read_versions"][owner]
+                index = sample["metadata_index"]
+                generation = f"input_generation[{index}]"
                 if ref:
-                    where = f"s->snapshot[{edge}]"
-                    cap.append(f"        {where}=s->live[{i}];")
+                    where = f"s->snapshot[{index}]"
+                    load = f"{where}=s->live[{i}];"
                     pointer = f"s->data_{i}[{where}]"
                 else:
-                    if shared is None:
-                        pointer = f"s->data_{i}[{reader_slot}]"
-                        reader_slot += 1
-                    else:
-                        pointer = f"s->shared_{shared}"
-                    cap.append(f"        memcpy({pointer}, s->data_{i}[0], {channel.size});")
-                cap.extend((f"        s->{generation}=s->visible_generation[{i}];", "    }"))
-            inputs[reader].append((i, pointer, words, generation))
-            trace.append(f"r->values[{2*channel_count+edge}]=b->{generation};")
+                    pointer = (f"s->shared_{sample['shared_buffer']}" if "shared_buffer" in sample
+                               else f"s->data_{i}[{sample['private_buffer']}]")
+                    load = f"memcpy({pointer}, s->data_{i}[0], {channel.size});"
+                if owner == edge:
+                    reads[owner] = [load, f"s->{generation}=s->visible_generation[{i}];"]
+            for member in members:
+                logical, offset = member["logical"], member["offset"] // 8
+                view = pointer + (f" + {offset}" if offset else "")
+                inputs[reader].append((logical, view, member["bytes"] // 8, generation))
+                versions[logical, local] = f"b->{generation}"
+    # Restore original argument order even if packed labels were not adjacent.
+    for args in inputs:
+        args.sort(key=lambda item: item[0])
+    pub = dispatch(contract, "publish", writes)
+    cap = dispatch(contract, "capture", reads)
     fields = bank + [f"    __u32 visible_generation[{channel_count}], pending_generation[{channel_count}];",
-                     f"    __u32 input_generation[{max(1, next_reader)}];",
-                     f"    __u8 live[{channel_count}], next[{channel_count}], snapshot[{max(1, next_reader)}];",
+                     f"    __u32 input_generation[{metadata}];",
+                     f"    __u8 live[{channel_count}], next[{channel_count}], snapshot[{metadata}];",
                      f"    __u64 ready_ns[{channel_count}];",
                      "    __u32 done, corrupt;",
                      "    __u64 deadline, start, write_end, read_end, entered, callback_ns;"]
@@ -136,7 +175,8 @@ def channel_code(tasks, channels, contract):
                 "#else", "#include <string.h>", "#endif", layout,
                 "static inline void publish(struct bus *s, unsigned n, int ref) {", "    (void)ref;", *pub, "}",
                 "static inline void capture(struct bus *s, unsigned n, int ref) {", "    (void)ref; (void)s; (void)n;", *cap, "}"]
-    trace.append(f"r->values[{2*channel_count+next_reader}]=b->corrupt;")
+    values = [signals[k] for k in sorted(signals)] + [versions[k] for k in sorted(versions)] + ["b->corrupt"]
+    trace = [f"r->values[{k}]={expr};" for k, expr in enumerate(values)]
     return layout, exchange, trace, inputs, outputs
 
 
@@ -149,7 +189,7 @@ def task_table(tasks, batch):
 
 def prepared_lines(outputs, task, index):
     code = ["        __u64 prepared=stamp();"]
-    for channel, _, _, _ in outputs:
+    for channel in dict.fromkeys(item[0] for item in outputs):
         code.extend((f"        s->ready_ns[{channel}]=prepared;",
                      f"        s->pending_generation[{channel}]=(n - {task.phase}) / {task.period} + 1;"))
     return code + [f"        if (finish) finish[{index}]=prepared;", "    }"]
@@ -267,6 +307,8 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
     plan_text = json.dumps(plan, sort_keys=True, separators=(",", ":"))
     descriptor = dict(
         schema_version=1, workload="rosace" if rosace else "versioned_let", mode=mode,
+        optimization=dict(policy=contract["policy"], contract_sha256=hashlib.sha256(
+            json.dumps(contract, sort_keys=True, separators=(",", ":")).encode()).hexdigest()),
         host_abi=dict(version=HOST_ABI_VERSION,
                       plan_sha256=hashlib.sha256(plan_text.encode()).hexdigest(),
                       layout_sha256=hashlib.sha256(exchange_text.encode()).hexdigest()),
@@ -293,3 +335,4 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
         (target / name).write_text(source, encoding="utf-8")
     for name, value in (("plan.json", plan), ("measurement.json", descriptor), ("versioned_contract.json", contract)):
         (target / name).write_text(json.dumps(value, indent=2) + "\n", encoding="utf-8")
+    return contract

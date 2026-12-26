@@ -1,0 +1,332 @@
+{
+  "batch_us": 1000,
+  "tasks": [
+    {
+      "name": "Task_1ms",
+      "period_us": 1000,
+      "let_us": 1000
+    },
+    {
+      "name": "Task_5ms",
+      "period_us": 5000,
+      "let_us": 5000
+    },
+    {
+      "name": "Task_10ms",
+      "period_us": 10000,
+      "let_us": 10000
+    },
+    {
+      "name": "Task_20ms",
+      "period_us": 20000,
+      "let_us": 20000
+    },
+    {
+      "name": "Task_50ms",
+      "period_us": 50000,
+      "let_us": 50000
+    },
+    {
+      "name": "Task_100ms",
+      "period_us": 100000,
+      "let_us": 100000
+    },
+    {
+      "name": "Task_200ms",
+      "period_us": 200000,
+      "let_us": 200000
+    },
+    {
+      "name": "Task_1000ms",
+      "period_us": 1000000,
+      "let_us": 1000000
+    }
+  ],
+  "channels": [
+    {
+      "name": "Label_1237",
+      "producer": "Task_1000ms",
+      "readers": [
+        "Task_100ms",
+        "Task_1ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_3758",
+      "producer": "Task_1000ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 32
+    },
+    {
+      "name": "Label_1445",
+      "producer": "Task_1000ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_985",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_1000ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_4591",
+      "producer": "Task_1000ms",
+      "readers": [
+        "Task_100ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_3598",
+      "producer": "Task_100ms",
+      "readers": [
+        "Task_10ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 32
+    },
+    {
+      "name": "Label_2432",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_100ms",
+        "Task_1ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_3930",
+      "producer": "Task_100ms",
+      "readers": [
+        "Task_10ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_4190",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_2198",
+      "producer": "Task_100ms",
+      "readers": [
+        "Task_1ms",
+        "Task_200ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_292",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_200ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_1837",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_200ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_4546",
+      "producer": "Task_100ms",
+      "readers": [
+        "Task_10ms",
+        "Task_50ms"
+      ],
+      "bytes": 8,
+      "source_bits": 64
+    },
+    {
+      "name": "Label_4817",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_1444",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_100ms",
+        "Task_200ms"
+      ],
+      "bytes": 64,
+      "source_bits": 512
+    },
+    {
+      "name": "Label_524",
+      "producer": "Task_50ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_3877",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_4721",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_10ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_694",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_100ms",
+        "Task_1ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Label_4897",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_100ms",
+        "Task_200ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_4442",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_100ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_46",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_100ms",
+        "Task_1ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_3611",
+      "producer": "Task_5ms",
+      "readers": [
+        "Task_10ms",
+        "Task_1ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_1716",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_1ms",
+        "Task_200ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_1532",
+      "producer": "Task_10ms",
+      "readers": [
+        "Task_1ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_297",
+      "producer": "Task_200ms",
+      "readers": [
+        "Task_10ms",
+        "Task_20ms"
+      ],
+      "bytes": 8,
+      "source_bits": 8
+    },
+    {
+      "name": "Label_2190",
+      "producer": "Task_20ms",
+      "readers": [
+        "Task_10ms",
+        "Task_200ms"
+      ],
+      "bytes": 8,
+      "source_bits": 16
+    },
+    {
+      "name": "Task_1ms_sink",
+      "producer": "Task_1ms",
+      "readers": [],
+      "bytes": 8,
+      "synthetic_output": true
+    }
+  ],
+  "publication_unit": "job",
+  "model_source": {
+    "file": "ChallengeModel_w_LabelStats_fixedLabelMapping_App4mc_v072.amxmi",
+    "sha256": "b0ec15a97c7f0092164b38aac58497bdd54a7d0ed77f383a91505b9261c8c1dd",
+    "format": "APP4MC 0.7.2",
+    "selection": "Single task writer across all accesses. Keep at least two distinct periodic reader tasks other than writer. Exclude groups involving Angle_Sync in these endpoints. Ignore sporadic readers. Periodic task projection with LET equal to period and synthetic job bodies. Storage padded to 8-byte words."
+  }
+}

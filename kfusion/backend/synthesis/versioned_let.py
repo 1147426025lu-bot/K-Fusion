@@ -6,6 +6,7 @@ from itertools import product
 from math import gcd
 
 from .let_timing import hyperperiod_us
+from .let_exchange import reusable, schedule, specialize
 
 
 ARMS = ("thread-copy", "irq-copy", "irq-ref-fixed", "irq-ref-live", "irq-budget")
@@ -99,72 +100,20 @@ def read_plan(plan):
     return batch, cycle, tuple(tasks), tuple(channels)
 
 
-def events(tasks, channels, cycle):
-    rows = defaultdict(lambda: ([], []))
-    version_rules = []
-    for index, channel in enumerate(channels):
-        producer = None if channel.producer is None else tasks[channel.producer]
-        first_commit = None if producer is None else producer.phase + producer.let
-        if producer is not None:
-            for phase in range(first_commit % producer.period, cycle, producer.period):
-                rows[phase][0].append(index)
-        for reader_index, reader in enumerate(channel.readers):
-            consumer = tasks[reader]
-            for phase in range(consumer.phase, cycle, consumer.period):
-                rows[phase][1].append((index, reader_index))
-            version_rules.append(dict(channel=index, consumer=reader, first_release=consumer.phase,
-                                      stride=consumer.period, first_commit=first_commit,
-                                      producer_stride=None if producer is None else producer.period))
-    return rows, version_rules
-
-
-def reusable(plan, i):
-    raw = plan["channels"][i]
-    return (not plan.get("adapter") and raw.get("reuse", True) is True
-            and not any(raw.get(key) for key in ("external", "volatile", "side_effects")))
-
-
-def optimize_captures(plan, tasks, channels, rows, rules):
-    """Retain all publications. Optimize read-only internal inputs on the single worker."""
-    actions = {}
-    for rule in rules:
-        i, reader = rule["channel"], rule["consumer"]
-        first, period = rule["first_commit"], rule["producer_stride"]
-        consumer = tasks[reader]
-        # Only generated arithmetic/scan jobs have proven read-only inputs.
-        # Preserve the original handling of adapters and annotated external data.
-        internal = reusable(plan, i)
-        action = "capture"
-        if internal and (first is None or (
-                period % consumer.period == 0 and first % consumer.period == consumer.phase)):
-            # A publish is always also a reader release. The visible version
-            # therefore equals the last sample even between reader releases.
-            action = "visible"
-        elif internal and period > consumer.period:
-            action = "on_change"
-        rule["input_access"] = action
-        actions[i, reader] = action
-
-    original = changes = kept = 0
-    for phase, (_, inputs) in rows.items():
-        original += len(inputs)
-        required = []
-        for i, reader_index in inputs:
-            reader = channels[i].readers[reader_index]
-            action = actions[i, reader]
-            if action == "visible":
-                continue
-            if action == "on_change":
-                producer = tasks[channels[i].producer]
-                # (previous release, this release] includes the current boundary.
-                if (phase - producer.phase - producer.let) % producer.period >= tasks[reader].period:
-                    continue
-                changes += 1
-            required.append((i, reader_index))
-        inputs[:] = required
-        kept += len(required)
-    return dict(logical_reads=original, emitted_captures=kept, eliminated_captures=original - kept,
-                periodic_refreshes=changes, shared_inputs=sum(a == "visible" for a in actions.values()))
+def materialize(rules, refs, packed):
+    """Assign physical indices once. Every logical reader uses its owner's binding."""
+    next_private = defaultdict(lambda: 2)
+    samples = 0
+    for edge, rule in enumerate(rules):
+        if rule["input_access"] == "visible" or rule["sample_owner"] != edge:
+            continue
+        rule["metadata_index"] = samples if packed else edge
+        samples += 1
+        i = rule["channel"]
+        if not refs[i] and "shared_buffer" not in rule:
+            rule["private_buffer"] = next_private[i]
+            next_private[i] += 1
+    return samples if packed else len(rules)
 
 
 def storage_bytes(channels, references, slots, copies):
@@ -214,7 +163,7 @@ def color_snapshots(plan, channels, rules):
     # batch. Two periodic releases intersect iff their phases agree mod gcd.
     for edge, rule in sorted(enumerate(rules), key=lambda item: item[1]["stride"]):
         i = rule["channel"]
-        if rule["input_access"] != "capture" or not reusable(plan, i):
+        if (rule.get("sample_owner") != edge or rule["retained"] or not reusable(plan, i)):
             continue
         size = channels[i].size
         phase, period = rule["first_release"], rule["stride"]
@@ -247,19 +196,44 @@ def allocate_snapshots(channels, rules, groups, refs, copies):
     return dict(shared_buffers=shared, saved_bytes=saved)
 
 
-def minimize_peak(channels, counts, budget, slots, pool_limit, base_ns, copies, rules, groups):
-    """Minimize estimated peak, then prefer more direct-copy channels.
+def timing_model(plan, channels, budget, write_base, read_base):
+    """Return per-channel costs (publish, capture). Times are integer ns."""
+    profile = plan.get("io_profile")
+    if profile is None:
+        costs = [{ref: (budget.exchange_ns(c.size, ref),) * 2 for ref in (True, False)}
+                 for c in channels]
+        return costs, write_base, read_base, budget.limit_ns, budget.limit_ns
+    if not isinstance(profile, dict) or not isinstance(profile.get("source"), str) or not profile["source"].strip():
+        raise ValueError("io_profile requires a calibration source")
+    limit = plan["batch_us"] * 1000
+    reserve = checked_int(profile["entry_reserve_ns"], 0, limit-1, "entry_reserve_ns")
+    windows = [checked_int(profile[name], 1, limit, name) for name in ("write_window_ns", "read_window_ns")]
+    if not isinstance(profile["sizes"], dict):
+        raise ValueError("io_profile.sizes must map byte lengths to operation costs")
+    costs = []
+    for channel in channels:
+        item = profile["sizes"].get(str(channel.size))
+        if not item:
+            raise InfeasiblePlan(f"missing calibrated costs for {channel.size} bytes")
+        costs.append({ref: tuple(checked_int(item[mode][field], 1, limit, field)
+                                 for field in ("publish_ns", "capture_ns"))
+                      for ref, mode in ((True, "ref"), (False, "copy"))})
+    return costs, write_base + reserve, read_base + reserve, *windows
 
-    In this cost model switching from a reference to a copy only adds
-    nonnegative time and space. All references give an attainable lower bound
-    on the peak. Search only the remaining slack at each boundary.
+
+def minimize_peak(channels, counts, budget, slots, pool_limit, base_ns, copies, rules, groups,
+                  publications, model):
+    """Branch and bound on static channel choices. The IRQ guard is independent
+    of the empirical model, which may favor copies even for a whole channel.
     """
-    base = [base_ns + budget.action_ns * sum(row) for row in counts]
-    peak = max(base)
+    costs, base_w, base_r, limit_w, limit_r = model
     n = len(channels)
     minimum = storage_bytes(channels, (True,) * n, slots, copies)
-    if peak > budget.limit_ns or minimum > pool_limit:
-        raise ValueError("even the all-reference plan exceeds the IRQ estimate or pool budget")
+    # Identical action counts and write sets have identical costs.
+    patterns = list(dict.fromkeys((tuple(row), tuple(sorted(pub))) for row, pub in zip(counts, publications)))
+    irq = [base_ns + budget.action_ns * sum(row) for row, _ in patterns]
+    if max(irq) > budget.limit_ns or minimum > pool_limit:
+        raise InfeasiblePlan(f"even the all-reference plan requires {max(irq)} ns and {minimum} bytes")
     private = list(copies)
     colors = [set() for _ in channels]
     for color, edges in enumerate(groups):
@@ -268,56 +242,170 @@ def minimize_peak(channels, counts, budget, slots, pool_limit, base_ns, copies, 
             private[i] -= 1
             colors[i].add(color)
 
-    slack = [peak - cost for cost in base]
-    available = [MAX_IRQ_COPY_BYTES] * len(base)
-    candidates = []
+    # For every phase, bound the write and read completion times separately.
+    # Separate minima are optimistic even if they require opposite policies.
+    write = [base_w] * len(patterns)
+    read = [base_r] * len(patterns)
+    volume = [0] * len(patterns)
+    variables = []
     for i, channel in enumerate(channels):
-        if channel.producer is None:
-            continue
+        choices = (True,) if channel.producer is None else (True, False)
+        loads = {ref: [] for ref in choices}
         extra = budget.exchange_ns(channel.size, False) - budget.action_ns
-        load = [(t, row[i] * extra, row[i] * channel.size)
-                for t, row in enumerate(counts) if row[i]]
-        if all(ns <= slack[t] and size <= available[t] for t, ns, size in load):
-            candidates.append((sum(ns for _, ns, _ in load), i, load))
-    candidates.sort()
-    # Bound work for large graphs. This can only affect the tie-break, never
-    # the peak, the IRQ copy cap or the pool limit.
-    best = ()
-    best_bytes = minimum
+        for t, (row, pubs) in enumerate(patterns):
+            if not row[i]:
+                continue
+            w = int(i in pubs)
+            delta = {ref: (w * a, w * a + (row[i]-w) * b)
+                     for ref in choices for a, b in [costs[i][ref]]}
+            low_w, low_r = map(min, zip(*delta.values()))
+            write[t] += low_w
+            read[t] += low_r
+            for ref, (dw, dr) in delta.items():
+                loads[ref].append((t, dw-low_w, dr-low_r, 0 if ref else row[i]*extra,
+                                   0 if ref else row[i]*channel.size))
+        if len(choices) == 2:
+            # Visit options with low completion-time penalties first.
+            def penalty(ref):
+                return sum(dw*limit_r + dr*limit_w for _, dw, dr, _, _ in loads[ref])
+            order = sorted(choices, key=lambda ref: (penalty(ref), ref))
+            variables.append((i, loads, order))
+
+    def score(w, r, count, memory):
+        # Equivalent to max(w / limit_w, r / limit_r), without floating point.
+        return max(w*limit_r, r*limit_w), w+r, -count, memory
+
+    lo_w, lo_r = max(write), max(read)
+    best = best_score = None
     remaining = 2_000_000
     truncated = False
 
-    def search(pos, picked, used, memory):
-        nonlocal best, best_bytes, remaining, truncated
-        if (len(picked), -memory) > (len(best), -best_bytes):
-            best, best_bytes = picked, memory
-        possible = len(picked) + len(candidates) - pos
-        if pos == len(candidates) or possible < len(best) or (possible == len(best) and memory >= best_bytes):
+    def search(pos, picked, used, memory, peak_w, peak_r):
+        nonlocal best, best_score, remaining, truncated
+        if peak_w > limit_w or peak_r > limit_r or memory > pool_limit:
             return
-        _, i, load = candidates[pos]
-        remaining -= 1 + len(load)
-        if remaining < 0:
-            truncated = True
+        optimistic = score(peak_w, peak_r, len(picked)+len(variables)-pos, memory)
+        if best_score is not None and optimistic >= best_score:
             return
-        added = channels[i].size * (private[i] + len(colors[i] - used))
-        if memory + added <= pool_limit and all(ns <= slack[t] and size <= available[t]
-                                                for t, ns, size in load):
-            for t, ns, size in load:
-                slack[t] -= ns
-                available[t] -= size
-            search(pos + 1, picked + (i,), used | colors[i], memory + added)
-            for t, ns, size in load:
-                slack[t] += ns
-                available[t] += size
-        search(pos + 1, picked, used, memory)
+        if pos == len(variables):
+            best, best_score = (picked, memory, peak_w, peak_r), optimistic
+            return
+        i, loads, order = variables[pos]
+        for ref in order:
+            load = loads[ref]
+            remaining -= len(load) + 1
+            if remaining < 0:
+                truncated = True
+                return
+            w, r = peak_w, peak_r
+            for t, dw, dr, di, size in load:
+                w, r = max(w, write[t]+dw), max(r, read[t]+dr)
+                if (irq[t]+di > budget.limit_ns or volume[t]+size > MAX_IRQ_COPY_BYTES
+                        or w > limit_w or r > limit_r):
+                    break
+            else:
+                for t, dw, dr, di, size in load:
+                    write[t] += dw
+                    read[t] += dr
+                    irq[t] += di
+                    volume[t] += size
+                if ref:
+                    search(pos+1, picked, used, memory, w, r)
+                else:
+                    added = channels[i].size * (private[i] + len(colors[i]-used))
+                    search(pos+1, picked+(i,), used | colors[i], memory+added, w, r)
+                for t, dw, dr, di, size in load:
+                    write[t] -= dw
+                    read[t] -= dr
+                    irq[t] -= di
+                    volume[t] -= size
 
-    search(0, (), set(), minimum)
-    return tuple(i not in best for i in range(n)), dict(
-        peak_lower_bound_ns=peak, direct_copy_channels=len(best),
-        payload_bytes=best_bytes, tie_break_complete=not truncated)
+    # Always retain a feasible reference-only incumbent, even on large plans.
+    ref_w, ref_r = write.copy(), read.copy()
+    for _, loads, _ in variables:
+        for t, dw, dr, _, _ in loads[True]:
+            ref_w[t] += dw
+            ref_r[t] += dr
+    search(len(variables), (), set(), minimum, max(ref_w), max(ref_r))
+    search(0, (), set(), minimum, lo_w, lo_r)
+    if best is None:
+        if truncated:
+            raise InfeasiblePlan("search limit reached without a feasible assignment")
+        raise InfeasiblePlan("no channel assignment meets both estimated read/write windows and resource limits")
+    picked, payload, peak_w, peak_r = best
+    return tuple(i not in picked for i in range(n)), dict(
+        peak_lower_bound_ns=lo_r, write_lower_bound_ns=lo_w, direct_copy_channels=len(picked),
+        payload_bytes=payload, estimated_write_ns=peak_w, estimated_read_ns=peak_r,
+        write_margin_ns=limit_w-peak_w, read_margin_ns=limit_r-peak_r,
+        search_complete=not truncated, tie_break_complete=not truncated)
+
+
+def pack_outputs(plan):
+    """Pack labels of one job with exactly the same ordered readers.
+
+    Only generated jobs can supply the single readiness timestamp promised by
+    publication_unit=job. Preserve a reverse mapping for the logical trace.
+    """
+    groups, packed, members = {}, [], []
+    for index, raw in enumerate(plan["channels"]):
+        key = (raw["producer"], tuple(raw["readers"]))
+        if raw["producer"] is None or not reusable(plan, index):
+            groups.clear()
+            key = None
+        dest = groups.get(key)
+        if dest is None or packed[dest]["bytes"] + raw["bytes"] > MAX_OP_BYTES:
+            dest = len(packed)
+            if key is not None:
+                groups[key] = dest
+            packed.append(dict(raw, bytes=0))
+            members.append([])
+        members[dest].append(dict(logical=index, offset=packed[dest]["bytes"], bytes=raw["bytes"]))
+        packed[dest]["bytes"] += raw["bytes"]
+    return dict(plan, channels=packed), members
+
+
+class InfeasiblePlan(ValueError):
+    pass
 
 
 def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False, reuse_only=False):
+    if plan.get("publication_unit", "channel") not in ("channel", "job"):
+        raise ValueError("publication_unit must be channel or job")
+    if not (optimize and plan.get("publication_unit") == "job" and not plan.get("adapter")):
+        return compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only)
+    read_plan(plan)  # Validate original names, sizes and readers before packing.
+    packed, members = pack_outputs(plan)
+    variants = [(plan, None)]
+    if len(members) < len(plan["channels"]):
+        variants.append((packed, members))
+    choices, rejected = [], []
+    for variant, layout in variants:
+        try:
+            tasks, channels, c = compile_layout(variant, arm, budget, pool_limit, optimize, reuse_only)
+        except InfeasiblePlan as exc:
+            rejected.append(str(exc))
+            continue
+        if layout:
+            c["label_layout"] = layout
+            c["version_reuse"]["logical_reads"] = sum(
+                c["hyperperiod_batches"] // r["stride"] * len(layout[r["channel"]])
+                for r in c["read_versions"])
+            stats = c["version_reuse"]
+            stats["eliminated_captures"] = stats["logical_reads"] - stats["emitted_captures"]
+        profile = plan.get("io_profile", {})
+        w, r = c["max_estimated_write_ns"] or 0, c["max_estimated_read_ns"] or 0
+        rank = (max(w*profile.get("read_window_ns", 1), r*profile.get("write_window_ns", 1)),
+                w+r, c["payload_bytes"], len(channels))
+        choices.append((rank, (tasks, channels, c)))
+    if not choices:
+        raise InfeasiblePlan("no admissible layout: " + " / ".join(rejected))
+    _, selected = min(choices, key=lambda item: item[0])
+    selected[2]["layout_search"] = dict(logical_labels=len(plan["channels"]),
+                                        physical_channels=len(selected[1]), rejected=rejected)
+    return selected
+
+
+def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only):
     if arm not in ARMS:
         raise ValueError(f"unknown LET mode {arm!r}")
     batch, cycle, tasks, channels = read_plan(plan)
@@ -325,21 +413,29 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False
     for name in ("base_ns", "schedule_check_ns", "action_ns", "copy_ns_per_16_bytes"):
         checked_int(getattr(budget, name), 1, batch * 1000 - 1, name)
     checked_int(budget.limit_ns, 1, batch * 1000 - 1, "limit_ns")
-    rows, rules = events(tasks, channels, cycle)
-    copies = [len(c.readers) for c in channels]
-    if optimize or reuse_only:
-        analysis = optimize_captures(plan, tasks, channels, rows, rules)
-        for rule in rules:
-            if rule["input_access"] == "visible":
-                copies[rule["channel"]] -= 1
+    if optimize and reuse_only:
+        raise ValueError("choose either full optimization or reuse only")
+    full = optimize and not plan.get("adapter")
+    rows, rules, program, analysis = schedule(tasks, channels, plan, cycle,
+                                              reuse=optimize or reuse_only, merge=full)
+    if full and all(reusable(plan, i) for i in range(len(channels))):
+        specialize(rows, rules, program, cycle)
+    copies = [0] * len(channels)
+    for edge, rule in enumerate(rules):
+        if rule.get("sample_owner") == edge:
+            copies[rule["channel"]] += 1
 
     # A writer and its consumers run on the same worker and retire before it
     # acknowledges the batch. That leaves the current visible version and at
     # most one pending version per channel, including after a dropped result.
     slots = tuple(1 if c.producer is None else 4 if arm == "irq-ref-fixed" else 2 for c in channels)
-    schedule_checks = sum(c.producer is not None for c in channels) + sum(copies)
-    schedule_checks += sum(rule.get("input_access") == "on_change" for rule in rules)
+    write_checks = len(program["publish"])
+    schedule_checks = write_checks + sum(1 + ("refresh_period" in group) for group in program["capture"])
     irq_schedule_base = budget.base_ns + budget.schedule_check_ns * schedule_checks
+    write_base = budget.base_ns + budget.schedule_check_ns * write_checks
+    if "io_profile" in plan and (arm != "irq-budget" or plan.get("adapter") or plan["io_profile"] is None):
+        raise ValueError("io_profile requires a generated irq-budget task graph and a cost table")
+    model = timing_model(plan, channels, budget, write_base, irq_schedule_base)
     counts = []
     for publish, capture in rows.values():
         row = [0] * len(channels)
@@ -348,32 +444,40 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False
         for i, _ in capture:
             row[i] += 1
         counts.append(row)
-    full = optimize and not plan.get("adapter")
     groups = color_snapshots(plan, channels, rules) if full else []
     if arm == "irq-budget" and full:
         refs, selection = minimize_peak(channels, counts, budget, slots, pool_limit,
-                                        irq_schedule_base, copies, rules, groups)
+                                        irq_schedule_base, copies, rules, groups,
+                                        [set(pub) for pub, _ in rows.values()], model)
     elif arm == "irq-budget":
         refs = choose_references(channels, counts, budget, slots, pool_limit, irq_schedule_base, copies)
     else:
         refs = tuple(c.producer is None or arm in {"irq-ref-fixed", "irq-ref-live"} for c in channels)
     allocation = allocate_snapshots(channels, rules, groups, refs, copies)
+    program["metadata_entries"] = materialize(rules, refs, full)
     payload = storage_bytes(channels, refs, slots, copies) + sum(
         buf["bytes"] for buf in allocation["shared_buffers"])
     if payload > pool_limit:
-        raise ValueError(f"{arm}: {payload} payload bytes exceed pool limit {pool_limit}")
+        raise InfeasiblePlan(f"{arm}: {payload} payload bytes exceed pool limit {pool_limit}")
 
     boundaries = []
+    costs, base_w, base_r, limit_w, limit_r = model
     for phase, (publish, capture) in sorted(rows.items()):
         actions = publish + [i for i, _ in capture]
         copied = sum(channels[i].size for i in actions if not refs[i])
         estimated = (budget.base_ns if arm == "thread-copy" else
                      irq_schedule_base + sum(budget.exchange_ns(channels[i].size, refs[i]) for i in actions))
+        pub_ns = sum(costs[i][refs[i]][0] for i in publish)
+        cap_ns = sum(costs[i][refs[i]][1] for i, _ in capture)
+        write_cost = None if arm == "thread-copy" else base_w + pub_ns
+        read_cost = None if arm == "thread-copy" else base_r + pub_ns + cap_ns
         if arm != "thread-copy" and copied > MAX_IRQ_COPY_BYTES:
-            raise ValueError(f"{arm}: boundary {phase} exceeds the hard IRQ copy limit of {MAX_IRQ_COPY_BYTES} bytes")
-        boundaries.append(dict(phase=phase, publish=publish, capture=capture,
-                               exchange_copy_bytes=copied, estimated_irq_ns=estimated))
+            raise InfeasiblePlan(f"{arm}: boundary {phase} exceeds the hard IRQ copy limit of {MAX_IRQ_COPY_BYTES} bytes")
+        boundaries.append(dict(phase=phase, publish=publish, capture=capture, estimated_write_ns=write_cost,
+                               exchange_copy_bytes=copied, estimated_irq_ns=estimated, estimated_read_ns=read_cost))
     peak = max(row["estimated_irq_ns"] for row in boundaries)
+    peak_write = None if arm == "thread-copy" else max(row["estimated_write_ns"] for row in boundaries)
+    peak_read = None if arm == "thread-copy" else max(row["estimated_read_ns"] for row in boundaries)
     if arm == "irq-budget" and peak > budget.limit_ns:
         raise ValueError("generated hard IRQ actions exceed the configured cost estimate")
     contract = dict(arm=arm, batch_us=batch, hyperperiod_batches=cycle, payload_bytes=payload,
@@ -381,17 +485,22 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False
                     max_schedule_checks_per_irq=0 if arm == "thread-copy" else schedule_checks,
                     version_rule="max(-1, floor((capture - first_commit) / producer_stride))",
                     initial_version=-1, failed_commit="keep the last complete visible version",
-                    read_versions=rules,
+                    read_versions=rules, exchange_program=program, max_estimated_write_ns=peak_write,
+                    policy="optimized" if full else "reuse" if reuse_only and not plan.get("adapter") else "baseline",
+                    pool_limit_bytes=pool_limit, max_estimated_read_ns=peak_read,
                     channels=[dict(name=c.name, bytes=c.size, storage="ref" if refs[i] else "copy",
                                    slots=slots[i] if refs[i] else 2, readers=len(c.readers),
                                    snapshot_copies=0 if refs[i] else copies[i])
                               for i, c in enumerate(channels)])
+    if plan.get("io_profile"):
+        contract["io_profile"] = plan["io_profile"]
     if optimize or reuse_only:
         contract["version_reuse"] = analysis
     if full:
         contract["snapshot_allocation"] = allocation
         if arm == "irq-budget":
-            if selection["payload_bytes"] != payload or selection["peak_lower_bound_ns"] != peak:
+            if (selection["payload_bytes"] != payload or selection["estimated_read_ns"] != peak_read or
+                    selection["estimated_write_ns"] != peak_write or peak_read > limit_r or peak_write > limit_w):
                 raise ValueError("planned and emitted costs disagree")
             contract["selection"] = selection
     return tasks, channels, contract

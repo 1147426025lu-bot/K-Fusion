@@ -13,15 +13,25 @@ arms=(thread-copy irq-copy irq-ref-fixed irq-ref-live irq-budget)
 case "$profile" in
     probe) workloads=(single waters_chain);;
     rosace) workloads=(rosace);;
+    comparison) workloads=(single waters_chain shared_feedback waters_fanout); arms=(baseline reuse optimized);;
     *) exit 2;;
 esac
 
 if [[ "$phase" = build ]]; then
     mkdir "$build"
     for workload in "${workloads[@]}"; do
-        mkdir "$build/$workload"
         plan="$repo/examples/versioned_let/$workload.json"
         if [[ "$workload" = rosace ]]; then plan="$repo/examples/rosace_let/plan.json"; fi
+        if [[ "$profile" = comparison ]]; then
+            # Freeze the comparison ceiling per workload. The 28-label
+            # baseline cannot be emitted at 20 us. Compare admission separately.
+            budget=20000
+            if [[ "$workload" = waters_fanout ]]; then budget=40000; fi
+            python3 "$repo/scripts/kfusion.py" compile-let "$plan" --compare \
+                --out "$build/$workload" --arm irq-budget --budget-ns "$budget"
+            continue
+        fi
+        mkdir "$build/$workload"
         for arm in "${arms[@]}"; do
             python3 "$repo/scripts/kfusion.py" compile-let "$plan" \
                 --out "$build/$workload/$arm" --arm "$arm" --budget-ns 20000
@@ -45,6 +55,14 @@ case "$phase" in
     validation) seconds=10; orders=('0 1 2 3 4' '4 3 2 1 0' '2 4 0 3 1');;
     *) exit 2;;
 esac
+if [[ "$profile" = comparison ]]; then
+    # The 6 ms feedback schedule and the 100 ms chain must both end on a full cycle.
+    case "$phase" in
+        pilot) seconds=3; orders=('0 1 2');;
+        formal) seconds=30; orders=('0 1 2' '1 2 0' '2 0 1');;
+        *) exit 2;;
+    esac
+fi
 sudo -n true
 test "$(cat /sys/devices/system/cpu/isolated)" = "$cpu"
 test ! -d /sys/module/kf_rosace
@@ -96,6 +114,7 @@ echo performance | sudo -n tee "$gov" >/dev/null
     printf 'seconds=%s\ncpu=%s\nprobe_priority=95\nprobe_period_us=%s\n' "$seconds" "$cpu" "$period_us"
     printf 'order=%s\n' "${orders[@]}"
     printf 'workloads=%s\n' "${workloads[*]}"
+    printf 'arms=%s\n' "${arms[*]}"
     printf 'pressure=hackbench -T -g 1 -f 10 -l 200\n'
     uname -a
     cat /proc/cmdline /proc/sys/kernel/sched_rt_runtime_us
@@ -111,13 +130,20 @@ for index in "${!orders[@]}"; do
     round=$((index + 1))
     read -r -a order <<< "${orders[index]}"
     for workload in "${workloads[@]}"; do
-        cycles=$((seconds * 500))
-        if [[ "$workload" = rosace ]]; then cycles=$((seconds * 200)); fi
         for i in "${order[@]}"; do
             arm=${arms[i]}
-            mode=3
-            if (( i == 0 )); then mode=1; fi
             bin="$build/$workload/$arm"
+            read -r mode cycles < <(python3 - "$bin/measurement.json" "$seconds" <<'PY'
+import json, sys
+with open(sys.argv[1]) as f:
+    m = json.load(f)
+target = m["target"]
+cycles, rem = divmod(int(sys.argv[2])*1_000_000_000, target["batch_ns"])
+if rem or cycles > target["max_cycles"] or cycles % target["hyperperiod_cycles"]:
+    raise ValueError("experiment length is incompatible with generated task schedule")
+print(m["mode"], cycles)
+PY
+)
             group="$out/r$round/$workload/$arm"
             mkdir -p "$group"
             sudo -n insmod "$bin/kf_rosace.ko"

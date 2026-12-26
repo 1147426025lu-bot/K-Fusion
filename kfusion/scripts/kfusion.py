@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Compile, run and replay a ROSACE experiment from one TOML configuration."""
+"""Compile LET read/write policies and run or replay configured ROSACE experiments."""
 import argparse
 import csv
 import hashlib
@@ -243,6 +243,45 @@ def replay(plan, manifest, data, output, checker, expected=None):
     print(f"{len(rows)} trials summarized in {output}",flush=True)
 
 
+def exchange_summary(contract):
+    rows = contract["boundaries"]
+    return dict(policy=contract["policy"],
+                logical_reads=contract.get("version_reuse", {}).get("logical_reads", sum(
+                    contract["hyperperiod_batches"] // rule["stride"] for rule in contract["read_versions"])),
+                physical_captures=sum(len(row["capture"]) for row in rows),
+                publications=sum(len(row["publish"]) for row in rows),
+                copied_bytes=sum(row["exchange_copy_bytes"] for row in rows),
+                payload_bytes=contract["payload_bytes"],
+                estimated_write_ns=contract["max_estimated_write_ns"],
+                estimated_read_ns=contract["max_estimated_read_ns"],
+                storage=[channel["storage"] for channel in contract["channels"]])
+
+
+def compile_let(args):
+    from backend.synthesis.versioned_irq import emit_versioned
+    from backend.synthesis.versioned_let import Budget
+
+    plan = json.loads(args.plan.read_text(encoding="utf-8"))
+    output = args.out.resolve()
+    origin = source_version()
+    configs = [(output, args.optimize, args.reuse_only)]
+    if args.compare:
+        require(not (plan.get("adapter") or "rosace" in plan),
+                "comparison requires generated read-only LET jobs")
+        output.mkdir(parents=True, exist_ok=False)
+        configs = [(output / "baseline", False, False), (output / "reuse", False, True),
+                   (output / "optimized", True, False)]
+    contracts = []
+    for directory, optimize, reuse_only in configs:
+        contracts.append(emit_versioned(plan, directory, args.arm, Budget(args.budget_ns), args.pool_bytes,
+                                       args.plan.resolve().parent, optimize=optimize, reuse_only=reuse_only))
+        dump(directory / "source.json", origin)
+        if not args.emit_only:
+            subprocess.run(["make", "-s", "-C", str(directory)], check=True)
+    if args.compare:
+        dump(output / "comparison.json", [exchange_summary(c) for c in contracts])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest="command",required=True)
@@ -259,7 +298,7 @@ def main():
         if name=="replay":
             sub.add_argument("--data",type=Path,required=True)
             sub.add_argument("--expect",type=Path)
-    from backend.synthesis.versioned_let import ARMS, Budget, MAX_POOL_BYTES
+    from backend.synthesis.versioned_let import ARMS, MAX_POOL_BYTES
 
     versioned = commands.add_parser("compile-let", help="compile a versioned periodic LET task graph")
     versioned.add_argument("plan", type=Path)
@@ -270,21 +309,15 @@ def main():
     versioned.add_argument("--emit-only", action="store_true")
     optimization = versioned.add_mutually_exclusive_group()
     optimization.add_argument("--optimize", action="store_true",
-                              help="reuse inputs and buffers, minimize estimated peak in irq-budget")
+                              help="combine equivalent reads, specialize exchanges and minimize both IRQ path peaks")
+    optimization.add_argument("--compare", action="store_true",
+                              help="generate baseline, reuse-only and optimized builds from the same plan")
     optimization.add_argument("--reuse-only", action="store_true",
                               help="reuse unchanged inputs only, preserving the original storage policy")
     args=parser.parse_args()
     try:
         if args.command == "compile-let":
-            from backend.synthesis.versioned_irq import emit_versioned
-
-            plan = json.loads(args.plan.read_text(encoding="utf-8"))
-            output = args.out.resolve()
-            emit_versioned(plan, output, args.arm, Budget(args.budget_ns), args.pool_bytes,
-                           args.plan.resolve().parent, optimize=args.optimize, reuse_only=args.reuse_only)
-            dump(output / "source.json", source_version())
-            if not args.emit_only:
-                subprocess.run(["make", "-s", "-C", str(output)], check=True)
+            compile_let(args)
             return
         plan,manifest=read_config(args)
         output=args.out.resolve()

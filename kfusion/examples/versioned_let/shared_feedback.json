@@ -1,0 +1,15 @@
+{
+  "batch_us": 1000,
+  "tasks": [
+    {"name":"Feedback", "period_us":6000, "let_us":6000},
+    {"name":"Control", "period_us":2000, "phase_us":1000, "let_us":1000},
+    {"name":"Monitor", "period_us":3000, "phase_us":1000, "let_us":1000},
+    {"name":"Logger", "period_us":6000, "phase_us":1000, "let_us":1000}
+  ],
+  "channels": [
+    {"name":"frame", "producer":"Feedback", "readers":["Control","Monitor","Logger"], "bytes":8192},
+    {"name":"command", "producer":"Control", "readers":[], "bytes":8},
+    {"name":"alarm", "producer":"Monitor", "readers":[], "bytes":8},
+    {"name":"record", "producer":"Logger", "readers":[], "bytes":8}
+  ]
+}
