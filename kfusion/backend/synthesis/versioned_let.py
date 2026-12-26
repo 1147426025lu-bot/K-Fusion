@@ -117,17 +117,62 @@ def events(tasks, channels, cycle):
     return rows, version_rules
 
 
-def storage_bytes(channels, references, slots):
-    return sum(channel.size * (slots[i] if references[i] else 2 + len(channel.readers))
+def optimize_captures(plan, tasks, channels, rows, rules):
+    """Retain all publications. Optimize read-only internal inputs on the single worker."""
+    actions = {}
+    for rule in rules:
+        i, reader = rule["channel"], rule["consumer"]
+        raw = plan["channels"][i]
+        first, period = rule["first_commit"], rule["producer_stride"]
+        consumer = tasks[reader]
+        # Only generated arithmetic/scan jobs have proven read-only inputs.
+        # Preserve the original handling of adapters and annotated external data.
+        internal = (not plan.get("adapter") and raw.get("reuse", True) is True
+                    and not any(raw.get(key) for key in ("external", "volatile", "side_effects")))
+        action = "capture"
+        if internal and (first is None or (
+                period % consumer.period == 0 and first % consumer.period == consumer.phase)):
+            # A publish is always also a reader release. The visible version
+            # therefore equals the last sample even between reader releases.
+            action = "visible"
+        elif internal and period > consumer.period:
+            action = "on_change"
+        rule["input_access"] = action
+        actions[i, reader] = action
+
+    original = changes = kept = 0
+    for phase, (_, inputs) in rows.items():
+        original += len(inputs)
+        required = []
+        for i, reader_index in inputs:
+            reader = channels[i].readers[reader_index]
+            action = actions[i, reader]
+            if action == "visible":
+                continue
+            if action == "on_change":
+                producer = tasks[channels[i].producer]
+                # (previous release, this release] includes the current boundary.
+                if (phase - producer.phase - producer.let) % producer.period >= tasks[reader].period:
+                    continue
+                changes += 1
+            required.append((i, reader_index))
+        inputs[:] = required
+        kept += len(required)
+    return dict(logical_reads=original, emitted_captures=kept, eliminated_captures=original - kept,
+                periodic_refreshes=changes, shared_inputs=sum(a == "visible" for a in actions.values()))
+
+
+def storage_bytes(channels, references, slots, copies):
+    return sum(channel.size * (slots[i] if references[i] else 2 + copies[i])
                for i, channel in enumerate(channels))
 
 
-def choose_references(channels, counts, budget, slots, pool_limit, base_ns):
+def choose_references(channels, counts, budget, slots, pool_limit, base_ns, copies):
     """Prefer legal copies on small graphs, or use a checked bounded greedy search."""
     n = len(channels)
     base = [base_ns + budget.action_ns * sum(row) for row in counts]
     all_ref = (True,) * n
-    if max(base) > budget.limit_ns or storage_bytes(channels, all_ref, slots) > pool_limit:
+    if max(base) > budget.limit_ns or storage_bytes(channels, all_ref, slots, copies) > pool_limit:
         raise ValueError("even the all-reference plan exceeds the IRQ estimate or pool budget")
 
     def load(selection):
@@ -136,11 +181,11 @@ def choose_references(channels, counts, budget, slots, pool_limit, base_ns):
         return [start + sum(a * b for a, b in zip(row, extra)) for start, row in zip(base, counts)]
 
     def feasible(selection):
-        return storage_bytes(channels, selection, slots) <= pool_limit and max(load(selection)) <= budget.limit_ns
+        return storage_bytes(channels, selection, slots, copies) <= pool_limit and max(load(selection)) <= budget.limit_ns
 
     # The tie-break prefers smaller memory, then lower estimated peak.
     def score(selection):
-        return (sum(not ref for ref in selection), -storage_bytes(channels, selection, slots), -max(load(selection)))
+        return (sum(not ref for ref in selection), -storage_bytes(channels, selection, slots, copies), -max(load(selection)))
 
     if n <= 9:
         candidates = [(True,) if c.producer is None else (True, False) for c in channels]
@@ -156,7 +201,7 @@ def choose_references(channels, counts, budget, slots, pool_limit, base_ns):
     return tuple(picked)
 
 
-def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES):
+def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False):
     if arm not in ARMS:
         raise ValueError(f"unknown LET mode {arm!r}")
     batch, cycle, tasks, channels = read_plan(plan)
@@ -165,12 +210,19 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES):
         checked_int(getattr(budget, name), 1, batch * 1000 - 1, name)
     checked_int(budget.limit_ns, 1, batch * 1000 - 1, "limit_ns")
     rows, rules = events(tasks, channels, cycle)
+    copies = [len(c.readers) for c in channels]
+    if optimize:
+        analysis = optimize_captures(plan, tasks, channels, rows, rules)
+        for rule in rules:
+            if rule["input_access"] == "visible":
+                copies[rule["channel"]] -= 1
 
     # A writer and its consumers run on the same worker and retire before it
     # acknowledges the batch. That leaves the current visible version and at
     # most one pending version per channel, including after a dropped result.
     slots = tuple(1 if c.producer is None else 4 if arm == "irq-ref-fixed" else 2 for c in channels)
-    schedule_checks = sum(int(c.producer is not None) + len(c.readers) for c in channels)
+    schedule_checks = sum(c.producer is not None for c in channels) + sum(copies)
+    schedule_checks += sum(rule.get("input_access") == "on_change" for rule in rules)
     irq_schedule_base = budget.base_ns + budget.schedule_check_ns * schedule_checks
     counts = []
     for publish, capture in rows.values():
@@ -181,10 +233,10 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES):
             row[i] += 1
         counts.append(row)
     if arm == "irq-budget":
-        refs = choose_references(channels, counts, budget, slots, pool_limit, irq_schedule_base)
+        refs = choose_references(channels, counts, budget, slots, pool_limit, irq_schedule_base, copies)
     else:
         refs = tuple(c.producer is None or arm in {"irq-ref-fixed", "irq-ref-live"} for c in channels)
-    payload = storage_bytes(channels, refs, slots)
+    payload = storage_bytes(channels, refs, slots, copies)
     if payload > pool_limit:
         raise ValueError(f"{arm}: {payload} payload bytes exceed pool limit {pool_limit}")
 
@@ -209,6 +261,8 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES):
                     read_versions=rules,
                     channels=[dict(name=c.name, bytes=c.size, storage="ref" if refs[i] else "copy",
                                    slots=slots[i] if refs[i] else 2, readers=len(c.readers),
-                                   snapshot_copies=0 if refs[i] else len(c.readers))
+                                   snapshot_copies=0 if refs[i] else copies[i])
                               for i, c in enumerate(channels)])
+    if optimize:
+        contract["version_reuse"] = analysis
     return tasks, channels, contract

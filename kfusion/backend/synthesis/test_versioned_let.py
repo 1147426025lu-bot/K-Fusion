@@ -1,5 +1,7 @@
 """Regressions for same-boundary versions and budget-driven code choices."""
 
+import json
+from pathlib import Path
 import unittest
 
 from .versioned_let import Budget, compile_plan
@@ -60,3 +62,53 @@ class VersionedLetTests(unittest.TestCase):
         self.plan["tasks"][1]["hold_us"] = 1000
         with self.assertRaisesRegex(ValueError, "retained views"):
             self.contract()
+
+    def test_waters_reuses_visible_data_and_preserves_publications(self):
+        plan = json.loads((Path(__file__).resolve().parents[2] /
+                           "examples/versioned_let/waters_chain.json").read_text())
+        normal = compile_plan(plan, "irq-copy", Budget(20000))[2]
+        optimized = compile_plan(plan, "irq-copy", Budget(20000), optimize=True)[2]
+        self.assertEqual(optimized["version_reuse"]["logical_reads"], 60)
+        self.assertEqual(optimized["version_reuse"]["emitted_captures"], 0)
+        self.assertEqual(optimized["payload_bytes"], normal["payload_bytes"] - 8200)
+        for old, new in zip(normal["boundaries"], optimized["boundaries"]):
+            self.assertEqual((old["phase"], old["publish"]), (new["phase"], new["publish"]))
+        self.assertEqual(sum(row["exchange_copy_bytes"] for row in optimized["boundaries"]), 82328)
+
+    def test_mixed_readers_preserve_late_commits_and_phase_wrap(self):
+        # First publish at tick 7. One aligned reader, one misaligned and one slow.
+        for index, period in enumerate((2, 7)):
+            name = f"extra_{index}"
+            self.plan["tasks"].append(dict(name=name, period_us=period*1000, let_us=1000, phase_us=1000))
+            self.plan["channels"][0]["readers"].append(name)
+            self.plan["channels"].append(dict(name=name, producer=name, readers=[], bytes=8))
+        tasks, _, result = compile_plan(self.plan, "irq-copy", Budget(20000), optimize=True)
+        self.assertEqual([r["input_access"] for r in result["read_versions"][:3]],
+                         ["visible", "on_change", "capture"])
+        self.assertEqual(result["channels"][0]["snapshot_copies"], 2)
+        period = result["hyperperiod_batches"]
+        captures = {b["phase"]: b["capture"] for b in result["boundaries"]}
+        visible = 0
+        expected = [0, 0, 0]
+        actual = [0, 0, 0]
+        for tick in range(period * 3):
+            if tick >= 7 and (tick - 7) % 5 == 0 and tick not in (7, 22, 27, 72):
+                visible = tick
+            for reader, task in enumerate(tasks[1:]):
+                if tick % task.period == task.phase:
+                    expected[reader] = visible
+                if reader == 0 or (0, reader) in captures.get(tick % period, []):
+                    actual[reader] = visible
+            self.assertEqual(actual, expected, tick)
+
+    def test_observable_inputs_remain_explicit(self):
+        for key, value in (("reuse", False), ("external", True), ("volatile", True), ("side_effects", True)):
+            with self.subTest(key=key):
+                raw = self.plan["channels"][0]
+                raw[key] = value
+                optimized = compile_plan(self.plan, "irq-copy", Budget(20000), optimize=True)[2]
+                self.assertEqual(optimized["read_versions"][0]["input_access"], "capture")
+                del raw[key]
+        self.plan["adapter"] = "rosace"
+        optimized = compile_plan(self.plan, "irq-budget", Budget(20000), optimize=True)[2]
+        self.assertEqual(optimized["version_reuse"]["eliminated_captures"], 0)

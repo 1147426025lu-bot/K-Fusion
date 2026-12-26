@@ -70,7 +70,8 @@ def channel_code(tasks, channels, contract):
         words = channel.size // 8
         ref = storage["storage"] == "ref"
         slots = storage["slots"]
-        bank.append(f"    __u64 data_{i}[{slots if ref else 2 + len(channel.readers)}][{words}];")
+        buffers = slots if ref else 2 + storage["snapshot_copies"]
+        bank.append(f"    __u64 data_{i}[{buffers}][{words}];")
         visible = f"s->live[{i}]" if ref else "0"
         pending = f"s->next[{i}]" if ref else "1"
         trace.extend((f"r->values[{2*i}]=b->data_{i}[{visible.replace('s->', 'b->')}][0];",
@@ -89,19 +90,34 @@ def channel_code(tasks, channels, contract):
                 pub.append(f"        memcpy(s->data_{i}[0], s->data_{i}[1], {channel.size});")
             pub.extend((f"        s->visible_generation[{i}]=s->pending_generation[{i}];", "    }"))
             outputs[channel.producer].append((i, setup, f"s->data_{i}[{pending}]", words))
-        for reader_slot, reader in enumerate(channel.readers):
+        reader_slot = 2
+        for reader in channel.readers:
             edge = next_reader
             next_reader += 1
             consumer = tasks[reader]
-            cap.append(f"    if (n % {consumer.period} == {consumer.phase}) {{")
-            if ref:
-                cap.append(f"        s->snapshot[{edge}]=s->live[{i}];")
+            rule = contract["read_versions"][edge]
+            access = rule.get("input_access", "capture")
+            if access == "visible":
+                where = visible
+                generation = f"visible_generation[{i}]"
             else:
-                cap.append(f"        memcpy(s->data_{i}[{2+reader_slot}], s->data_{i}[0], {channel.size});")
-            cap.extend((f"        s->input_generation[{edge}]=s->visible_generation[{i}];", "    }"))
-            where = f"s->snapshot[{edge}]" if ref else str(2 + reader_slot)
-            inputs[reader].append((i, f"s->data_{i}[{where}]", words, edge))
-            trace.append(f"r->values[{2*channel_count+edge}]=b->input_generation[{edge}];")
+                condition = f"n % {consumer.period} == {consumer.phase}"
+                if access == "on_change":
+                    period = rule["producer_stride"]
+                    offset = (-rule["first_commit"]) % period
+                    condition += f" && (n + {offset}) % {period} < {consumer.period}"
+                cap.append(f"    if ({condition}) {{")
+                generation = f"input_generation[{edge}]"
+                if ref:
+                    where = f"s->snapshot[{edge}]"
+                    cap.append(f"        {where}=s->live[{i}];")
+                else:
+                    where = str(reader_slot)
+                    reader_slot += 1
+                    cap.append(f"        memcpy(s->data_{i}[{where}], s->data_{i}[0], {channel.size});")
+                cap.extend((f"        s->{generation}=s->visible_generation[{i}];", "    }"))
+            inputs[reader].append((i, f"s->data_{i}[{where}]", words, generation))
+            trace.append(f"r->values[{2*channel_count+edge}]=b->{generation};")
     fields = bank + [f"    __u32 visible_generation[{channel_count}], pending_generation[{channel_count}];",
                      f"    __u32 input_generation[{max(1, next_reader)}];",
                      f"    __u8 live[{channel_count}], next[{channel_count}], snapshot[{max(1, next_reader)}];",
@@ -159,8 +175,8 @@ static void compute(struct bus *s, unsigned n, int ref, __u64 *finish)
     (void)ref;"""))
     for i, task in enumerate(tasks):
         code.append(f"    if (n % {task.period} == {task.phase}) {{")
-        for k, (_, data, words, edge) in enumerate(inputs[i]):
-            code.append(f"        __u64 input_{k}=read_payload(s, {data}, {words}, s->input_generation[{edge}]);")
+        for k, (_, data, words, generation) in enumerate(inputs[i]):
+            code.append(f"        __u64 input_{k}=read_payload(s, {data}, {words}, s->{generation});")
         if task.operation == "scan":
             code.append(f"        uint32_t value=(n-{task.phase})/{task.period}+1;")
             code.extend(f"        (void)input_{k};" for k in range(len(inputs[i])))
@@ -222,12 +238,12 @@ def rosace_graph(plan, source_root):
     return normalized, render
 
 
-def emit_versioned(plan, target, arm, budget, pool_limit, source_root):
+def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False):
     rosace = "rosace" in plan
     render_jobs = job_source
     if rosace:
         plan, render_jobs = rosace_graph(plan, source_root)
-    tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit)
+    tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit, optimize=optimize)
     _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
     mode = 1 if arm == "thread-copy" else 3
     batch = contract["batch_us"]

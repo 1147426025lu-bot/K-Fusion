@@ -15,6 +15,21 @@ python3 kfusion/scripts/kfusion.py compile-let \
 
 比较模式为 `thread-copy`、`irq-copy`、`irq-ref-fixed`、`irq-ref-live`、`irq-budget`。在 `irq-budget` 模式，20 µs 是基于部署配置的编译准入估计，有独立的结构工作量和现场回调耗时记录。硬中断复制对照采用固定复制路径，以便观测超过准入估计的负载。统计的 60 µs 读写观测窗与估计预算分别记录。
 
+## 复用同一版本的输入
+
+在 `compile-let` 后加 `--optimize` 可启用跨任务输入复用。例如：
+
+```bash
+python3 kfusion/scripts/kfusion.py compile-let kfusion/examples/versioned_let/waters_chain.json \
+  --arm irq-budget --optimize --out build/waters-reuse --emit-only
+```
+
+编译器逐个分析生产者和读者。若每个可能的发布点都恰好是该读者的释放点，计算函数可以直接读取当前可见缓冲区，省去单独的输入副本和版本号写入。若发布与释放错开，编译器只在两次读取之间可能出现发布时更新输入。首次发布前使用初始值，迟到时保留上一次成功发布的值。每个任务的计算、发布时刻和就绪检查均保留。
+
+优化适用于现有单计算线程、批次内归还、只读内部输入的算术与扫描任务。外部适配器沿用原有逻辑。通道可设置 `"reuse": false` 来保留逐次取样，标记 `external`、`volatile` 或 `side_effects` 的通道也保留逐次取样。具有硬件副作用的设备访问须由其专用后端处理。
+
+`versioned_contract.json` 的 `read_versions[].input_access` 标出直接读已发布版本（`visible`）、有可能更新时取样（`on_change`）或逐次取样（`capture`）。`version_reuse` 汇总一个超周期的逻辑读取次数和独立取样操作次数。该统计只计算边界交换，任务计算仍会读取数据。
+
 在已设置 CPU3 隔离、内核头和 `sudo -n` 的树莓派上，可编译并运行配对实验。每个目录需在首次运行前创建。
 
 ```bash
