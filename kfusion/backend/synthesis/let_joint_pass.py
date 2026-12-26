@@ -12,7 +12,7 @@ import tempfile
 import hashlib
 import json
 
-from .let_exchange import reusable, schedule, specialize
+from .let_exchange import reusable, schedule
 from .versioned_let import (
     ARMS, Budget, MAX_IRQ_COPY_BYTES, MAX_OP_BYTES, MAX_POOL_BYTES,
     checked_int, read_plan, choose_references, storage_bytes, materialize,
@@ -206,21 +206,40 @@ class LETJointPass:
                     search_complete=answer["search_complete"],
                     rejected=[answer.pop("rejection_example")] if "rejection_example" in answer else [])
         tasks, channels, c = compile_layout(physical, self.arm, b, self.pool_limit, True, False,
-                                            eager, observations, answer)
+                                            observations, answer)
         c["layout_search"] = info
         if layout:
             c["label_layout"] = layout
-            stats = c["version_reuse"]
-            stats["logical_reads"] = sum(graph.cycle // r["stride"] * len(layout[r["channel"]])
-                                         for r in c["read_versions"])
-            stats["eliminated_captures"] = stats["logical_reads"] - stats["emitted_captures"]
         if observations:
             c["feedback"] = self.feedback
             c["feedback_sha256"] = digest(self.feedback)
         return tasks, channels, c
 
 
-def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only, eager=(), observations=None,
+def expand_exchange(exchange, channels, cycle):
+    """Expand the LLVM-selected periodic actions for the measurement manifest."""
+    rules, program = exchange["rules"], exchange["program"]
+    rows = {}
+    for group in program["publish"]:
+        period = group["period"]
+        for tick in range(group["first"] % period, cycle, period):
+            rows.setdefault(tick, ([], []))[0].extend(group["channels"])
+    for group in program["capture"]:
+        period = group["period"]
+        for tick in range(group["phase"], cycle, period):
+            if "refresh_period" in group and (tick + group["offset"]) % group["refresh_period"] >= period:
+                continue
+            for edge in group["samples"]:
+                rule = rules[edge]
+                i = rule["channel"]
+                rows.setdefault(tick, ([], []))[1].append((i, channels[i].readers.index(rule["consumer"])))
+    for pubs, reads in rows.values():
+        pubs.sort()
+        reads.sort()
+    return rows, rules, program, exchange["stats"]
+
+
+def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only, observations=None,
                    answer=None):
     batch, cycle, tasks, channels = read_plan(plan)
     checked_int(pool_limit, 8, MAX_POOL_BYTES, "pool_limit")
@@ -230,10 +249,11 @@ def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only, eager=()
     if optimize and reuse_only:
         raise ValueError("choose either full optimization or reuse only")
     full = optimize and not plan.get("adapter")
-    rows, rules, program, analysis = schedule(tasks, channels, plan, cycle,
-                                              reuse=optimize or reuse_only, merge=full, eager=eager)
-    if full and all(reusable(plan, i) for i in range(len(channels))):
-        specialize(rows, rules, program, cycle)
+    if full:
+        rows, rules, program, analysis = expand_exchange(answer.pop("exchange"), channels, cycle)
+    else:
+        rows, rules, program, analysis = schedule(tasks, channels, plan, cycle,
+                                                  reuse=optimize or reuse_only)
     copies = [0] * len(channels)
     for edge, rule in enumerate(rules):
         if rule.get("sample_owner") == edge:
@@ -270,12 +290,7 @@ def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only, eager=()
         refs = answer.pop("refs")
         groups = answer.pop("groups")
         exact = answer["allocation_exact"]
-        # Cross-check the native version analysis against the emitter's
-        # independent periodic schedule before accepting the transformed IR.
-        bindings = [[{"visible":0,"capture":1,"on_change":2}[r["input_access"]],
-                     r.get("sample_owner",-1),r.get("retained",False)] for r in rules]
-        if (answer.pop("bindings") != bindings or len(refs) != len(channels)
-                or answer.pop("checks") != schedule_checks):
+        if len(refs) != len(channels) or answer.pop("checks") != schedule_checks:
             raise ValueError("LLVM version bindings and emitted schedule disagree")
         selection = answer
         selection["tie_break_complete"] = selection["search_complete"]

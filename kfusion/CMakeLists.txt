@@ -6,6 +6,17 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
 # 寻找 LLVM 和 Clang 依赖
 find_package(LLVM REQUIRED CONFIG)
+option(KF_LET_PASS_ONLY "Build the LET optimization plugin without Clang tooling" OFF)
+add_library(KFusionLETJointPass MODULE backend/pass/KFusionLETJointPass.cpp)
+target_include_directories(KFusionLETJointPass SYSTEM PRIVATE ${LLVM_INCLUDE_DIRS})
+target_compile_options(KFusionLETJointPass PRIVATE -fno-rtti)
+set_target_properties(KFusionLETJointPass PROPERTIES PREFIX "" POSITION_INDEPENDENT_CODE ON)
+if(TARGET LLVM)
+    target_link_libraries(KFusionLETJointPass PRIVATE LLVM)
+endif()
+if(KF_LET_PASS_ONLY)
+    return()
+endif()
 find_package(Clang REQUIRED CONFIG)
 
 include_directories(${LLVM_INCLUDE_DIRS} ${CLANG_INCLUDE_DIRS})

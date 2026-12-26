@@ -82,10 +82,10 @@ def _observe(stats, ns, limit=None):
         stats["max_excess_ns"] = max(stats.get("max_excess_ns", 0), ns - limit)
 
 
-def _replay(path, build, cycles, packed):
+def _replay(path, build, cycles, packed, *, timing=None):
     peaks = []
     if not packed:
-        row, _ = replay(path, build, cycles, peaks=peaks)
+        row, _ = replay(path, build, cycles, peaks=peaks, timing=timing)
         return row, (path / "trace.bin").read_bytes(), peaks
     hashes = _hashes(path / "sha256.txt")
     with tempfile.TemporaryDirectory() as tmp:
@@ -100,7 +100,7 @@ def _replay(path, build, cycles, packed):
                 (dest / name).write_bytes(raw)
         for name in ("pre.txt", "post.txt", "runner.exit", "start.txt", "end.txt", "pressure.log"):
             (dest / name).write_bytes((path / name).read_bytes())
-        row, _ = replay(dest, build, cycles, peaks=peaks)
+        row, _ = replay(dest, build, cycles, peaks=peaks, timing=timing)
         with (path / "per_trial.csv").open(newline="") as stream:
             saved, = csv.DictReader(stream)
         for key in ("workload", "round", "arm", "records", "data_sha256", "read_max_us", "write_max_us",

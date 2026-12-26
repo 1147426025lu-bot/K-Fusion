@@ -243,6 +243,126 @@ json::Array groups(const Groups &v) {
   return a;
 }
 
+// Materialize the winning clocks once. The code emitter consumes these
+// bindings directly, including the decision whether to specialize a switch.
+json::Object lower(const Input &p, const std::vector<Channel> &channels,
+                   const Schedule &s, const Groups &layout) {
+  struct Clock {
+    int first, period, refresh=0, offset=0;
+    IDs actions;
+  };
+  std::vector<Clock> pub,cap;
+  std::map<std::tuple<int,int,int>,int> writeGuards;
+  std::map<std::pair<int,IDs>,int> readGuards;
+  std::map<std::pair<int,int>,IDs> jobs;
+  json::Array rules;
+  int segment=0,edge=0;
+  Time logical=0,visible=0,merged=0,refreshes=0;
+  bool internal=true;
+  for (int i=0;i<int(channels.size());++i) {
+    auto &c=channels[i];
+    if (!c.reusable) {++segment;internal=false;}
+    int first=0,period=0;
+    if (c.writer>=0) {
+      Task t=p.tasks[c.writer];
+      first=t.phase+t.let; period=t.period;
+      int g=c.reusable?writeGuards.emplace(std::make_tuple(segment,first,period),pub.size()).first->second
+                      :int(pub.size());
+      if (g==int(pub.size())) pub.push_back({first,period});
+      pub[g].actions.push_back(i);
+      // A job publishes a single ready timestamp. Group only within a
+      // segment and producer, never across an observable operation.
+      if (p.pack && c.reusable) jobs[{segment,c.writer}].push_back(i);
+    }
+    for (int reader:c.readers) {
+      Task t=p.tasks[reader];
+      int e=edge++;
+      auto r=s.rules[e];
+      logical+=layout[i].size()*(p.cycle/t.period);
+      json::Object record{{"channel",i},{"consumer",reader},{"first_release",t.phase},
+                          {"stride",t.period},{"input_access",r.kind==0?"visible":r.kind==1?"capture":"on_change"}};
+      if (period) {
+        record["first_commit"]=first;
+        record["producer_stride"]=period;
+      } else {
+        record["first_commit"]=nullptr;
+        record["producer_stride"]=nullptr;
+      }
+      if (!r.kind) ++visible;
+      else {
+        record["sample_owner"]=r.owner;
+        if (r.owner==e) record["retained"]=r.retained;
+        IDs ticks;
+        for (int k=t.phase;k<p.cycle;k+=t.period)
+          if (r.kind!=2 || (k+2*p.cycle-first)%period<t.period) ticks.push_back(k);
+        if (r.kind==2) refreshes+=ticks.size();
+        if (r.owner!=e) merged+=ticks.size();
+        else {
+          int g=c.reusable?readGuards.emplace(std::make_pair(segment,ticks),cap.size()).first->second
+                          :int(cap.size());
+          if (g==int(cap.size())) {
+            Clock clock{t.phase,t.period};
+            if (r.kind==2) {
+              int step=p.cycle/int(ticks.size());
+              bool regular=p.cycle%ticks.size()==0 && ticks.front()<step;
+              for (int j=1;j<int(ticks.size());++j) regular &= ticks[j]-ticks[j-1]==step;
+              if (regular) {clock.first=ticks.front();clock.period=step;}
+              else {clock.refresh=period;clock.offset=(2*p.cycle-first)%period;}
+            }
+            cap.push_back(clock);
+          }
+          cap[g].actions.push_back(e);
+        }
+      }
+      rules.push_back(std::move(record));
+    }
+  }
+
+  json::Object program;
+  auto emit=[&](const std::vector<Clock> &clocks,bool publish) {
+    json::Array guards;
+    std::vector<IDs> actions(p.cycle);
+    size_t size=0;
+    for (auto &clock:clocks) {
+      json::Object g{{"period",clock.period}};
+      g[publish?"first":"phase"]=clock.first;
+      g[publish?"channels":"samples"]=ids(clock.actions);
+      if (clock.refresh) {
+        g["refresh_period"]=clock.refresh;g["offset"]=clock.offset;
+      }
+      guards.push_back(std::move(g));
+      size+=clock.actions.size();
+      for (int k=clock.first%clock.period;k<p.cycle;k+=clock.period) {
+        if (clock.refresh && (k+clock.offset)%clock.refresh>=clock.period) continue;
+        actions[k].insert(actions[k].end(),clock.actions.begin(),clock.actions.end());
+      }
+    }
+    program[publish?"publish":"capture"]=std::move(guards);
+    if (!internal || clocks.size()<3 || p.cycle>128) return;
+    std::map<IDs,IDs> classes;
+    for (int k=0;k<p.cycle;++k) if (!actions[k].empty()) classes[actions[k]].push_back(k);
+    json::Array cases;
+    size_t expanded=0;
+    for (auto &entry:classes) {
+      expanded+=entry.first.size();
+      cases.push_back(json::Object{{"phases",ids(entry.second)},{"actions",ids(entry.first)}});
+    }
+    if (expanded<=2*size) program[publish?"publish_cases":"capture_cases"]=std::move(cases);
+  };
+  emit(pub,true); emit(cap,false);
+  json::Array shared;
+  for (auto &job:jobs)
+    if (job.second.size()>1) shared.push_back(ids(job.second));
+  if (!shared.empty()) program["job_guards"]=std::move(shared);
+  // Keep timestamps, completion markers and metadata ahead of cold payload.
+  program["metadata_first"]=internal;
+  json::Object stats{{"logical_reads",logical},{"emitted_captures",s.captures},
+                     {"eliminated_captures",logical-s.captures},{"periodic_refreshes",refreshes},
+                     {"shared_inputs",visible},{"merged_captures",merged}};
+  return json::Object{{"program",std::move(program)},{"rules",std::move(rules)},{"stats",std::move(stats)}};
+}
+
+
 // Worst normalized completion offset first. Predicted task-wise peak-to-peak
 // variation breaks ties. All products are formed only after window admission.
 using Rank=std::tuple<Time,Time,Time,int,Time,int,int>;
@@ -325,7 +445,7 @@ struct Solver {
       for (auto &m:marks) {w=std::max(w,m.w); r=std::max(r,m.r);}
       return Range{w,r};
     };
-    auto lower=peaks();
+    auto bounds=peaks();
     auto spread=[&](bool read) {
       Time worst=0;
       if (p.model!=2) return worst;
@@ -370,19 +490,17 @@ struct Solver {
         Rank score{objective,std::max(sw,sr),w+r,-copied,minimum+a.extra,n,s.captures};
         if (found && score>=best) return;
         found=true; best=score;
-        json::Array choices, bindings;
+        json::Array choices;
         IDs forced;
         for (int i=0;i<n;++i) {
           choices.push_back(bool(refs[i]));
           if (eager[i]) forced.push_back(i);
         }
-        for (auto &rule:s.rules)
-          bindings.push_back(json::Array{rule.kind,rule.owner,rule.retained});
         result=json::Object{
           {"partition",groups(layout)},{"eager",ids(forced)},{"refs",std::move(choices)},
-          {"bindings",std::move(bindings)},{"groups",groups(a.shared)},{"allocation_exact",a.exact},
+          {"exchange",lower(p,channels,s,layout)},{"groups",groups(a.shared)},{"allocation_exact",a.exact},
           {"payload_bytes",minimum+a.extra},{"estimated_write_ns",w},{"estimated_read_ns",r},
-          {"peak_lower_bound_ns",lower.second},{"write_lower_bound_ns",lower.first},
+          {"peak_lower_bound_ns",bounds.second},{"write_lower_bound_ns",bounds.first},
           {"write_spread_ns",sw},{"read_spread_ns",sr},{"direct_copy_channels",copied},
           {"write_margin_ns",p.writeLimit-w},{"read_margin_ns",p.readLimit-r},
           {"checks",s.checks},{"work_units",p.workLimit-left}};

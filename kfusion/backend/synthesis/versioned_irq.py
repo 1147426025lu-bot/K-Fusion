@@ -162,14 +162,23 @@ def channel_code(tasks, channels, contract):
     # Restore original argument order even if packed labels were not adjacent.
     for args in inputs:
         args.sort(key=lambda item: item[0])
+    for job in program.get("job_guards", ()):
+        # The worker writes a common generation and ready time for all
+        # outputs of a job. Only the pass may identify such publications.
+        leader = job[0]
+        body = [line for i in job for line in writes[i][2:-1]]
+        writes[leader] = writes[leader][:2] + body + ["}"]
+        for i in job[1:]:
+            writes[i] = []
     pub = dispatch(contract, "publish", writes)
     cap = dispatch(contract, "capture", reads)
-    fields = bank + [f"    __u32 visible_generation[{channel_count}], pending_generation[{channel_count}];",
+    meta = [f"    __u32 visible_generation[{channel_count}], pending_generation[{channel_count}];",
                      f"    __u32 input_generation[{metadata}];",
                      f"    __u8 live[{channel_count}], next[{channel_count}], snapshot[{metadata}];",
-                     f"    __u64 ready_ns[{channel_count}];",
-                     "    __u32 done, corrupt;",
-                     "    __u64 deadline, start, write_end, read_end, entered, callback_ns;"]
+                     f"    __u64 ready_ns[{channel_count}];"]
+    timing = ["    __u32 done, corrupt;",
+              "    __u64 deadline, start, write_end, read_end, entered, callback_ns;"]
+    fields = timing + meta + bank if program.get("metadata_first") else bank + meta + timing
     layout = "struct bus {\n" + "\n".join(fields) + "\n};\n"
     exchange = ["#include <linux/types.h>", "#ifdef __KERNEL__", "#include <linux/string.h>",
                 "#else", "#include <string.h>", "#endif", layout,

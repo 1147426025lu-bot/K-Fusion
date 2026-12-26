@@ -25,6 +25,21 @@ def optimize(plan, **kw):
 
 
 class JointPassTests(unittest.TestCase):
+    def test_common_job_guard_requires_a_shared_publication_contract(self):
+        plan = example(2)
+        plan["channels"][1]["readers"] = []
+        t,c,result = compile_plan(plan, "irq-budget", Budget(20000), optimize=True)
+        self.assertEqual(result["exchange_program"]["job_guards"], [[0,1]])
+        self.assertEqual(result["layout_search"]["compiler_pass"], "kf-let-joint")
+        code = "\n".join(channel_code(t,c,result)[1])
+        self.assertEqual(code.count("<= s->deadline"), 1)
+        self.assertIn("s->visible_generation[1]", code)
+        plan["channels"][1]["volatile"] = True
+        self.assertNotIn("job_guards", optimize(plan)["exchange_program"])
+        plan["channels"][1].pop("volatile")
+        plan["publication_unit"] = "channel"
+        self.assertNotIn("job_guards", optimize(plan)["exchange_program"])
+
     def test_partial_packing_wins_and_preserves_input(self):
         plan = example(3)
         plan["io_profile"] = dict(source="fixture", entry_reserve_ns=0,
