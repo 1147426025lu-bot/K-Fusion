@@ -211,3 +211,101 @@ def build_feedback(root: Path, workload: str, train_rounds: list[int], holdout_r
                       stage_samples=sum(x["samples"] for x in stage_checks.values()),
                       stage_exceedances=sum(x["exceedances"] for x in stage_checks.values()))
     return feedback, validation
+
+
+def replay_joint(root, out):
+    """Replay a complete matrix. Keep the maximizing sample and each logical event stream."""
+    import heapq
+    import math
+    from collections import defaultdict
+    if __package__:
+        from .analyze_versioned_ablation import aggregate, write_csv
+    else:
+        from analyze_versioned_ablation import aggregate, write_csv
+    def mean_worst(v,count):
+        return round(sum(heapq.nlargest(count,v))/(1000*count),6)
+
+    with (root / "matrix.tsv").open(newline="") as f:
+        matrix = list(csv.DictReader(f, delimiter="\t"))
+    rows, tasks, events, peaks, raw_manifest = [], [], [], [], []
+    expected = set()
+    signals = defaultdict(set)
+    plans = defaultdict(set)
+    groups = defaultdict(list)
+    for order, item in enumerate(matrix, 1):
+        name, rnd, arm = item["case"], int(item["round"]), item["arm"]
+        require(all(s and s not in (".","..") and Path(s).name == s for s in (name,arm)), "invalid trial name")
+        key = (name,rnd,arm)
+        require(key not in expected and rnd > 0, "duplicate or invalid trial")
+        expected.add(key)
+        trial = root / "formal" / f"r{rnd}" / name / arm
+        build = root / "build" / name / arm
+        info = read_json(build / "measurement.json")
+        contract = read_json(build / "versioned_contract.json")
+        require(info["mode"] == 3 and contract["arm"] == "irq-budget", "mixed experiment modes")
+        for filename, hashes in ((trial,"sha256.txt"),(build,"experiment-build.sha256")):
+            checked = _hashes(filename / hashes)
+            for file,digest in checked.items():
+                require(Path(file).name == file and _digest((filename / file).read_bytes()) == digest,
+                        f"{filename}: checksum for {file}")
+                raw_manifest.append(f"{digest}  {(filename/file).relative_to(root).as_posix()}")
+        with (trial / "per_trial.csv").open(newline="") as f:
+            saved, = csv.DictReader(f)
+        seconds = int(saved["seconds_configured"])
+        cycles, remainder = divmod(seconds*10**9, info["target"]["batch_ns"])
+        require(not remainder and cycles % contract["hyperperiod_batches"] == 0, "partial hyperperiod")
+        plans[name].add((_digest((build/"plan.json").read_bytes()), seconds, contract["budget"]["limit_ns"]))
+        row, raw, samples = _replay(trial,build,cycles,True,timing=events)
+        require(row["completed"] and row["pressure_command_pct"] > 0 and row["probe_samples"] > 0,
+                f"{trial}: incomplete trace")
+        signals[name].add(row["data_sha256"])
+        with (trial/"trace.bin.tasks.csv").open(newline="") as f:
+            tasks.extend(dict(workload=name,round=rnd,arm=arm,**t) for t in csv.DictReader(f))
+        peaks.extend(samples)
+        trace = struct.Struct(info["trace"]["format"])
+        values = [r[:7] for r in trace.iter_unpack(raw)]
+        reads = [r[4]-r[0] for r in values[:-1]]
+        writes = [r[3]-r[0] for r in values[1:]]
+        callbacks = [r[6] for r in values]
+        tail = math.ceil(len(reads)/1000)
+        row.update(order=order,seconds=seconds,tail_samples=tail,
+                   read_tail_mean_us=mean_worst(reads,tail),write_tail_mean_us=mean_worst(writes,tail),
+                   entry_max_us=max(r[1]-r[0] for r in values)/1000,
+                   exchange_max_us=max(r[4]-r[2] for r in values[:-1])/1000,
+                   irq_to_read_max_us=max(r[4]-r[1] for r in values[:-1])/1000,
+                   irq_mean_us=round(sum(callbacks)/len(callbacks)/1000,6),
+                   runner_cpu_pct=float(saved["runner_cpu_utilization_pct"]))
+        rows.append(row)
+        groups[name,arm].append((row,reads,writes,callbacks))
+    require(rows and all(len(v)==1 for v in plans.values()), "plans, durations or budgets differ")
+    require({f.relative_to(root/"formal").as_posix() for f in (root/"formal").glob("r*/*/*/runner.exit")}
+            == {f"r{r}/{name}/{arm}/runner.exit" for name,r,arm in expected}, "matrix does not cover every trial")
+    across = list(aggregate(rows))
+    for result in across:
+        name,arm = result["workload"],result["arm"]
+        runs = groups[name,arm]
+        require({r[0]["round"] for r in runs} == {r[0]["round"] for r in groups[name,"baseline"]},
+                f"{name}: missing paired trials")
+        _,reads,writes,callbacks = [list(x) for x in zip(*runs)]
+        reads,writes,callbacks = (sum(seq,[]) for seq in (reads,writes,callbacks))
+        tail = math.ceil(len(reads)/1000)
+        result.update(tail_samples=tail,read_tail_mean_us=mean_worst(reads,tail),write_tail_mean_us=mean_worst(writes,tail),
+                      irq_mean_us=round(sum(callbacks)/len(callbacks)/1000,6),
+                      runner_cpu_pct=round(sum(x[0]["runner_cpu_pct"] for x in runs)/len(runs),6),
+                      matching_outputs=len(signals[name])==1)
+        for field in ("entry_max_us","irq_to_read_max_us","exchange_max_us"):
+            result[field] = max(x[0][field] for x in runs)
+        for direction in ("read","write"):
+            by_task = defaultdict(list)
+            for e in events:
+                if (e["workload"],e["arm"],e["direction"]) == (name,arm,direction) and e["samples"]:
+                    by_task[e["task"]].append(e)
+            result[direction+"_task_spread_us"] = max(
+                (max(e["max_offset_ns"] for e in group)-min(e["min_offset_ns"] for e in group)
+                 for group in by_task.values()),default=0)/1000
+    out.mkdir(parents=True,exist_ok=False)
+    for file,values in (("per_trial",rows),("across_rounds",across),("by_task",tasks),
+                        ("event_timing",events),("peak_breakdown",peaks)):
+        write_csv(out/(file+".csv"),values)
+    (out/"raw.sha256").write_text("\n".join(sorted(set(raw_manifest)))+"\n")
+    print(f"{len(rows)} trials replayed in {out}")

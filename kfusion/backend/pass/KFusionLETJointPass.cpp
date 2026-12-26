@@ -365,10 +365,11 @@ json::Object lower(const Input &p, const std::vector<Channel> &channels,
 
 // Worst normalized completion offset first. Predicted task-wise peak-to-peak
 // variation breaks ties. All products are formed only after window admission.
-using Rank=std::tuple<Time,Time,Time,int,Time,int,int>;
+using Rank=std::tuple<Time,Time,Time,Time,int,Time,int,int>;
 struct Solver {
   const Input &p;
   int tried=0, feasible=0;
+  Time workUnits=0;
   bool complete=true, found=false;
   Rank best;
   json::Object result;
@@ -480,14 +481,22 @@ struct Solver {
       if (p.arm==ThreadCopy) w=r=0;
       Time objective=p.arm==Budget ? std::max(w*p.readLimit,r*p.writeLimit) : std::max(w,r);
       int maxCopies=copied+int(variables.size()-depth);
-      if (accepted && found && Rank{objective,0,w+r,-maxCopies,minimum,n,s.captures}>=best) return;
+      if (accepted && found && Rank{objective,0,w+r,0,-maxCopies,minimum,n,s.captures}>=best) return;
       if (depth==variables.size()) {
         auto a=allocate(p,channels,s,refs);
         complete &= a.exact;
         if (minimum+a.extra>p.pool) {why="snapshot payload exceeds pool limit"; return;}
         accepted=true;
         Time sw=spread(false), sr=spread(true);
-        Rank score{objective,std::max(sw,sr),w+r,-copied,minimum+a.extra,n,s.captures};
+        // Entry peaks can migrate between phases. If the observed envelope
+        // ties, minimize the maximum exchange time under arbitrary alignment
+        // of that delay before preferring a copy. The two extrema are not
+        // reported as a single observation.
+        Time residual=0;
+        if (p.model==2)
+          for (int k=0;k<p.cycle;++k)
+            residual=std::max(residual,marks[k].r-p.entry[k].second);
+        Rank score{objective,std::max(sw,sr),w+r,residual,-copied,minimum+a.extra,n,s.captures};
         if (found && score>=best) return;
         found=true; best=score;
         json::Array choices;
@@ -503,12 +512,13 @@ struct Solver {
           {"peak_lower_bound_ns",bounds.second},{"write_lower_bound_ns",bounds.first},
           {"write_spread_ns",sw},{"read_spread_ns",sr},{"direct_copy_channels",copied},
           {"write_margin_ns",p.writeLimit-w},{"read_margin_ns",p.readLimit-r},
-          {"checks",s.checks},{"work_units",p.workLimit-left}};
+          {"checks",s.checks}};
+        if (p.model==2) result["max_exchange_ns"]=residual;
         return;
       }
       int i=variables[depth];
       for (bool ref:{true,false}) {
-        left-=1+deltas[i][ref].size();
+        left-=1+Time(deltas[i][ref].size());
         if (left<0) {complete=false;return;}
         refs[i]=ref;
         if (change(i,ref,1)) search(depth+1,copied+!ref);
@@ -522,6 +532,7 @@ struct Solver {
       for (int i:variables) change(i,true,-1);
     }
     search(0,0);
+    workUnits+=p.workLimit-std::max<Time>(left,0);
     if (accepted) ++feasible;
     else if (why.empty()) why="no channel assignment meets both estimated read/write windows and resource limits";
   }
@@ -594,6 +605,7 @@ struct Solver {
     if (!found) result["error"]=(complete?"":"search incomplete: ")+why;
     result["search_complete"]=complete;
     result["evaluated"]=tried;
+    result["work_units"]=workUnits;
     result["feasible"]=feasible;
     if (!why.empty()) result["rejection_example"]=why;
     return std::move(result);

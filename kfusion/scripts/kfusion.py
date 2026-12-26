@@ -318,6 +318,9 @@ def main():
             sub.add_argument("--expect",type=Path)
     from backend.synthesis.versioned_let import ARMS, MAX_POOL_BYTES
 
+    replay_joint_cmd = commands.add_parser("replay-joint", help="verify a compressed joint-pass experiment matrix")
+    replay_joint_cmd.add_argument("--data", type=Path, required=True)
+    replay_joint_cmd.add_argument("--out", type=Path, required=True)
     calibration = commands.add_parser("calibrate-let", help="estimate LET stage ranges from disjoint trace rounds")
     calibration.add_argument("plan", type=Path)
     calibration.add_argument("--workload", help="workload directory name, defaults to the plan stem")
@@ -342,6 +345,10 @@ def main():
                               help="reuse unchanged inputs only, preserving the original storage policy")
     args=parser.parse_args()
     try:
+        if args.command == "replay-joint":
+            from let_feedback import replay_joint
+            replay_joint(args.data, args.out)
+            return
         if args.command == "calibrate-let":
             calibrate_let(args)
             return

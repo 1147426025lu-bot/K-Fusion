@@ -118,6 +118,19 @@ class JointPassTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             compile_plan(plan, "irq-copy", Budget(20000), optimize=True, feedback=feedback_for(plan))
 
+    def test_peak_entry_in_a_different_phase_does_not_mask_costly_copy(self):
+        plan = example()
+        plan["tasks"][0].update(period_us=2000, let_us=2000)
+        data = feedback_for(plan)
+        data["phase_begin_ns"].append(dict(min=100,max=10000,samples=5))
+        # Single job phase so both policies have equal task spread as well.
+        data["stages"][0].update(min_ns=100,max_ns=220)
+        data["stages"][1].update(min_ns=20,max_ns=140)
+        result = optimize(plan,feedback=data)
+        self.assertEqual(result["channels"][0]["storage"],"ref")
+        self.assertEqual(result["selection"]["max_exchange_ns"],140)
+        self.assertEqual(result["max_estimated_read_ns"],10048)
+
     def test_truncated_search_does_not_claim_optimality(self):
         plan = example()
         result = LETJointPass("irq-budget", Budget(20000), work_limit=0).run(LETGraph.parse(plan))[2]
