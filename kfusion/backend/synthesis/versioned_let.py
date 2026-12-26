@@ -136,7 +136,13 @@ def choose_references(channels, counts, budget, slots, pool_limit, base_ns):
         return [start + sum(a * b for a, b in zip(row, extra)) for start, row in zip(base, counts)]
 
     def feasible(selection):
-        return storage_bytes(channels, selection, slots) <= pool_limit and max(load(selection)) <= budget.limit_ns
+        # Count every publication and capture separately at each boundary,
+        # just as compile_plan's final hard-IRQ validation does.
+        copied_bytes = [c.size if not ref else 0 for c, ref in zip(channels, selection)]
+        return (storage_bytes(channels, selection, slots) <= pool_limit
+                and all(sum(n * size for n, size in zip(row, copied_bytes)) <= MAX_IRQ_COPY_BYTES
+                        for row in counts)
+                and max(load(selection)) <= budget.limit_ns)
 
     # The tie-break prefers smaller memory, then lower estimated peak.
     def score(selection):

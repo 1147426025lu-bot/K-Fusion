@@ -2,7 +2,7 @@
 
 import unittest
 
-from .versioned_let import Budget, compile_plan
+from .versioned_let import Budget, MAX_IRQ_COPY_BYTES, compile_plan
 
 
 class VersionedLetTests(unittest.TestCase):
@@ -60,3 +60,44 @@ class VersionedLetTests(unittest.TestCase):
         self.plan["tasks"][1]["hold_us"] = 1000
         with self.assertRaisesRegex(ValueError, "retained views"):
             self.contract()
+
+    def test_budget_includes_boundary_copy_cap_in_both_search_paths(self):
+        # Each self-feedback channel contributes two 16 KiB copies at the
+        # common boundary: one publication and one capture. A generous
+        # time budget permits all copies, but the independent byte cap does not.
+        for count in (4, 10):
+            with self.subTest(channels=count):
+                plan = {
+                    "batch_us": 2000,
+                    "tasks": [dict(name="job", period_us=2000, let_us=2000)],
+                    "channels": [
+                        dict(name=f"data_{i}", producer="job", readers=["job"], bytes=16384)
+                        for i in range(count)
+                    ],
+                }
+                budget = Budget(300_000 if count == 4 else 1_000_000)
+                contract = compile_plan(plan, "irq-budget", budget)[2]
+                self.assertEqual(sum(c["storage"] == "copy" for c in contract["channels"]), 2)
+                self.assertEqual(contract["boundaries"][0]["exchange_copy_bytes"], MAX_IRQ_COPY_BYTES)
+                self.assertLessEqual(contract["max_estimated_irq_ns"], budget.limit_ns)
+                with self.assertRaisesRegex(ValueError, "hard IRQ copy limit"):
+                    compile_plan(plan, "irq-copy", budget)
+                thread = compile_plan(plan, "thread-copy", budget)[2]
+                self.assertGreater(thread["boundaries"][0]["exchange_copy_bytes"], MAX_IRQ_COPY_BYTES)
+
+    def test_copy_cap_applies_to_each_boundary_not_the_whole_hyperperiod(self):
+        plan = {
+            "batch_us": 2000,
+            "tasks": [
+                dict(name="first", period_us=4000, let_us=4000),
+                dict(name="second", period_us=4000, phase_us=2000, let_us=4000),
+            ],
+            "channels": [
+                dict(name=f"{name}_{i}", producer=name, readers=[name], bytes=16384)
+                for name in ("first", "second") for i in range(2)
+            ],
+        }
+        contract = compile_plan(plan, "irq-budget", Budget(300_000))[2]
+        self.assertTrue(all(c["storage"] == "copy" for c in contract["channels"]))
+        self.assertEqual([b["exchange_copy_bytes"] for b in contract["boundaries"]],
+                         [MAX_IRQ_COPY_BYTES, MAX_IRQ_COPY_BYTES])
