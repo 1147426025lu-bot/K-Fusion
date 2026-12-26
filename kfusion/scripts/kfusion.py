@@ -268,8 +268,11 @@ def main():
     versioned.add_argument("--budget-ns", type=int, default=20_000)
     versioned.add_argument("--pool-bytes", type=int, default=MAX_POOL_BYTES)
     versioned.add_argument("--emit-only", action="store_true")
-    versioned.add_argument("--optimize", action="store_true",
-                           help="reuse unchanged internal LET inputs on the single worker")
+    optimization = versioned.add_mutually_exclusive_group()
+    optimization.add_argument("--optimize", action="store_true",
+                              help="reuse inputs and buffers, minimize estimated peak in irq-budget")
+    optimization.add_argument("--reuse-only", action="store_true",
+                              help="reuse unchanged inputs only, preserving the original storage policy")
     args=parser.parse_args()
     try:
         if args.command == "compile-let":
@@ -278,7 +281,7 @@ def main():
             plan = json.loads(args.plan.read_text(encoding="utf-8"))
             output = args.out.resolve()
             emit_versioned(plan, output, args.arm, Budget(args.budget_ns), args.pool_bytes,
-                           args.plan.resolve().parent, optimize=args.optimize)
+                           args.plan.resolve().parent, optimize=args.optimize, reuse_only=args.reuse_only)
             dump(output / "source.json", source_version())
             if not args.emit_only:
                 subprocess.run(["make", "-s", "-C", str(output)], check=True)

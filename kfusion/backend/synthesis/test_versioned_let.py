@@ -5,6 +5,7 @@ from pathlib import Path
 import unittest
 
 from .versioned_let import Budget, compile_plan
+from .versioned_irq import channel_code
 
 
 class VersionedLetTests(unittest.TestCase):
@@ -112,3 +113,71 @@ class VersionedLetTests(unittest.TestCase):
         self.plan["adapter"] = "rosace"
         optimized = compile_plan(self.plan, "irq-budget", Budget(20000), optimize=True)[2]
         self.assertEqual(optimized["version_reuse"]["eliminated_captures"], 0)
+        self.assertNotIn("selection", optimized)
+
+    def staggered(self):
+        return dict(batch_us=1000, tasks=[
+            dict(name="A", period_us=2000, let_us=2000),
+            dict(name="B", period_us=4000, let_us=3000),
+            dict(name="C", period_us=4000, phase_us=2000, let_us=1000),
+            dict(name="D", period_us=4000, let_us=3000),
+        ], channels=[
+            dict(name="a", producer="A", readers=["B", "C"], bytes=16),
+            dict(name="b", producer="B", readers=[], bytes=8),
+            dict(name="c", producer="C", readers=[], bytes=8),
+            dict(name="d", producer="D", readers=[], bytes=8),
+        ])
+
+    def test_coloring_is_in_the_emitted_code_and_fits_exact_pool(self):
+        plan = self.staggered()
+        with self.assertRaisesRegex(ValueError, "pool limit"):
+            compile_plan(plan, "irq-copy", Budget(20000), 96, reuse_only=True)
+        tasks, channels, result = compile_plan(plan, "irq-copy", Budget(20000), 96, optimize=True)
+        self.assertEqual(result["payload_bytes"], 96)
+        self.assertEqual(result["snapshot_allocation"]["saved_bytes"], 16)
+        layout, exchange, _, inputs, _ = channel_code(tasks, channels, result)
+        self.assertIn("__u64 shared_0[2];", layout)
+        self.assertIn("__u64 data_0[2][2];", layout)
+        self.assertEqual(sum("memcpy(s->shared_0," in line for line in exchange), 2)
+        self.assertEqual(inputs[1][0][1], inputs[2][0][1])
+        self.assertNotEqual(inputs[1][0][3], inputs[2][0][3])
+
+    def test_collisions_across_periods_and_protected_edges_keep_separate_storage(self):
+        plan = self.staggered()
+        plan["tasks"][2]["period_us"] = 6000  # C and B both release at tick 8.
+        for external in (False, True):
+            if external:
+                plan["tasks"][2]["period_us"] = 4000
+                plan["channels"][0]["external"] = True
+            result = compile_plan(plan, "irq-copy", Budget(20000), optimize=True)[2]
+            self.assertEqual(result["snapshot_allocation"]["shared_buffers"], [])
+            self.assertEqual(result["payload_bytes"], 112)
+
+    def test_global_peak_and_memory_tie_break(self):
+        plan = self.staggered()
+        for pool, expected in ((96, "copy"), (95, "ref")):
+            result = compile_plan(plan, "irq-budget", Budget(20000), pool, optimize=True)[2]
+            self.assertEqual([c["storage"] for c in result["channels"]], [expected, "ref", "ref", "ref"])
+            self.assertEqual(result["max_estimated_irq_ns"], result["selection"]["peak_lower_bound_ns"])
+            self.assertTrue(result["selection"]["tie_break_complete"])
+            self.assertEqual(result["payload_bytes"], 96 if expected == "copy" else 80)
+
+    def test_shared_input_across_channels(self):
+        plan = self.staggered()
+        plan["channels"][0]["readers"] = ["B"]
+        plan["channels"].append(dict(name="second", producer="A", readers=["C"], bytes=16))
+        result = compile_plan(plan, "irq-copy", Budget(20000), optimize=True)[2]
+        self.assertEqual(result["snapshot_allocation"]["shared_buffers"], [dict(bytes=16, edges=[0, 1])])
+        self.assertEqual(result["payload_bytes"], 128)
+
+    def test_waters_reuse_only_reproduces_previous_policy(self):
+        plan = json.loads((Path(__file__).resolve().parents[2] /
+                           "examples/versioned_let/waters_chain.json").read_text())
+        before = compile_plan(plan, "irq-budget", Budget(20000), reuse_only=True)[2]
+        after = compile_plan(plan, "irq-budget", Budget(20000), optimize=True)[2]
+        self.assertEqual([c["storage"] for c in before["channels"]], ["copy", "ref", "copy"])
+        self.assertEqual([c["storage"] for c in after["channels"]], ["ref"] * 3)
+        self.assertEqual(before["version_reuse"], after["version_reuse"])
+        self.assertLess(after["max_estimated_irq_ns"], before["max_estimated_irq_ns"])
+        with self.assertRaisesRegex(ValueError, "all-reference"):
+            compile_plan(plan, "irq-budget", Budget(12623), optimize=True)

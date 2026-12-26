@@ -65,6 +65,8 @@ def channel_code(tasks, channels, contract):
     inputs = [[] for _ in tasks]
     outputs = [[] for _ in tasks]
     channel_count = len(channels)
+    for index, buf in enumerate(contract.get("snapshot_allocation", {}).get("shared_buffers", [])):
+        bank.append(f"    __u64 shared_{index}[{buf['bytes'] // 8}];")
     next_reader = 0
     for i, (channel, storage) in enumerate(zip(channels, contract["channels"])):
         words = channel.size // 8
@@ -97,8 +99,9 @@ def channel_code(tasks, channels, contract):
             consumer = tasks[reader]
             rule = contract["read_versions"][edge]
             access = rule.get("input_access", "capture")
+            shared = rule.get("shared_buffer")
             if access == "visible":
-                where = visible
+                pointer = f"s->data_{i}[{visible}]"
                 generation = f"visible_generation[{i}]"
             else:
                 condition = f"n % {consumer.period} == {consumer.phase}"
@@ -111,12 +114,16 @@ def channel_code(tasks, channels, contract):
                 if ref:
                     where = f"s->snapshot[{edge}]"
                     cap.append(f"        {where}=s->live[{i}];")
+                    pointer = f"s->data_{i}[{where}]"
                 else:
-                    where = str(reader_slot)
-                    reader_slot += 1
-                    cap.append(f"        memcpy(s->data_{i}[{where}], s->data_{i}[0], {channel.size});")
+                    if shared is None:
+                        pointer = f"s->data_{i}[{reader_slot}]"
+                        reader_slot += 1
+                    else:
+                        pointer = f"s->shared_{shared}"
+                    cap.append(f"        memcpy({pointer}, s->data_{i}[0], {channel.size});")
                 cap.extend((f"        s->{generation}=s->visible_generation[{i}];", "    }"))
-            inputs[reader].append((i, f"s->data_{i}[{where}]", words, generation))
+            inputs[reader].append((i, pointer, words, generation))
             trace.append(f"r->values[{2*channel_count+edge}]=b->{generation};")
     fields = bank + [f"    __u32 visible_generation[{channel_count}], pending_generation[{channel_count}];",
                      f"    __u32 input_generation[{max(1, next_reader)}];",
@@ -238,12 +245,13 @@ def rosace_graph(plan, source_root):
     return normalized, render
 
 
-def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False):
+def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False, reuse_only=False):
     rosace = "rosace" in plan
     render_jobs = job_source
     if rosace:
         plan, render_jobs = rosace_graph(plan, source_root)
-    tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit, optimize=optimize)
+    tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit,
+                                             optimize=optimize, reuse_only=reuse_only)
     _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
     mode = 1 if arm == "thread-copy" else 3
     batch = contract["batch_us"]
