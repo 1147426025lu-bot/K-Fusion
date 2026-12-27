@@ -10,6 +10,10 @@
 struct sample {
     uint64_t due_ns;
     uint64_t wake_ns;
+#ifdef KF_RESPONSE_PROBE
+    uint64_t finish_ns;
+    uint64_t value;
+#endif
 };
 
 static void fail(const char *message)
@@ -73,6 +77,19 @@ int main(int argc, char **argv)
         }
         rows[i].wake_ns = mono_ns();
         rows[i].due_ns = due;
+#ifdef KF_RESPONSE_PROBE
+        // Small deterministic, dependent arithmetic workload. Record both
+        // dispatch delay and total response, including any preemption.
+        uint64_t v = i + 1;
+        for (int k = 0; k < 512; ++k) {
+            v ^= v << 13;
+            v ^= v >> 7;
+            v ^= v << 17;
+        }
+        rows[i].value = v;
+        __asm__ volatile("" ::: "memory");
+        rows[i].finish_ns = mono_ns();
+#endif
     }
 
     param.sched_priority = 0;

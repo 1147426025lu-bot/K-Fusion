@@ -24,3 +24,18 @@
 pilot.sh 和 long.sh 是本次树莓派工作区使用的编排记录。将实验脚本复制到隔离的空临时目录，目录内 guard-phase 为干净的 432d01c 检出，phase-cmake 为对应的 LLVM 插件构建目录，victim 为同版 scripts/versioned_victim.c 构建的探测程序，let_feedback.py 用本次带三组校验的版本。执行 bash pilot.sh 后执行 bash long.sh。准备板上 CPU 3 隔离、对应内核头、sudo、hackbench、stress-ng、vcgencmd 和用户目录下的 kfusion_results 锁目录。实验会临时设置 performance 和加载 kf_rosace，退出时恢复。
 
 用当前的 scripts/kfusion.py replay-joint --data 目录 --out 新目录 可单独复算每一个 train-* 或 test-* 目录。训练目录生成反馈，带 auto 的验证目录只输出结果。
+
+## 新版响应时间分析的独立验证
+
+编译方法及限制见[算法说明](../../examples/versioned_let/ROBUST.md)。rt-build.sh、rt-live.sh 为树莓派专项验证的编排记录，要求原队列已成功结束、CPU 3 空闲、临时目录中已有旧代码、本次 Git 包、校准反馈和仪器源码。两项验证均在隔离目录内进行。复算无需加载模块。
+
+在 kfusion 目录中，将 D 设为原始数据包内的 rt-版本号 目录，OUT 设为新的输出目录。HiGHS 校验使用带 milp 的 SciPy。其余复算只依赖 Python 标准库。
+
+```sh
+mkdir -p "$OUT"
+python3 scripts/entry_study/verify_milp.py "$D/rt_cases.json" > "$OUT/highs.json"
+python3 scripts/kfusion.py replay-joint --data "$D/study" --out "$OUT/replay"
+python3 scripts/entry_study/monitor.py "$D/study" > "$OUT/monitor.csv"
+```
+
+monitor.py 读取板端 replay 表。独立复算后应核对 replay 中的 per_trial、by_task、event_timing、peak_breakdown、across_rounds 五张表及 raw.sha256 与板端一致。低优先级探针另外核验压缩包摘要、全部时间戳、覆盖区间，每千次抽核一次算术结果。数据仅统计标称释放点在第一批次和最终发布之间的样本。低优先级最长响应区间分别与计划等待、实测内核回调、回调结束至计算完成三个区间取交集。时间重叠只给出定位线索，不能直接推断占核或阻塞时长。

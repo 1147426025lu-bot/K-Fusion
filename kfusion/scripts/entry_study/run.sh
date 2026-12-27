@@ -24,6 +24,7 @@ orig=$(cat "$gov")
 owner=0
 pressure_pid=
 probe_pid=
+monitor_pid=
 group=
 stop_pressure() {
  if [[ -n "$pressure_pid" ]]; then
@@ -38,6 +39,7 @@ cleanup() {
  trap - EXIT
  set +e
  if [[ -n "$probe_pid" ]]; then sudo -n kill -TERM "$probe_pid" 2>/dev/null; wait "$probe_pid" 2>/dev/null; fi
+ if [[ -n "$monitor_pid" ]]; then sudo -n kill -TERM "$monitor_pid" 2>/dev/null; wait "$monitor_pid" 2>/dev/null; fi
  stop_pressure || status=1
  if ((owner)); then sudo -n rmmod kf_rosace || status=1; fi
  echo "$orig" | sudo -n tee "$gov" >/dev/null || status=1
@@ -105,12 +107,17 @@ PY
   done
  ) >"$group/pressure.log" 2>&1 &
  pressure_pid=$!
+ if [[ "${KF_MONITOR:-0}" == 1 ]]; then
+  sudo -n timeout "$((seconds+15))" "$sweep/monitor" 3 40 1501 "$(((seconds+3)*1000000/1501+1))" "$group/monitor.bin" "$group/monitor.ready" >"$group/monitor.log" 2>&1 &
+  monitor_pid=$!
+ fi
  sudo -n timeout "$((seconds + 15))" "$sweep/victim" 3 95 997 "$samples" "$group/victim.bin" "$group/ready" >"$group/victim.log" 2>&1 &
  probe_pid=$!
  for attempt in {1..30}; do [[ -e "$group/ready" ]] && break; sleep .1; done
  test -f "$group/ready"
  sleep .6
  kill -0 "$probe_pid"
+ if [[ -n "$monitor_pid" ]];then test -f "$group/monitor.ready"; kill -0 "$monitor_pid";fi
  kill -0 "$pressure_pid"
  mode=3
  [[ "$arm" != thread-copy ]] || mode=1
@@ -124,6 +131,7 @@ PY
  echo "$rc" >"$group/runner.exit"
  wait "$probe_pid"
  probe_pid=
+ if [[ -n "$monitor_pid" ]];then wait "$monitor_pid";monitor_pid=;fi
  stop_pressure
  sudo -n vcgencmd get_throttled >"$group/post.txt"
  cat /sys/class/thermal/thermal_zone0/temp >>"$group/post.txt"
@@ -132,6 +140,7 @@ PY
  if [[ -s "$group/trace.bin" ]]; then
   python3 -B "$root/replay_versioned.py" "$checkout" "$group" "$bin" "$seconds" | tee "$group/replay.log"
   gzip -1 "$group/trace.bin" "$group/victim.bin"
+  if [[ -f "$group/monitor.bin" ]];then gzip -1 "$group/monitor.bin";fi
   (cd "$group"; sha256sum *.gz *.csv > sha256.txt)
  fi
  test "$rc" = 0

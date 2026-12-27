@@ -1,5 +1,7 @@
 # PREEMPT_RT 上的版本化 LET 编译
 
+使用实测反馈时，可加入 [鲁棒优化与同核响应时间分析](ROBUST.md)。通过 `--rt-model` 给出执行时间、优先级、期限及额外 CPU 预算，由 LLVM 在生成读写方案时一起检查。
+
 `kfusion.py compile-let` 接受周期任务和单写者数据标签。编译器输出 `versioned_contract.json`、用户任务代码、内核定时回调、宿主 ABI 和测量描述。通过 `--emit-only` 可在没有目标板内核头的主机上检查生成产物。
 
 ```bash
