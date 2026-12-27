@@ -170,7 +170,7 @@ class LETJointPass:
                           len(c.readers), *c.readers))
         observations = None
         kind = self.feedback.get("kind") if isinstance(self.feedback,dict) else None
-        phased = kind in ("worker_guard_v2","worker_guard_v3")
+        phased = kind in ("worker_guard_v2","worker_guard_v3","worker_guard_v4")
         entry_profile = phased or kind == "worker_guard_v1"
         if entry_profile and (not self.guard_budget_ns or self.feedback["plan_sha256"]!=digest(plan)):
             raise ValueError("worker guard calibration requires a matching graph and a positive guard budget")
@@ -220,12 +220,14 @@ class LETJointPass:
                     if not isinstance(starts,list) or len(starts)!=graph.cycle:
                         raise ValueError("incomplete phase timing data")
                     words.extend(checked_int(x,0,10**12,"phase_start_max_ns") for x in starts)
-            if kind == "worker_guard_v3":
+            if kind in ("worker_guard_v3","worker_guard_v4"):
                 count = checked_int(self.feedback.get("opportunities"),1,10**12,"opportunities")
                 words.append(count)
                 for row in trials:
                     late = checked_int(row.get("guard_late"),0,count,"guard_late")
                     words.extend((late,checked_int(row.get("guard_skipped"),0,count-late,"guard_skipped")))
+                if kind == "worker_guard_v4":
+                    words.append(checked_int(self.feedback.get("max_uncovered_ppm"),0,10**6,"max_uncovered_ppm"))
         answer = invoke(words)
         guard = answer.pop("entry_guard",None)
         choice = answer.pop("guard_choice",None)
@@ -308,7 +310,7 @@ def compile_layout(plan, arm, budget, pool_limit, optimize, reuse_only, observat
     checked_int(budget.limit_ns, 1, batch * 1000 - 1, "limit_ns")
     if optimize and reuse_only:
         raise ValueError("choose either full optimization or reuse only")
-    full = optimize and not plan.get("adapter")
+    full = optimize and answer is not None
     if full:
         rows, rules, program, analysis = expand_exchange(answer.pop("exchange"), channels, cycle)
     else:

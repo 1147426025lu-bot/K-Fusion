@@ -249,7 +249,8 @@ def _guard_profile(root, name, results, phase_maxima):
     plan,contract,module,jobs = signatures.pop()
     counts = {r["irq_callbacks"] - r["trials"] for r in results}
     require(len(counts)==1 and min(counts)>0, "unequal guard opportunities")
-    return dict(kind="worker_guard_v3",opportunities=counts.pop(),plan_sha256=plan,contract_sha256=contract,
+    return dict(kind="worker_guard_v4",max_uncovered_ppm=1000,opportunities=counts.pop(),
+                plan_sha256=plan,contract_sha256=contract,
                 module_sha256=module,jobs_sha256=jobs,candidates=candidates)
 
 

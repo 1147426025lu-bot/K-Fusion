@@ -9,6 +9,7 @@
 #include "llvm/Support/raw_ostream.h"
 #include <algorithm>
 #include <array>
+#include <cmath>
 #include <functional>
 #include <map>
 #include <numeric>
@@ -36,15 +37,24 @@ struct GuardSample {
   bool failed;
   std::vector<Time> start; // max(due -> exchange start), indexed by phase
   Time attempts=0, uncovered=0;
-  // Match the population of the slowest 0.1% of the samples reported by
-  // the replayer. This is a calibration policy, not a deadline guarantee.
-  bool reliable() const { return !attempts || uncovered*1000 <= attempts; }
+  // Wilson score upper endpoint (one-sided nominal 95%). Use only as a
+  // screen: periodic wakeups may be correlated. Never a WCET guarantee.
+  double upperPPM() const {
+    constexpr double z=1.6448536269514722;
+    const double n=attempts, k=uncovered;
+    return 1e6*(k+z*z/2+z*std::sqrt(k*(1-k/n)+z*z/4))/(n+z*z);
+  }
+  bool reliable(Time limitPPM) const {
+    if (!lead || !attempts) return true;
+    return limitPPM<0 ? uncovered*1000<=attempts : upperPPM()<=limitPPM;
+  }
 };
 struct Input {
   int cycle, arm, model, candidateLimit;
   Time batch, limit, pool, base, check, action, unit, workLimit;
   Time reserve, writeLimit, readLimit;
   Time guardCap=0;
+  Time maxUncoveredPPM=-1;
   std::vector<GuardSample> guards;
   bool pack;
   std::vector<Task> tasks;
@@ -150,6 +160,7 @@ struct Decoder {
             sample.uncovered=late+take(0,attempts-late);
             if (!sample.lead && sample.uncovered) return false;
           }
+          if (pos<data.getNumElements()) p.maxUncoveredPPM=take(0,1000000);
         }
       }
     }
@@ -436,7 +447,7 @@ struct Solver {
   }
   bool allowed(const GuardSample &s,const GuardSample &base) const {
     if (!s.lead) return true;
-    return s.lead<=p.guardCap && s.reliable() && !s.failed && s.entry<base.entry &&
+    return s.lead<=p.guardCap && s.reliable(p.maxUncoveredPPM) && !s.failed && s.entry<base.entry &&
            s.read<=base.read && s.write<=base.write && s.probe<=base.probe &&
            s.callback<=p.limit && s.callback<=base.callback &&
            std::max(s.read,s.write)<std::max(base.read,base.write);
@@ -712,13 +723,20 @@ struct Solver {
         lead=*result.getObject("guard_choice")->getInteger("lead_ns");
         if (control().attempts) {
           auto &choice=*result.getObject("guard_choice");
-          json::Array rejected;
+          json::Array rejected, scores;
           for (const auto &s:p.guards) {
-            if (!s.reliable()) rejected.push_back(s.lead);
+            if (!s.reliable(p.maxUncoveredPPM)) rejected.push_back(s.lead);
+            if (s.lead && p.maxUncoveredPPM>=0)
+              scores.push_back(json::Object{{"lead_ns",s.lead},{"uncovered",s.uncovered},
+                  {"wilson_upper_ppm",s.upperPPM()},{"eligible",allowed(s,control())}});
             if (s.lead==lead) choice["uncovered"]=s.uncovered;
           }
           choice["opportunities"]=control().attempts;
-          choice["max_uncovered_per_thousand"]=1;
+          if (p.maxUncoveredPPM>=0) {
+            choice["screen"]="wilson_one_sided_95";
+            choice["max_uncovered_ppm"]=p.maxUncoveredPPM;
+            choice["coverage_by_lead"]=std::move(scores);
+          } else choice["max_uncovered_per_thousand"]=1;
           choice["rejected_for_coverage_ns"]=std::move(rejected);
         }
         for (auto &s:p.guards) if (s.lead==lead)

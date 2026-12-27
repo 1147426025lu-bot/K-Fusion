@@ -331,9 +331,21 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
     render_jobs = job_source
     if rosace:
         plan, render_jobs = rosace_graph(plan, source_root)
-    tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit,
-                                             optimize=optimize, reuse_only=reuse_only, feedback=feedback,
-                                             guard_budget_ns=guard_budget_ns)
+    if rosace and optimize and arm == "irq-budget" and not reuse_only:
+        # rosace_graph validated the complete plan against the source above.
+        # Preserve adapter observability, no eliminated reads or label packing.
+        from .let_joint_pass import LETJointPass
+        from .versioned_let import LETGraph
+        tasks, channels, contract = LETJointPass(
+            arm, budget, pool_limit, feedback, guard_budget_ns=guard_budget_ns
+        ).run(LETGraph.parse(plan))
+        if (contract["version_reuse"]["eliminated_captures"] or
+                any(r["input_access"] != "capture" for r in contract["read_versions"])):
+            raise ValueError("ROSACE adapter must sample every application input")
+    else:
+        tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit,
+                                                 optimize=optimize, reuse_only=reuse_only, feedback=feedback,
+                                                 guard_budget_ns=guard_budget_ns)
     _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
     mode = 1 if arm == "thread-copy" else 3
     batch = contract["batch_us"]
