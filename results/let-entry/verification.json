@@ -1,0 +1,31 @@
+{
+  "archives": {
+    "warm.tar.gz": "f6084bcad90541a8ed5b164c3a705a81870b67ad63953d69de0f16f17e554e89",
+    "long80.tar.gz": "41f7677bbfa6ccd5652f38d9078652918be6b1398ca49a0dffa639f8f7778d2b"
+  },
+  "programs": {
+    "guard80": {
+      "exchange.h": "41f4b5b50a4681bc1aa27a29222aaef488f5c4aecc3ebba429fbc0161070c8ab",
+      "jobs.c.inc": "5d0175d8a20991e079edd6de999c9eae8c6938abea22a00a0a1114ccd1beb00f",
+      "run.c": "d4e7c4f99bba3b99ef032b9c9cd6ad99c7693441c7239c64d3ea737fdd9c10e9",
+      "kf_rosace.c": "79226fed3b814308031c7ac28bc740ace28d41b597e663e9c47d803d739860b8",
+      "runner": "726f2f437b30ca1e68edf51f84a7948bfaf55ac521c47112ccd0e8797c60b052",
+      "kf_rosace.ko": "f604f28522aa8cb709ea19f6b9bb28c18a7e8e0e8c5e7d7c6cbb1765b0f6fdf9"
+    },
+    "baseline": {
+      "exchange.h": "41f4b5b50a4681bc1aa27a29222aaef488f5c4aecc3ebba429fbc0161070c8ab",
+      "jobs.c.inc": "5d0175d8a20991e079edd6de999c9eae8c6938abea22a00a0a1114ccd1beb00f",
+      "run.c": "c8a74b35d9f1b7b3f9d47d35107731fbce7fada58d3a52e007c5df0500eecec4",
+      "kf_rosace.c": "79226fed3b814308031c7ac28bc740ace28d41b597e663e9c47d803d739860b8",
+      "runner": "7712422c5cdf16367d6f31564e67e44e5e97785f3abe568447a88616ce628cc8",
+      "kf_rosace.ko": "f604f28522aa8cb709ea19f6b9bb28c18a7e8e0e8c5e7d7c6cbb1765b0f6fdf9"
+    }
+  },
+  "verified_files": {
+    "warm": 57,
+    "long80": 48
+  },
+  "pilot_digest": "cc2380d3754cb24328163fe250f51b2270d1e2188a04890897918135929b61b1",
+  "phase_test_log_sha256": "65c80186e5aa011b73f089aa8687fac39cf57efe26a605426e4c825c2998bc5f",
+  "codegen_log_sha256": "ba9537a3ed27974f639a9be365aa4a715e6df6464ea3967838024fc982a34651"
+}

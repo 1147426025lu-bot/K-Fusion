@@ -1,0 +1,791 @@
+{
+  "arm": "irq-budget",
+  "batch_us": 2000,
+  "hyperperiod_batches": 50,
+  "payload_bytes": 16416,
+  "budget": {
+    "limit_ns": 20000,
+    "base_ns": 12000,
+    "schedule_check_ns": 48,
+    "action_ns": 160,
+    "copy_ns_per_16_bytes": 32
+  },
+  "max_estimated_irq_ns": 12624,
+  "boundaries": [
+    {
+      "phase": 0,
+      "publish": [
+        0,
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12624,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12624,
+      "estimated_read_ns": 12624
+    },
+    {
+      "phase": 1,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 2,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 3,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 4,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 5,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 6,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 7,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 8,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 9,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 10,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 11,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 12,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 13,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 14,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 15,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 16,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 17,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 18,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 19,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 20,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 21,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 22,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 23,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 24,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 25,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 26,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 27,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 28,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 29,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 30,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 31,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 32,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 33,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 34,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 35,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 36,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 37,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 38,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 39,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 40,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 41,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 42,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 43,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 44,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 45,
+      "publish": [
+        1,
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12464,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12464,
+      "estimated_read_ns": 12464
+    },
+    {
+      "phase": 46,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 47,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 48,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    },
+    {
+      "phase": 49,
+      "publish": [
+        2
+      ],
+      "capture": [],
+      "estimated_write_ns": 12304,
+      "exchange_copy_bytes": 0,
+      "estimated_irq_ns": 12304,
+      "estimated_read_ns": 12304
+    }
+  ],
+  "max_schedule_checks_per_irq": 3,
+  "version_rule": "max(-1, floor((capture - first_commit) / producer_stride))",
+  "initial_version": -1,
+  "failed_commit": "keep the last complete visible version",
+  "read_versions": [
+    {
+      "channel": 0,
+      "consumer": 1,
+      "first_commit": 50,
+      "first_release": 0,
+      "input_access": "visible",
+      "producer_stride": 50,
+      "stride": 5
+    },
+    {
+      "channel": 1,
+      "consumer": 2,
+      "first_commit": 5,
+      "first_release": 0,
+      "input_access": "visible",
+      "producer_stride": 5,
+      "stride": 1
+    }
+  ],
+  "exchange_program": {
+    "capture": [],
+    "metadata_first": true,
+    "publish": [
+      {
+        "channels": [
+          0
+        ],
+        "first": 50,
+        "period": 50
+      },
+      {
+        "channels": [
+          1
+        ],
+        "first": 5,
+        "period": 5
+      },
+      {
+        "channels": [
+          2
+        ],
+        "first": 1,
+        "period": 1
+      }
+    ],
+    "publish_cases": [
+      {
+        "actions": [
+          0,
+          1,
+          2
+        ],
+        "phases": [
+          0
+        ]
+      },
+      {
+        "actions": [
+          1,
+          2
+        ],
+        "phases": [
+          5,
+          10,
+          15,
+          20,
+          25,
+          30,
+          35,
+          40,
+          45
+        ]
+      },
+      {
+        "actions": [
+          2
+        ],
+        "phases": [
+          1,
+          2,
+          3,
+          4,
+          6,
+          7,
+          8,
+          9,
+          11,
+          12,
+          13,
+          14,
+          16,
+          17,
+          18,
+          19,
+          21,
+          22,
+          23,
+          24,
+          26,
+          27,
+          28,
+          29,
+          31,
+          32,
+          33,
+          34,
+          36,
+          37,
+          38,
+          39,
+          41,
+          42,
+          43,
+          44,
+          46,
+          47,
+          48,
+          49
+        ]
+      }
+    ],
+    "metadata_entries": 0
+  },
+  "max_estimated_write_ns": 12624,
+  "policy": "optimized",
+  "pool_limit_bytes": 1048576,
+  "max_estimated_read_ns": 12624,
+  "channels": [
+    {
+      "name": "Label_4258",
+      "bytes": 8,
+      "storage": "ref",
+      "slots": 2,
+      "readers": 1,
+      "snapshot_copies": 0
+    },
+    {
+      "name": "Label_2197",
+      "bytes": 8192,
+      "storage": "ref",
+      "slots": 2,
+      "readers": 1,
+      "snapshot_copies": 0
+    },
+    {
+      "name": "sink",
+      "bytes": 8,
+      "storage": "ref",
+      "slots": 2,
+      "readers": 0,
+      "snapshot_copies": 0
+    }
+  ],
+  "version_reuse": {
+    "eliminated_captures": 60,
+    "emitted_captures": 0,
+    "logical_reads": 60,
+    "merged_captures": 0,
+    "periodic_refreshes": 0,
+    "shared_inputs": 2
+  },
+  "snapshot_allocation": {
+    "shared_buffers": [],
+    "saved_bytes": 0,
+    "exact": true
+  },
+  "selection": {
+    "allocation_exact": true,
+    "direct_copy_channels": 0,
+    "estimated_read_ns": 12624,
+    "estimated_write_ns": 12624,
+    "payload_bytes": 16416,
+    "peak_lower_bound_ns": 12624,
+    "read_margin_ns": 7376,
+    "search_complete": true,
+    "work_units": 1028,
+    "write_lower_bound_ns": 12624,
+    "write_margin_ns": 7376,
+    "tie_break_complete": true
+  },
+  "layout_search": {
+    "compiler_pass": "kf-let-joint",
+    "logical_labels": 3,
+    "physical_channels": 3,
+    "eager_channels": [],
+    "evaluated": 1,
+    "feasible": 1,
+    "search_complete": true,
+    "rejected": []
+  },
+  "guard_choice": {
+    "budget_ns": 100000,
+    "candidates": 3,
+    "critical_phase": 10,
+    "lead_ns": 80000,
+    "predicted_read_ns": 8663,
+    "predicted_write_ns": 8663,
+    "training_peak_ns": 9088,
+    "same_exchange": true,
+    "profile_sha256": "cc2380d3754cb24328163fe250f51b2270d1e2188a04890897918135929b61b1"
+  },
+  "entry_guard": {
+    "budget_ns": 100000,
+    "clock": "CLOCK_MONOTONIC",
+    "context": "worker",
+    "first_guarded_boundary": 1,
+    "lead_ns": 80000,
+    "observed_start_max_ns": 8199
+  }
+}
