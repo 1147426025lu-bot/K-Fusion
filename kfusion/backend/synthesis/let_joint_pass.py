@@ -170,7 +170,8 @@ class LETJointPass:
                           len(c.readers), *c.readers))
         observations = None
         kind = self.feedback.get("kind") if isinstance(self.feedback,dict) else None
-        entry_profile = kind in ("worker_guard_v1","worker_guard_v2")
+        phased = kind in ("worker_guard_v2","worker_guard_v3")
+        entry_profile = phased or kind == "worker_guard_v1"
         if entry_profile and (not self.guard_budget_ns or self.feedback["plan_sha256"]!=digest(plan)):
             raise ValueError("worker guard calibration requires a matching graph and a positive guard budget")
         if self.feedback is not None and not entry_profile:
@@ -213,12 +214,18 @@ class LETJointPass:
                 for metric in ("entry_ns","read_ns","write_ns","callback_ns","probe_ns"):
                     words.append(checked_int(row[metric],1,10**12,metric))
                 words.append(checked_int(row["failed"],0,1,"failed"))
-            if kind == "worker_guard_v2":
+            if phased:
                 for row in trials:
                     starts = row["phase_start_max_ns"]
                     if not isinstance(starts,list) or len(starts)!=graph.cycle:
                         raise ValueError("incomplete phase timing data")
                     words.extend(checked_int(x,0,10**12,"phase_start_max_ns") for x in starts)
+            if kind == "worker_guard_v3":
+                count = checked_int(self.feedback.get("opportunities"),1,10**12,"opportunities")
+                words.append(count)
+                for row in trials:
+                    late = checked_int(row.get("guard_late"),0,count,"guard_late")
+                    words.extend((late,checked_int(row.get("guard_skipped"),0,count-late,"guard_skipped")))
         answer = invoke(words)
         guard = answer.pop("entry_guard",None)
         choice = answer.pop("guard_choice",None)
@@ -245,7 +252,7 @@ class LETJointPass:
             # Check the calibration's original (unprotected) exchange program.
             # The joint optimum may choose a different layout or sample plan.
             reference = c
-            if kind == "worker_guard_v2":
+            if phased:
                 reference = replace(self,feedback=None,guard_budget_ns=0).run(graph)[2]
                 starts = next(t["phase_start_max_ns"] for t in trials if t["lead_ns"]==choice["lead_ns"])
                 offsets = {row["phase"]:row for row in c["boundaries"]}

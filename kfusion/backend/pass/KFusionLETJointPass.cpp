@@ -35,6 +35,10 @@ struct GuardSample {
   Time lead,entry,read,write,callback,probe;
   bool failed;
   std::vector<Time> start; // max(due -> exchange start), indexed by phase
+  Time attempts=0, uncovered=0;
+  // Match the population of the slowest 0.1% of the samples reported by
+  // the replayer. This is a calibration policy, not a deadline guarantee.
+  bool reliable() const { return !attempts || uncovered*1000 <= attempts; }
 };
 struct Input {
   int cycle, arm, model, candidateLimit;
@@ -134,6 +138,18 @@ struct Decoder {
         for (auto &sample:p.guards) {
           for (int k=0;k<p.cycle && ok;++k) sample.start.push_back(ns());
           if (!ok || *std::max_element(sample.start.begin(),sample.start.end())<sample.entry) return false;
+        }
+        if (pos<data.getNumElements()) {
+          // v3 counts one potential wait per compute batch, excluding the
+          // initial release and including the final publication boundary.
+          Time attempts=take(1,1000000000000LL);
+          if (attempts%p.cycle) return false;
+          for (auto &sample:p.guards) {
+            sample.attempts=attempts;
+            Time late=take(0,attempts);
+            sample.uncovered=late+take(0,attempts-late);
+            if (!sample.lead && sample.uncovered) return false;
+          }
         }
       }
     }
@@ -420,7 +436,7 @@ struct Solver {
   }
   bool allowed(const GuardSample &s,const GuardSample &base) const {
     if (!s.lead) return true;
-    return s.lead<=p.guardCap && !s.failed && s.entry<base.entry &&
+    return s.lead<=p.guardCap && s.reliable() && !s.failed && s.entry<base.entry &&
            s.read<=base.read && s.write<=base.write && s.probe<=base.probe &&
            s.callback<=p.limit && s.callback<=base.callback &&
            std::max(s.read,s.write)<std::max(base.read,base.write);
@@ -694,6 +710,17 @@ struct Solver {
       Time lead=envelope?std::min(envelope,p.guardCap):p.guardCap;
       if (phaseModel()) {
         lead=*result.getObject("guard_choice")->getInteger("lead_ns");
+        if (control().attempts) {
+          auto &choice=*result.getObject("guard_choice");
+          json::Array rejected;
+          for (const auto &s:p.guards) {
+            if (!s.reliable()) rejected.push_back(s.lead);
+            if (s.lead==lead) choice["uncovered"]=s.uncovered;
+          }
+          choice["opportunities"]=control().attempts;
+          choice["max_uncovered_per_thousand"]=1;
+          choice["rejected_for_coverage_ns"]=std::move(rejected);
+        }
         for (auto &s:p.guards) if (s.lead==lead)
           envelope=*std::max_element(s.start.begin(),s.start.end());
       } else if (!p.guards.empty()) {

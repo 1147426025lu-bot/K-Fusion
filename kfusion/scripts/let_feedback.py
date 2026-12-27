@@ -247,7 +247,9 @@ def _guard_profile(root, name, results, phase_maxima):
                                failed=int(any(row[k] for k in violations)),rounds=row["trials"]))
     require(len(signatures)==1 and 0 in leads,"guard comparison changed the compiled workload")
     plan,contract,module,jobs = signatures.pop()
-    return dict(kind="worker_guard_v2",plan_sha256=plan,contract_sha256=contract,
+    counts = {r["irq_callbacks"] - r["trials"] for r in results}
+    require(len(counts)==1 and min(counts)>0, "unequal guard opportunities")
+    return dict(kind="worker_guard_v3",opportunities=counts.pop(),plan_sha256=plan,contract_sha256=contract,
                 module_sha256=module,jobs_sha256=jobs,candidates=candidates)
 
 

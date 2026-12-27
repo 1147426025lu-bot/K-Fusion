@@ -25,6 +25,28 @@ def optimize(plan, **kw):
 
 
 class JointPassTests(unittest.TestCase):
+    def test_uncovered_tail_is_ineligible_even_with_a_lucky_peak(self):
+        plan = example()
+        base = dict(lead_ns=0,entry_ns=8000,read_ns=9000,write_ns=8900,
+                    phase_start_max_ns=[8200],callback_ns=6000,probe_ns=10000,
+                    failed=0,guard_late=0,guard_skipped=0)
+        short = dict(base,lead_ns=10000,entry_ns=2900,read_ns=3800,write_ns=3700,
+                     phase_start_max_ns=[3000],guard_late=2)
+        longer = dict(short,lead_ns=20000,phase_start_max_ns=[3100],guard_late=1)
+        profile = dict(kind="worker_guard_v3",opportunities=2000,plan_sha256=digest(plan),
+                       contract_sha256=digest(optimize(plan)),candidates=[base,short,longer])
+        def choose():
+            return optimize(plan,feedback=profile,guard_budget_ns=25000)["guard_choice"]
+        self.assertEqual(choose()["lead_ns"],10000)
+        short["guard_skipped"]=1
+        self.assertEqual(choose()["lead_ns"],20000)
+        self.assertEqual(choose()["rejected_for_coverage_ns"],[10000])
+        longer["guard_late"]=3
+        self.assertEqual(choose()["lead_ns"],0)
+        short["guard_skipped"]=2000
+        with self.assertRaises(ValueError):
+            choose()
+
     def test_joint_choice_accounts_for_the_phase_of_the_entry_peak(self):
         plan = example()
         plan["tasks"][0].update(period_us=2000,let_us=2000)
