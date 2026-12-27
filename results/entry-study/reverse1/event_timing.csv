@@ -1,0 +1,16 @@
+pressure,workload,round,arm,task,direction,timestamp,period_ns,scheduled,samples,unpublished,min_offset_ns,max_offset_ns,peak_to_peak_ns,adjacent_pairs,max_adjacent_change_ns,over_60us
+ipc,waters_chain,1,auto,Task100ms,write,pub,100000000,6000,6000,0,1434,8537,7103,5999,4925,0
+ipc,waters_chain,1,auto,Task10ms,read,cap,10000000,60000,60000,0,1444,12304,10860,59999,9205,0
+ipc,waters_chain,1,auto,Task10ms,write,pub,10000000,60000,60000,0,1407,12267,10860,59999,9223,0
+ipc,waters_chain,1,auto,Task2ms,read,cap,2000000,300000,300000,0,1282,17019,15737,299999,13804,0
+ipc,waters_chain,1,auto,Task2ms,write,pub,2000000,300000,300000,0,1227,16963,15736,299999,13803,0
+ipc,waters_chain,1,guard80,Task100ms,write,pub,100000000,6000,6000,0,1648,10251,8603,5999,6343,0
+ipc,waters_chain,1,guard80,Task10ms,read,cap,10000000,60000,60000,0,1324,11228,9904,59999,6964,0
+ipc,waters_chain,1,guard80,Task10ms,write,pub,10000000,60000,60000,0,1268,11172,9904,59999,6964,0
+ipc,waters_chain,1,guard80,Task2ms,read,cap,2000000,300000,300000,0,1166,11317,10151,299999,8786,0
+ipc,waters_chain,1,guard80,Task2ms,write,pub,2000000,300000,300000,0,1111,11280,10169,299999,8804,0
+ipc,waters_chain,1,baseline,Task100ms,write,pub,100000000,6000,6000,0,1164,13195,12031,5999,10080,0
+ipc,waters_chain,1,baseline,Task10ms,read,cap,10000000,60000,60000,0,1095,15978,14883,59999,13717,0
+ipc,waters_chain,1,baseline,Task10ms,write,pub,10000000,60000,60000,0,1039,15922,14883,59999,13736,0
+ipc,waters_chain,1,baseline,Task2ms,read,cap,2000000,300000,300000,0,1029,26367,25338,299999,20803,0
+ipc,waters_chain,1,baseline,Task2ms,write,pub,2000000,300000,300000,0,989,26330,25341,299999,20803,0

@@ -1,0 +1,10 @@
+pressure,workload,round,arm,metric,peak_ns,batch,phase,due_ns,exchange_context,entry_delay_ns,entry_to_exchange_ns,publish_ns,capture_ns,callback_ns,estimated_irq_ns,planned_publishes,due_publishes,observed_publishes,omitted_publishes,planned_captures,planned_copy_bytes,inferred_copy_bytes
+ipc,waters_chain,1,auto,read,17019,299909,9,208820117519771,irq,15593,963,407,56,2592,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,auto,write,16963,299909,9,208820117519771,irq,15593,963,407,56,2592,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,auto,irq,7444,142423,23,208505145519771,irq,5226,722,833,37,7444,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,guard80,read,11317,145244,44,209135743405066,irq,9187,1185,908,37,5037,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,guard80,write,11280,145244,44,209135743405066,irq,9187,1185,908,37,5037,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,guard80,irq,5537,164022,22,209173299405066,irq,3826,1444,1685,37,5537,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,baseline,read,26367,147966,16,209765983240952,irq,24274,1278,778,37,10833,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,baseline,write,26330,147966,16,209765983240952,irq,24274,1278,778,37,10833,12304,1,1,1,0,0,0,0
+ipc,waters_chain,1,baseline,irq,16185,151072,22,209772195240952,irq,6613,1870,556,37,16185,12304,1,1,1,0,0,0,0

@@ -1,0 +1,16 @@
+pressure,workload,round,arm,task,period_ns,deadline_ns,jobs,logical_misses,publication_unobserved,max_finish_delay_ns,max_lateness_ns
+cpu,single,1,baseline,scan,2000000,2000000,300000,0,0,116996,0
+cpu,single,1,auto,scan,2000000,2000000,300000,0,0,76849,0
+cpu,single,1,guard80,scan,2000000,2000000,300000,0,0,79382,0
+ipc,shared4,1,guard80,Feedback,24000000,24000000,25000,0,0,63423,0
+ipc,shared4,1,guard80,Control,8000000,4000000,75000,0,0,73362,0
+ipc,shared4,1,guard80,Monitor,12000000,4000000,50000,0,0,73245,0
+ipc,shared4,1,guard80,Logger,24000000,4000000,25000,0,0,71676,0
+ipc,shared4,1,baseline,Feedback,24000000,24000000,25000,0,0,100954,0
+ipc,shared4,1,baseline,Control,8000000,4000000,75000,0,0,130545,0
+ipc,shared4,1,baseline,Monitor,12000000,4000000,50000,0,0,132841,0
+ipc,shared4,1,baseline,Logger,24000000,4000000,25000,0,0,135545,0
+ipc,shared4,1,auto,Feedback,24000000,24000000,25000,0,0,71297,0
+ipc,shared4,1,auto,Control,8000000,4000000,75000,0,0,77155,0
+ipc,shared4,1,auto,Monitor,12000000,4000000,50000,0,0,73956,0
+ipc,shared4,1,auto,Logger,24000000,4000000,25000,0,0,76400,0

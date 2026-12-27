@@ -39,7 +39,7 @@ run_trial(){
  printf 'case\tround\tarm\n' > "$target/matrix.tsv"
  for arm in "$@";do printf '%s\t1\t%s\n' "$name" "$arm" >> "$target/matrix.tsv";done
  PRESSURE=$env KF_SWEEP_DIR="$target" KF_SECONDS=$seconds bash "$base/run.sh" "$src" formal
- (cd "$base"; PYTHONPATH="$src/kfusion/scripts" python3 -B -c 'import let_feedback as lf,sys;from pathlib import Path; root=Path(sys.argv[1]);lf.replay_joint(root,root/"replay")' "$target")
+ python3 -B scripts/kfusion.py replay-joint --data "$target" --out "$target/replay"
  cat "$target/replay/across_rounds.csv"
  (cd "$target";sha256sum -c --status replay/raw.sha256)
  sha256sum "$target"/replay/*.csv >"$target/verified"

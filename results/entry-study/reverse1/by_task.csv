@@ -1,0 +1,10 @@
+pressure,workload,round,arm,task,period_ns,deadline_ns,jobs,logical_misses,publication_unobserved,max_finish_delay_ns,max_lateness_ns
+ipc,waters_chain,1,auto,Task100ms,100000000,100000000,6000,0,0,56755,0
+ipc,waters_chain,1,auto,Task10ms,10000000,10000000,60000,0,0,78212,0
+ipc,waters_chain,1,auto,Task2ms,2000000,2000000,300000,0,0,83786,0
+ipc,waters_chain,1,guard80,Task100ms,100000000,100000000,6000,0,0,73055,0
+ipc,waters_chain,1,guard80,Task10ms,10000000,10000000,60000,0,0,84166,0
+ipc,waters_chain,1,guard80,Task2ms,2000000,2000000,300000,0,0,90500,0
+ipc,waters_chain,1,baseline,Task100ms,100000000,100000000,6000,0,0,69911,0
+ipc,waters_chain,1,baseline,Task10ms,10000000,10000000,60000,0,0,113960,0
+ipc,waters_chain,1,baseline,Task2ms,2000000,2000000,300000,0,0,121537,0
