@@ -49,7 +49,16 @@ struct GuardSample {
     return limitPPM<0 ? uncovered*1000<=attempts : upperPPM()<=limitPPM;
   }
 };
+struct Peer {Time priority, period, deadline, cost, jitter, blocking;};
+struct RTModel {
+  bool enabled=false;
+  Time gamma=0,entryDelta=0,refDelta=0,copyDelta=0,irqJitter=0,guardIRQ=0;
+  Time overhead=0,blocking=0,extraPPM=0;
+  std::vector<Time> compute;
+  std::vector<Peer> peers;
+};
 struct Input {
+  RTModel rt;
   int cycle, arm, model, candidateLimit;
   Time batch, limit, pool, base, check, action, unit, workLimit;
   Time reserve, writeLimit, readLimit;
@@ -161,6 +170,28 @@ struct Decoder {
             if (!sample.lead && sample.uncovered) return false;
           }
           if (pos<data.getNumElements()) p.maxUncoveredPPM=take(0,1000000);
+          if (pos<data.getNumElements()) {
+            auto &r=p.rt;
+            take(1,1); r.enabled=true;
+            r.gamma=take(0,3000); r.entryDelta=take(0,p.batch);
+            r.refDelta=take(0,p.batch); r.copyDelta=take(0,p.batch);
+            r.irqJitter=take(0,p.batch-1); r.guardIRQ=take(1,p.batch-1);
+            r.overhead=take(1,p.batch); r.blocking=take(0,p.batch);
+            r.extraPPM=take(0,1000000);
+            r.compute.assign(p.cycle,r.overhead);
+            for (const auto &t:p.tasks) {
+              Time cost=take(1,p.batch);
+              for(int j=t.phase;j<p.cycle;j+=t.period) r.compute[j]+=cost;
+            }
+            int count=take(1,32);
+            std::set<Time> priorities{50};
+            while(count-- && ok) {
+              Time pri=take(1,99), period=take(1,1000000000);
+              if(!priorities.insert(pri).second) return false;
+              Time deadline=take(1,period), cost=take(1,deadline);
+              r.peers.push_back({pri,period,deadline,cost,take(0,deadline-1),take(0,deadline)});
+            }
+          }
         }
       }
     }
@@ -420,6 +451,79 @@ json::Object lower(const Input &p, const std::vector<Channel> &channels,
 }
 
 
+// Bertsimas-Sim support function. Three correlated groups within a batch:
+// entry displacement, reference operations, and copied 16-byte units.
+// Groups compete for Gamma (in thousandths), rounded up to whole ns.
+struct Exposure {
+  Time ref=0,copy=0;
+  Time reserve(Time gamma,Time entry=0) const {
+    std::array<Time,3> d{entry,ref,copy};
+    std::sort(d.begin(),d.end(),std::greater<Time>());
+    Time value=0;
+    for(auto x:d) {
+      Time share=std::min<Time>(gamma,1000);
+      value+=share*x;
+      gamma-=share;
+    }
+    return (value+999)/1000;
+  }
+};
+struct Response {
+  Time irq=0,head=0,worker=0,workerLimit=0;
+  std::vector<Time> peers;
+};
+// Cyclic request bound for a multiframe LET stream. Use the largest
+// contiguous sum of the residual frames, not count times the busiest frame.
+struct CyclicDemand {
+  std::vector<Time> prefix{0};
+  std::map<Time,Time> cache;
+  void append(Time cost) {prefix.push_back(prefix.back()+cost);}
+  Time worst(Time count) {
+    const Time n=Time(prefix.size())-1, tail=count%n;
+    const Time full=(count/n)*prefix.back();
+    if (!tail) return full;
+    auto [i,fresh]=cache.emplace(tail,0);
+    if(fresh) for(Time start=0;start<n;++start) {
+      Time stop=start+tail;
+      Time end=stop>n ? prefix.back()+prefix[stop-n] : prefix[stop];
+      i->second=std::max(i->second,end-prefix[start]);
+    }
+    return full+i->second;
+  }
+};
+// Constrained deadlines, distinct FIFO priorities, single core. Deadlines
+// are relative to the nominal release. A timeout is a failed admission.
+static Time response(const Input &p, Peer job,CyclicDemand &irq,CyclicDemand &head,Time lead) {
+  const auto &r=p.rt;
+  const Time own=job.cost+job.blocking;
+  const Time limit=job.deadline-job.jitter;
+  Time w=own;
+  for(int it=0;it<4096 && w<=limit;++it) {
+    Time next=own;
+    auto add=[&](Time period,Time cost,Time jitter) {
+      // Bound before multiplication even for adversarial input graphs.
+      const Time count=(w+jitter+period-1)/period;
+      if (next>limit || count>(limit-next)/cost) next=limit+1;
+      else next+=count*cost;
+    };
+    for(const auto &h:r.peers)
+      if(h.priority>job.priority) add(h.period,h.cost,h.jitter);
+    // For the worker the release IRQ is already included in its own head.
+    // Lower priorities see the complete head and a separate wait segment.
+    Time arrivals=(w+r.irqJitter+p.batch-1)/p.batch;
+    if(job.priority>50) next+=irq.worst(arrivals);
+    if(job.priority<50) {
+      next+=head.worst(arrivals);
+      if(lead) add(p.batch,lead,r.irqJitter);
+    }
+    // Include the extra timer service even for higher-priority peers.
+    if(lead) add(p.batch,r.guardIRQ,r.irqJitter);
+    if(next==w) return w+job.jitter;
+    w=next;
+  }
+  return -1;
+}
+
 // Worst normalized completion offset first. Predicted task-wise peak-to-peak
 // variation breaks ties. All products are formed only after window admission.
 using Rank=std::tuple<Time,Time,Time,Time,Time,Time,int,Time,int,int>;
@@ -433,12 +537,18 @@ struct Solver {
   std::string why;
   explicit Solver(const Input &p):p(p) {}
 
-  struct Markers {Time w=0,r=0,loW=0,loR=0,irq=0,volume=0;};
+  struct Markers {
+    Time w=0,r=0,loW=0,loR=0,irq=0,volume=0;
+    Exposure writeRisk,readRisk;
+  };
+  Time rejectedRTA=0,rejectedIRQ=0,rejectedCPU=0,rejectedEntry=0;
   // The same clocks determine both the exchange load and where timer
   // interference can coincide with it. A candidate with a lower global
   // entry maximum need not have a lower completion maximum.
   struct Placement {
     Time peak=0, write=0, read=0, lead=0, measured=0;
+    Time robustRead=0,robustWrite=0;
+    Response rt;
     int criticalPhase=-1;
   };
   bool phaseModel() const { return !p.guards.empty() && !p.guards.front().start.empty(); }
@@ -452,7 +562,34 @@ struct Solver {
            s.callback<=p.limit && s.callback<=base.callback &&
            std::max(s.read,s.write)<std::max(base.read,base.write);
   }
-  Placement place(const std::vector<Markers> &marks) const {
+  bool admit(const GuardSample &s,const std::vector<Markers> &marks,Response &out) {
+    const auto &r=p.rt;
+    if(s.failed || s.entry>r.irqJitter) {++rejectedEntry;return false;}
+    if(s.lead && (s.lead+r.guardIRQ)*1000000>p.batch*r.extraPPM) {
+      ++rejectedCPU; return false;
+    }
+    CyclicDemand callbacks,heads;
+    for(int k=0;k<p.cycle;++k) {
+      const auto &m=marks[k];
+      Time irq=std::max(s.callback,m.irq+m.readRisk.reserve(r.gamma));
+      if(irq>p.limit) {++rejectedIRQ;return false;}
+      callbacks.append(irq);
+      heads.append(irq+r.compute[k]);
+      out.irq=std::max(out.irq,irq);
+      out.head=std::max(out.head,irq+r.compute[k]);
+    }
+    out.workerLimit=p.batch-s.lead;
+    out.worker=response(p,{50,p.batch,out.workerLimit,out.head,r.irqJitter,r.blocking},
+                        callbacks,heads,s.lead);
+    if(out.worker<0) {++rejectedRTA;return false;}
+    for(const auto &t:r.peers) {
+      Time bound=response(p,t,callbacks,heads,s.lead);
+      if(bound<0) {++rejectedRTA;return false;}
+      out.peers.push_back(bound);
+    }
+    return true;
+  }
+  Placement place(const std::vector<Markers> &marks,bool leaf) {
     Placement winner;
     if (!phaseModel()) return winner;
     const auto &base=control();
@@ -460,15 +597,27 @@ struct Solver {
     for (const auto &s:p.guards) {
       if (!allowed(s,base)) continue;
       Placement a;
+      // Partial nodes retain the nominal lower bound. Never reject a
+      // subtree based on a risk cost for a still unbound channel.
+      const bool robust=leaf && p.rt.enabled;
+      if(robust && !admit(s,marks,a.rt)) continue;
+      const Time maxStart=robust?*std::max_element(s.start.begin(),s.start.end()):0;
       a.measured=std::max(s.read,s.write);
       a.lead=s.lead;
       for (int k=0;k<p.cycle;++k) {
         // Production of the estimate is separate from IRQ budget admission.
         // Replace the nominal fixed cost, never add it to measured setup.
-        a.write=std::max(a.write,s.start[k]+marks[k].w-p.base);
-        a.read=std::max(a.read,s.start[k]+marks[k].r-p.base);
-        if (std::max(a.write,a.read)>a.peak) {
-          a.peak=std::max(a.write,a.read);
+        Time w=s.start[k]+marks[k].w-p.base, r=s.start[k]+marks[k].r-p.base;
+        a.write=std::max(a.write,w); a.read=std::max(a.read,r);
+        if(robust) {
+          Time migration=maxStart-s.start[k]+p.rt.entryDelta;
+          w+=marks[k].writeRisk.reserve(p.rt.gamma,migration);
+          r+=marks[k].readRisk.reserve(p.rt.gamma,migration);
+        }
+        a.robustWrite=std::max(a.robustWrite,w);
+        a.robustRead=std::max(a.robustRead,r);
+        if (std::max(w,r)>a.peak) {
+          a.peak=std::max(w,r);
           a.criticalPhase=k;
         }
       }
@@ -500,7 +649,7 @@ struct Solver {
     // Each operation contributes to a write marker, a read marker, or both.
     // Unassigned decisions use independent minima, a lower bound even if
     // the best write and read prices come from incompatible choices.
-    struct Delta {int phase; Time w,r,loW,loR,irq,bytes;};
+    struct Delta {int phase; Time w,r,loW,loR,irq,bytes;bool publish;};
     std::vector<std::array<std::vector<Delta>,2>> deltas(n);
     for (int k=0;k<p.cycle;++k) {
       auto &m=marks[k]; auto &phase=s.phases[k];
@@ -519,8 +668,11 @@ struct Solver {
             auto price=b?ref:cp;
             Time excess=price.second-low;
             deltas[i][b].push_back({k,dir?0:excess,excess,dir?0:price.first,price.first,
-                                     b?0:p.copyCost(c.size),b?0:c.size});
+                                     b?0:p.copyCost(c.size),b?0:c.size,dir==0});
           }
+        } else if (p.rt.enabled && refs[i]) {
+          m.readRisk.ref+=p.rt.refDelta;
+          if(!dir) m.writeRisk.ref+=p.rt.refDelta;
         } else if (!refs[i]) {
           m.irq+=p.copyCost(c.size);
           m.volume+=c.size;
@@ -568,6 +720,14 @@ struct Solver {
         auto &m=marks[d.phase];
         m.w+=sign*d.w; m.r+=sign*d.r; m.loW+=sign*d.loW; m.loR+=sign*d.loR;
         m.irq+=sign*d.irq; m.volume+=sign*d.bytes;
+        if(p.rt.enabled) {
+          auto apply=[&](Exposure &e) {
+            if(ref) e.ref+=sign*p.rt.refDelta;
+            else e.copy+=sign*((d.bytes+15)/16)*p.rt.copyDelta;
+          };
+          apply(m.readRisk);
+          if(d.publish) apply(m.writeRisk);
+        }
         valid &= m.irq<=p.limit && m.volume<=65536;
       }
       return valid;
@@ -581,7 +741,11 @@ struct Solver {
       Time objective=p.arm==Budget ? std::max(w*p.readLimit,r*p.writeLimit) : std::max(w,r);
       // Unassigned costs are componentwise lower bounds. Taking max over
       // phases then min over admitted lead times preserves the lower bound.
-      auto placement=place(marks);
+      auto placement=place(marks,depth==variables.size());
+      if(placement.peak==INT64_MAX) {
+        why="no lead satisfies calibration, robust IRQ, CPU and response-time constraints";
+        return;
+      }
       int maxCopies=copied+int(variables.size()-depth);
       if (accepted && found && Rank{placement.peak,objective,0,0,w+r,0,-maxCopies,minimum,n,s.captures}>=best) return;
       if (depth==variables.size()) {
@@ -622,6 +786,20 @@ struct Solver {
               {"candidates",int(p.guards.size())},{"training_peak_ns",placement.measured},
               {"critical_phase",placement.criticalPhase},{"predicted_write_ns",placement.write},
               {"predicted_read_ns",placement.read}};
+          if(p.rt.enabled) {
+            const auto &rt=placement.rt;
+            json::Array peers;
+            for(unsigned i=0;i<p.rt.peers.size();++i) {
+              const auto &task=p.rt.peers[i];
+              peers.push_back(json::Object{{"priority",task.priority},{"response_ns",rt.peers[i]},
+                {"deadline_ns",task.deadline},{"slack_ns",task.deadline-rt.peers[i]}});
+            }
+            result["rt_analysis"]=json::Object{{"robust_read_ns",placement.robustRead},
+              {"robust_write_ns",placement.robustWrite},{"robust_irq_ns",rt.irq},
+              {"worker_response_ns",rt.worker},{"worker_limit_ns",rt.workerLimit},
+              {"worker_slack_ns",rt.workerLimit-rt.worker},{"head_cost_ns",rt.head},
+              {"peers",std::move(peers)}};
+          }
         }
         return;
       }
@@ -761,6 +939,11 @@ struct Solver {
       if (lead) result["entry_guard"]=json::Object{{"budget_ns",p.guardCap},{"lead_ns",lead},
           {"observed_start_max_ns",envelope},{"clock","CLOCK_MONOTONIC"},
           {"first_guarded_boundary",1},{"context","worker"}};
+    }
+    if(found && p.rt.enabled) {
+      auto &rt=*result.getObject("rt_analysis");
+      rt["rejected_evaluations"]=json::Object{{"cpu",rejectedCPU},{"rta",rejectedRTA},
+        {"irq",rejectedIRQ},{"entry_or_failure",rejectedEntry}};
     }
     result["search_complete"]=complete;
     result["evaluated"]=tried;

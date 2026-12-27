@@ -1,0 +1,22 @@
+{
+  "gamma_milli": 1500,
+  "entry_delta_ns": 1500,
+  "ref_delta_ns": 80,
+  "copy_delta_per_16_ns": 30,
+  "irq_jitter_ns": 60000,
+  "guard_irq_ns": 5000,
+  "worker_overhead_ns": 20000,
+  "worker_blocking_ns": 0,
+  "extra_cpu_ppm": 50000,
+  "task_wcet_ns": {
+    "Task100ms": 50000,
+    "Task10ms": 50000,
+    "Task2ms": 50000
+  },
+  "peers": [
+    {"name":"probe95","priority":95,"period_ns":997000,"deadline_ns":997000,
+     "wcet_ns":10000,"release_jitter_ns":5000,"blocking_ns":0},
+    {"name":"monitor40","priority":40,"period_ns":1501000,"deadline_ns":275000,
+     "wcet_ns":10000,"release_jitter_ns":5000,"blocking_ns":0}
+  ]
+}

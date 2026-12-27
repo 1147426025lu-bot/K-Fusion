@@ -275,6 +275,12 @@ def compile_let(args):
 
     plan = json.loads(args.plan.read_text(encoding="utf-8"))
     feedback = None
+    rt_model = None
+    if args.rt_model:
+        require(args.optimize and args.feedback and args.guard_budget_ns and args.arm=="irq-budget"
+                and not args.compare, "--rt-model requires --optimize, --feedback and --guard-budget-ns")
+        rt_model = json.loads(args.rt_model.read_text(encoding="utf-8"))
+        require(isinstance(rt_model,dict),"expected RT model object")
     if args.feedback:
         require(args.optimize and args.arm == "irq-budget", "--feedback requires --optimize with irq-budget")
         feedback = json.loads(args.feedback.read_text(encoding="utf-8"))
@@ -293,7 +299,7 @@ def compile_let(args):
         contracts.append(emit_versioned(plan, directory, args.arm, Budget(args.budget_ns), args.pool_bytes,
                                        args.plan.resolve().parent, optimize=optimize, reuse_only=reuse_only,
                                        feedback=feedback, guard_budget_ns=args.guard_budget_ns,
-                                       max_cycles=args.max_cycles))
+                                         max_cycles=args.max_cycles,rt_model=rt_model))
         dump(directory / "source.json", origin)
         if not args.emit_only:
             subprocess.run(["make", "-s", "-C", str(directory)], check=True)
@@ -333,6 +339,7 @@ def main():
     versioned.add_argument("--feedback", type=Path, help="feedback.json from calibrate-let for --optimize")
     versioned.add_argument("--guard-budget-ns", type=int, default=0,
                            help="maximum FIFO worker wait before each boundary, up to 5%% of the batch")
+    versioned.add_argument("--rt-model",type=Path,help="budgeted uncertainty and fixed-priority peer workload JSON")
     versioned.add_argument("--max-cycles", type=int, help="compile a larger trace capacity for long trials")
     versioned.add_argument("plan", type=Path)
     versioned.add_argument("--out", type=Path, required=True)

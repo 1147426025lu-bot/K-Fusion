@@ -214,7 +214,7 @@ class LETGraph:
 
 
 def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False, reuse_only=False, feedback=None,
-                 guard_budget_ns=0):
+                 guard_budget_ns=0, rt_model=None):
     from .let_joint_pass import LETJointPass, compile_layout
 
     graph = LETGraph.parse(plan)
@@ -223,7 +223,10 @@ def compile_plan(plan, arm, budget, pool_limit=MAX_POOL_BYTES, *, optimize=False
     if optimize and reuse_only:
         raise ValueError("choose either full optimization or reuse only")
     if optimize and not plan.get("adapter"):
-        return LETJointPass(arm, budget, pool_limit, feedback, guard_budget_ns=guard_budget_ns).run(graph)
+        return LETJointPass(arm, budget, pool_limit, feedback, guard_budget_ns=guard_budget_ns,
+                            rt_model=rt_model).run(graph)
+    if rt_model is not None:
+        raise ValueError("RT analysis requires an optimized LLVM task graph")
     if guard_budget_ns:
         raise ValueError("entry guard requires optimized generated jobs")
     if feedback is not None:

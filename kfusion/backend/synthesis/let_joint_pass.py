@@ -141,6 +141,42 @@ def invoke(words):
     return data
 
 
+def rt_words(model, graph, batch):
+    """Validate the manifest only. The LLVM pass owns all timing decisions."""
+    limits = {"gamma_milli":(0,3000),"entry_delta_ns":(0,batch),
+              "ref_delta_ns":(0,batch),"copy_delta_per_16_ns":(0,batch),
+              "irq_jitter_ns":(0,batch-1),"guard_irq_ns":(1,batch-1),
+              "worker_overhead_ns":(1,batch),"worker_blocking_ns":(0,batch),
+              "extra_cpu_ppm":(0,1000000)}
+    if not isinstance(model,dict) or set(model)!=set(limits)|{"task_wcet_ns","peers"}:
+        raise ValueError("RT model requires all costs and task/peer definitions")
+    words = [1]+[checked_int(model[k],lo,hi,k) for k,(lo,hi) in limits.items()]
+    wcet = model["task_wcet_ns"]
+    if not isinstance(wcet,dict) or set(wcet)!={t.name for t in graph.tasks}:
+        raise ValueError("RT model must cover exactly the LET tasks")
+    words.extend(checked_int(wcet[t.name],1,batch,t.name) for t in graph.tasks)
+    peers = model["peers"]
+    if not isinstance(peers,list):
+        raise ValueError("RT peers must be a list")
+    words.append(checked_int(len(peers),1,32,"peer count"))
+    pri,names = {50},set()
+    for t in peers:
+        if not isinstance(t,dict) or set(t)!={"name","priority","period_ns","deadline_ns",
+                                             "wcet_ns","release_jitter_ns","blocking_ns"}:
+            raise ValueError("incomplete or unsupported peer parameters")
+        pr = checked_int(t["priority"],1,99,"priority")
+        if pr in pri or not isinstance(t["name"],str) or not t["name"] or t["name"] in names:
+            raise ValueError("distinct FIFO priorities and peer names required, worker uses 50")
+        pri.add(pr)
+        names.add(t["name"])
+        period = checked_int(t["period_ns"],1,10**9,"period")
+        d = checked_int(t["deadline_ns"],1,period,"deadline")
+        words.extend((pr,period,d,checked_int(t["wcet_ns"],1,d,"wcet"),
+                      checked_int(t["release_jitter_ns"],0,d-1,"release jitter"),
+                      checked_int(t["blocking_ns"],0,d,"blocking")))
+    return words
+
+
 @dataclass(frozen=True)
 class LETJointPass:
     """Driver for the LLVM New Pass Manager. No solver or fallback in the driver."""
@@ -151,6 +187,7 @@ class LETJointPass:
     candidate_limit: int = 512
     work_limit: int = 2_000_000
     guard_budget_ns: int = 0
+    rt_model: dict | None = None
 
     def run(self, graph):
         plan, b, batch = graph.plan, self.budget, graph.batch*1000
@@ -228,7 +265,14 @@ class LETJointPass:
                     words.extend((late,checked_int(row.get("guard_skipped"),0,count-late,"guard_skipped")))
                 if kind == "worker_guard_v4":
                     words.append(checked_int(self.feedback.get("max_uncovered_ppm"),0,10**6,"max_uncovered_ppm"))
+        if self.rt_model is not None:
+            if kind!="worker_guard_v4":
+                raise ValueError("RT analysis requires worker_guard_v4 calibration")
+            words.extend(rt_words(self.rt_model,graph,batch))
         answer = invoke(words)
+        analysis = answer.pop("rt_analysis",None)
+        if (self.rt_model is not None) != (analysis is not None):
+            raise ValueError("missing or unexpected LLVM response-time analysis")
         guard = answer.pop("entry_guard",None)
         choice = answer.pop("guard_choice",None)
         if entry_profile and (not choice or choice["lead_ns"] != (guard or {}).get("lead_ns",0)):
@@ -255,7 +299,7 @@ class LETJointPass:
             # The joint optimum may choose a different layout or sample plan.
             reference = c
             if phased:
-                reference = replace(self,feedback=None,guard_budget_ns=0).run(graph)[2]
+                reference = replace(self,feedback=None,guard_budget_ns=0,rt_model=None).run(graph)[2]
                 starts = next(t["phase_start_max_ns"] for t in trials if t["lead_ns"]==choice["lead_ns"])
                 offsets = {row["phase"]:row for row in c["boundaries"]}
                 for direction,checks in (("write",len(c["exchange_program"]["publish"])),
@@ -272,6 +316,17 @@ class LETJointPass:
             c["guard_choice"] = dict(choice, profile_sha256=digest(self.feedback))
         if guard:
             c["entry_guard"] = guard
+        if analysis is not None:
+            if (len(analysis["peers"])!=len(self.rt_model["peers"]) or
+                    analysis["worker_slack_ns"]<0 or analysis["robust_irq_ns"]>b.limit_ns or
+                    analysis["robust_read_ns"]<choice["predicted_read_ns"] or
+                    analysis["robust_write_ns"]<choice["predicted_write_ns"]):
+                raise ValueError("inconsistent RT analysis")
+            for peer,src in zip(analysis["peers"],self.rt_model["peers"]):
+                if peer["priority"]!=src["priority"] or peer["response_ns"]>src["deadline_ns"]:
+                    raise ValueError("invalid peer response certificate")
+                peer["name"]=src["name"]
+            c["rt_analysis"]=dict(analysis,model=self.rt_model,model_sha256=digest(self.rt_model))
         if observations:
             c["feedback"] = self.feedback
             c["feedback_sha256"] = digest(self.feedback)

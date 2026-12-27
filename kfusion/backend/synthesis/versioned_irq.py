@@ -322,7 +322,7 @@ def rosace_graph(plan, source_root):
 
 
 def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False, reuse_only=False,
-                   feedback=None, guard_budget_ns=0, max_cycles=None):
+                   feedback=None, guard_budget_ns=0, max_cycles=None, rt_model=None):
     if max_cycles is None:
         max_cycles = MAX_CYCLES
     if type(max_cycles) is not int or not 1 <= max_cycles <= 1000000:
@@ -337,7 +337,7 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
         from .let_joint_pass import LETJointPass
         from .versioned_let import LETGraph
         tasks, channels, contract = LETJointPass(
-            arm, budget, pool_limit, feedback, guard_budget_ns=guard_budget_ns
+            arm, budget, pool_limit, feedback, guard_budget_ns=guard_budget_ns, rt_model=rt_model
         ).run(LETGraph.parse(plan))
         if (contract["version_reuse"]["eliminated_captures"] or
                 any(r["input_access"] != "capture" for r in contract["read_versions"])):
@@ -345,7 +345,7 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
     else:
         tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit,
                                                  optimize=optimize, reuse_only=reuse_only, feedback=feedback,
-                                                 guard_budget_ns=guard_budget_ns)
+                                                 guard_budget_ns=guard_budget_ns, rt_model=rt_model)
     _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
     mode = 1 if arm == "thread-copy" else 3
     batch = contract["batch_us"]
