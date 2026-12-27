@@ -169,7 +169,10 @@ class LETJointPass:
             words.extend((c.producer if c.producer is not None else -1, c.size, reusable(plan,i),
                           len(c.readers), *c.readers))
         observations = None
-        if self.feedback is not None:
+        entry_profile = (isinstance(self.feedback,dict) and self.feedback.get("kind")=="worker_guard_v1")
+        if entry_profile and (not self.guard_budget_ns or self.feedback["plan_sha256"]!=digest(plan)):
+            raise ValueError("worker guard calibration requires a matching graph and a positive guard budget")
+        if self.feedback is not None and not entry_profile:
             table = validate_feedback(plan,graph.cycle,self.feedback)
             observations = self.feedback, table
             words.extend((2,0,batch,batch))
@@ -199,9 +202,20 @@ class LETJointPass:
             if self.arm != "irq-budget":
                 raise ValueError("entry guard requires irq-budget")
             words.append(checked_int(self.guard_budget_ns,1,batch//20,"guard_budget_ns"))
+        if entry_profile:
+            trials = self.feedback["candidates"]
+            words.append(checked_int(len(trials),2,64,"guard candidates"))
+            for row in trials:
+                words.append(checked_int(row["lead_ns"],0,batch//20,"lead_ns"))
+                for metric in ("entry_ns","read_ns","write_ns","callback_ns","probe_ns"):
+                    words.append(checked_int(row[metric],1,10**12,metric))
+                words.append(checked_int(row["failed"],0,1,"failed"))
         answer = invoke(words)
         guard = answer.pop("entry_guard",None)
-        if self.guard_budget_ns and not (guard and 0 < guard["lead_ns"] <= self.guard_budget_ns):
+        choice = answer.pop("guard_choice",None)
+        if entry_profile and (not choice or choice["lead_ns"] != (guard or {}).get("lead_ns",0)):
+            raise ValueError("LLVM failed to select a measured worker guard")
+        if self.guard_budget_ns and not choice and not (guard and 0 < guard["lead_ns"] <= self.guard_budget_ns):
             raise ValueError("LLVM did not supply a bounded worker guard")
         blocks = answer.pop("partition")
         if sorted(i for group in blocks for i in group) != list(range(len(graph.channels))):
@@ -216,10 +230,14 @@ class LETJointPass:
         tasks, channels, c = compile_layout(physical, self.arm, b, self.pool_limit, True, False,
                                             observations, answer)
         c["layout_search"] = info
-        if guard:
-            c["entry_guard"] = guard
         if layout:
             c["label_layout"] = layout
+        if entry_profile:
+            if digest(c)!=self.feedback["contract_sha256"]:
+                raise ValueError("calibrated exchange program differs from the compiled program")
+            c["guard_choice"] = dict(choice, profile_sha256=digest(self.feedback))
+        if guard:
+            c["entry_guard"] = guard
         if observations:
             c["feedback"] = self.feedback
             c["feedback_sha256"] = digest(self.feedback)

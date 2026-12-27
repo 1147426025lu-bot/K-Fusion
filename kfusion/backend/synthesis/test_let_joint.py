@@ -25,6 +25,30 @@ def optimize(plan, **kw):
 
 
 class JointPassTests(unittest.TestCase):
+    def test_profile_selects_only_supported_non_regressing_worker_leads(self):
+        plan = example()
+        ungated = optimize(plan)
+        base = dict(lead_ns=0,entry_ns=8000,read_ns=9000,write_ns=8900,
+                    callback_ns=6000,probe_ns=10000,failed=0)
+        guarded = dict(base,lead_ns=30000,entry_ns=3000,read_ns=3900,write_ns=3800)
+        profile = dict(kind="worker_guard_v1", plan_sha256=digest(plan),
+                       contract_sha256=digest(ungated),candidates=[base,guarded])
+
+        def choice(cap=50000):
+            c = optimize(plan,feedback=profile,guard_budget_ns=cap)
+            self.assertEqual(c["exchange_program"],ungated["exchange_program"])
+            self.assertEqual(c["guard_choice"]["lead_ns"],c.get("entry_guard",{}).get("lead_ns",0))
+            return c["guard_choice"]["lead_ns"]
+        self.assertEqual(choice(),30000)
+        self.assertEqual(choice(20000),0)
+        for change in (dict(failed=1),dict(entry_ns=8100),dict(callback_ns=7000),
+                       dict(probe_ns=11000),dict(write_ns=8950),dict(read_ns=9100)):
+            profile["candidates"][1]=dict(guarded,**change)
+            self.assertEqual(choice(),0)
+        profile["contract_sha256"]="invalid"
+        with self.assertRaisesRegex(ValueError,"exchange program differs"):
+            choice()
+
     def test_guard_is_bounded_and_does_not_move_io(self):
         from .versioned_irq import runner_source
         plan = example()

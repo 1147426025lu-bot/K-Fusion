@@ -36,7 +36,7 @@ int main(int argc, char **argv)
     unsigned sample_count = atoi(argv[4]);
     if (cpu < 0 || cpu >= CPU_SETSIZE || priority < 1 || priority > 99 ||
         period_us < 100 || period_us > 1000000 || sample_count == 0 ||
-        sample_count > 200000)
+        sample_count > 630000)
         return 2;
     struct sample *rows = calloc(sample_count, sizeof(*rows));
     if (!rows)

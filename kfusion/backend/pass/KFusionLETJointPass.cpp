@@ -31,11 +31,16 @@ struct Channel {
   bool reusable;
   IDs readers;
 };
+struct GuardSample {
+  Time lead,entry,read,write,callback,probe;
+  bool failed;
+};
 struct Input {
   int cycle, arm, model, candidateLimit;
   Time batch, limit, pool, base, check, action, unit, workLimit;
   Time reserve, writeLimit, readLimit;
   Time guardCap=0;
+  std::vector<GuardSample> guards;
   bool pack;
   std::vector<Task> tasks;
   std::vector<Channel> labels;
@@ -111,6 +116,17 @@ struct Decoder {
     // Optional extension to v1 graphs. Only the existing FIFO worker may
     // wait, and for at most five percent of the period.
     if (pos<data.getNumElements()) p.guardCap=take(0,p.batch/20);
+    if (pos<data.getNumElements()) {
+      int count=take(2,64);
+      std::set<Time> seen;
+      auto ns=[&](){return take(0,1000000000000LL);};
+      while (count-- && ok) {
+        Time lead=take(0,p.batch/20);
+        if (!seen.insert(lead).second) return false;
+        p.guards.push_back({lead,ns(),ns(),ns(),ns(),ns(),bool(take(0,1))});
+      }
+      if (!p.guardCap || !seen.count(0)) return false;
+    }
     return ok && pos==data.getNumElements() && (!p.guardCap || p.arm==Budget);
   }
 };
@@ -613,7 +629,26 @@ struct Solver {
       Time envelope=0;
       for (auto &r:p.entry) envelope=std::max(envelope,r.second);
       Time lead=envelope?std::min(envelope,p.guardCap):p.guardCap;
-      result["entry_guard"]=json::Object{{"budget_ns",p.guardCap},{"lead_ns",lead},
+      if (!p.guards.empty()) {
+        // All observations use the selected exchange program and identical
+        // kernel module. Budget bounds reserved wall time, not measured CPU.
+        auto base=*std::find_if(p.guards.begin(),p.guards.end(),[](auto &s){return s.lead==0;});
+        auto winner=base;
+        for (const auto &s:p.guards) {
+          if (!s.lead || s.lead>p.guardCap || s.failed || s.entry>=base.entry ||
+              s.read>base.read || s.write>base.write || s.probe>base.probe ||
+              s.callback>p.limit || s.callback>base.callback) continue;
+          auto peak=std::max(s.read,s.write);
+          if (peak>=std::max(base.read,base.write)) continue;
+          if (std::make_tuple(peak,s.entry,s.lead) <
+              std::make_tuple(std::max(winner.read,winner.write),winner.entry,winner.lead))
+            winner=s;
+        }
+        lead=winner.lead;
+        result["guard_choice"]=json::Object{{"lead_ns",lead},{"budget_ns",p.guardCap},
+            {"candidates",int(p.guards.size())},{"training_peak_ns",std::max(winner.read,winner.write)}};
+      }
+      if (lead) result["entry_guard"]=json::Object{{"budget_ns",p.guardCap},{"lead_ns",lead},
           {"observed_start_max_ns",envelope},{"clock","CLOCK_MONOTONIC"},
           {"first_guarded_boundary",1},{"context","worker"}};
     }

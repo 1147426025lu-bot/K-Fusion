@@ -8,6 +8,7 @@ import csv
 import gzip
 import hashlib
 import json
+import re
 from math import lcm
 from pathlib import Path
 import struct
@@ -213,6 +214,40 @@ def build_feedback(root: Path, workload: str, train_rounds: list[int], holdout_r
     return feedback, validation
 
 
+def _guard_profile(root, name, results):
+    """Export observations, leaving all candidate selection to the LLVM pass."""
+    def digest(value):
+        return _digest(json.dumps(value,sort_keys=True,separators=(",",":")).encode())
+
+    signatures, candidates, leads = set(), [], set()
+    for row in results:
+        arm = row["arm"]
+        build = root / "build" / name / arm
+        contract = read_json(build / "versioned_contract.json")
+        contract.pop("entry_guard",None)
+        contract.pop("guard_choice",None)
+        signatures.add((digest(read_json(build / "plan.json")),digest(contract),
+                        _digest((build / "kf_rosace.ko").read_bytes()),
+                        _digest((build / "jobs.c.inc").read_bytes())))
+        lead = row["worker_guard_ns"]
+        require(lead not in leads and (lead == 0) == (arm == "baseline"),"ambiguous worker guard groups")
+        leads.add(lead)
+        require(row["matching_outputs"],"different outputs in guard comparison")
+        # A late worker wakeup can miss the optional guard without missing
+        # any LET deadline. Keep that counter separate from violations.
+        violations = ("task_misses","batch_misses","omitted_commits","publication_unobserved",
+                      "probe_misses","read_over_60us","write_over_60us")
+        candidates.append(dict(lead_ns=lead,entry_ns=round(row["entry_max_us"]*1000),
+                               read_ns=round(row["read_max_us"]*1000),write_ns=round(row["write_max_us"]*1000),
+                               callback_ns=round(row["irq_max_us"]*1000),probe_ns=round(row["probe_max_us"]*1000),
+                               guard_late=row["guard_late"],guard_skipped=row["guard_skipped"],
+                               failed=int(any(row[k] for k in violations)),rounds=row["trials"]))
+    require(len(signatures)==1 and 0 in leads,"guard comparison changed the compiled workload")
+    plan,contract,module,jobs = signatures.pop()
+    return dict(kind="worker_guard_v1",plan_sha256=plan,contract_sha256=contract,
+                module_sha256=module,jobs_sha256=jobs,candidates=candidates)
+
+
 def replay_joint(root, out):
     """Replay a complete matrix. Keep the maximizing sample and each logical event stream."""
     import heapq
@@ -256,6 +291,23 @@ def replay_joint(root, out):
         require(not remainder and cycles % contract["hyperperiod_batches"] == 0, "partial hyperperiod")
         plans[name].add((_digest((build/"plan.json").read_bytes()), seconds, contract["budget"]["limit_ns"]))
         row, raw, samples = _replay(trial,build,cycles,True,timing=events)
+        guard = contract.get("entry_guard")
+        late = skipped = 0
+        if guard:
+            counter = re.findall(r"^guard_late=(\d+) guard_skipped=(\d+)$",
+                                 (trial/"runner.log").read_text(),re.M)
+            require(len(counter)==1, f"{trial}: missing worker guard counters")
+            late,skipped = map(int,counter[0])
+            require(late+skipped<=cycles and 0 < guard["lead_ns"] <= guard["budget_ns"]
+                    <= info["target"]["batch_ns"]//20, f"{trial}: invalid worker guard")
+        row.update(worker_guard_ns=guard["lead_ns"] if guard else 0,
+                   guard_late=late,guard_skipped=skipped,
+                   kernel_sha256=_digest((build/"kf_rosace.ko").read_bytes()))
+        start = float((trial/"start.txt").read_text())
+        end = float((trial/"end.txt").read_text())
+        pressure = (trial/"pressure.log").read_text().splitlines()
+        row["pressure_completions"] = sum(start <= float(line.split()[1]) < end
+                                          for line in pressure if line.startswith("P_END "))
         require(row["completed"] and row["pressure_command_pct"] > 0 and row["probe_samples"] > 0,
                 f"{trial}: incomplete trace")
         signals[name].add(row["data_sha256"])
@@ -287,6 +339,11 @@ def replay_joint(root, out):
         require({r[0]["round"] for r in runs} == {r[0]["round"] for r in groups[name,"baseline"]},
                 f"{name}: missing paired trials")
         _,reads,writes,callbacks = [list(x) for x in zip(*runs)]
+        require(len({x[0]["worker_guard_ns"] for x in runs})==1, f"{name}: guard varies across rounds")
+        result.update(worker_guard_ns=runs[0][0]["worker_guard_ns"],
+                      guard_late=sum(x[0]["guard_late"] for x in runs),
+                      guard_skipped=sum(x[0]["guard_skipped"] for x in runs),
+                      pressure_completions=sum(x[0]["pressure_completions"] for x in runs))
         reads,writes,callbacks = (sum(seq,[]) for seq in (reads,writes,callbacks))
         tail = math.ceil(len(reads)/1000)
         result.update(tail_samples=tail,read_tail_mean_us=mean_worst(reads,tail),write_tail_mean_us=mean_worst(writes,tail),
@@ -303,7 +360,15 @@ def replay_joint(root, out):
             result[direction+"_task_spread_us"] = max(
                 (max(e["max_offset_ns"] for e in group)-min(e["min_offset_ns"] for e in group)
                  for group in by_task.values()),default=0)/1000
+    profiles = {}
+    for name in plans:
+        if any(x["worker_guard_ns"] for x in rows if x["workload"]==name):
+            require(all(not (x["throttled_before"] or x["throttled_after"])
+                        for x in rows if x["workload"]==name),"throttled guard measurement")
+            profiles[name] = _guard_profile(root,name,[r for r in across if r["workload"]==name])
     out.mkdir(parents=True,exist_ok=False)
+    for name,profile in profiles.items():
+        (out/(name+".guard.json")).write_text(json.dumps(profile,indent=2)+"\n",encoding="utf-8")
     for file,values in (("per_trial",rows),("across_rounds",across),("by_task",tasks),
                         ("event_timing",events),("peak_breakdown",peaks)):
         write_csv(out/(file+".csv"),values)
