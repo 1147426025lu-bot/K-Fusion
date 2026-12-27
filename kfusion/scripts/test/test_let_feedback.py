@@ -4,10 +4,29 @@ import hashlib
 import json
 from pathlib import Path
 
-from scripts.let_feedback import _hashes, _observe, build_feedback, _check_policy_comparison
+from scripts.let_feedback import _hashes, _observe, build_feedback, _check_policy_comparison, _check_storage_only
 
 
 class FeedbackTests(unittest.TestCase):
+    def test_replay_distinguishes_storage_from_computation(self):
+        from backend.synthesis.versioned_irq import emit_versioned
+        from backend.synthesis.versioned_let import Budget
+        plan = dict(batch_us=1000,tasks=[dict(name="a",period_us=1000,let_us=1000)],
+                    channels=[dict(name="x",bytes=8,producer="a",readers=[])])
+        with tempfile.TemporaryDirectory() as tmp:
+            a,b = Path(tmp)/"a",Path(tmp)/"b"
+            for folder, arm in ((a,"irq-ref-live"),(b,"irq-copy")):
+                emit_versioned(plan,folder,arm,Budget(20000),1<<20,Path(tmp))
+            file=b/"versioned_contract.json"
+            contract=json.loads(file.read_text())
+            contract.update(rt_analysis={"example":True},guard_choice={"same_exchange":False})
+            file.write_text(json.dumps(contract))
+            _check_storage_only(a,b)
+            with (b/"jobs.c.inc").open("ab") as f:
+                f.write(b"/* different */")
+            with self.assertRaisesRegex(ValueError,"regenerated computation"):
+                _check_storage_only(a,b)
+
     def test_same_lead_allowed_only_with_original_calibration(self):
         with tempfile.TemporaryDirectory() as temp:
             root = Path(temp)

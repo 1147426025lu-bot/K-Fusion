@@ -43,8 +43,16 @@ for arm in baseline guard80 auto;do
  (cd "$out";sha256sum *.json *.h *.c *.ko *.inc runner Makefile >experiment-build.sha256)
 done
 for x in kf_rosace.ko exchange.h jobs.c.inc;do
- cmp "$study/build/waters_chain/auto/$x" "$study/build/waters_chain/baseline/$x"
+ cmp "$study/build/waters_chain/guard80/$x" "$study/build/waters_chain/baseline/$x"
 done
+python3 - "$study/build/waters_chain" <<'PY'
+from scripts.let_feedback import _check_storage_only
+import sys
+from pathlib import Path
+build=Path(sys.argv[1])
+_check_storage_only(build/"baseline",build/"auto")
+print("STORAGE_ONLY_VERIFIED")
+PY
 grep -A24 '"rt_analysis"' "$study/build/waters_chain/auto/versioned_contract.json"
 # Isolate the effect of the observer deadline with the same cost assumptions.
 for dl in 230000 320000;do

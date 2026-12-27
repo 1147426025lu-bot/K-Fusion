@@ -254,6 +254,34 @@ def _guard_profile(root, name, results, phase_maxima):
                 module_sha256=module,jobs_sha256=jobs,candidates=candidates)
 
 
+def _check_storage_only(ref, candidate):
+    """Regenerate both sides when different storage changes job pointer expressions."""
+    from backend.synthesis.versioned_let import LETGraph
+    from backend.synthesis.versioned_irq import channel_code, job_source
+    plan = read_json(ref/"plan.json")
+    require(plan == read_json(candidate/"plan.json") and "rosace" not in plan,
+            "expected the same synthetic task plan")
+    graph = LETGraph.parse(plan)
+    base = read_json(ref/"versioned_contract.json")
+    change = read_json(candidate/"versioned_contract.json")
+    require(change.get("rt_analysis") and change["guard_choice"].get("same_exchange") is False
+            and all(change.get(k)==base.get(k) for k in
+                    ("exchange_program","read_versions","label_layout","batch_us","hyperperiod_batches"))
+            and not base.get("label_layout"), "expected storage-only change")
+    for folder, contract in ((ref,base),(candidate,change)):
+        meta = read_json(folder/"measurement.json")
+        require(meta["workload"]=="versioned_let" and
+                [(c["name"],c["bytes"]) for c in contract["channels"]] ==
+                [(c["name"],c["bytes"]) for c in plan["channels"]], "changed logical channels")
+        _, exchange, _, inputs, outputs = channel_code(graph.tasks,graph.channels,contract)
+        expected = job_source(graph.tasks,inputs,outputs,graph.batch)
+        require((folder/"jobs.c.inc").read_text(encoding="utf-8") == expected,
+                "job differs from regenerated computation")
+        header = (folder/"exchange.h").read_text(encoding="utf-8").encode()
+        require(header.endswith(("\n".join(exchange)+"\n").encode()) and
+                _digest(header)==meta["host_abi"]["layout_sha256"],"wrong generated exchange")
+
+
 def _check_policy_comparison(root, name, results):
     """Holdouts may contain identical executables. Never turn them into training data."""
     arms = {r["arm"]: r["worker_guard_ns"] for r in results}
@@ -275,8 +303,10 @@ def _check_policy_comparison(root, name, results):
             "calibration differs from long-run baseline")
     for arm in arms:
         binary = build/arm
-        require((binary/"jobs.c.inc").read_bytes() == (ref/"jobs.c.inc").read_bytes(),
-                "computation changed between policies")
+        if (binary/"jobs.c.inc").read_bytes() != (ref/"jobs.c.inc").read_bytes():
+            require(arm=="auto" and choice.get("same_exchange") is False,
+                    "computation changed between policies")
+            _check_storage_only(ref,binary)
         if arm == "guard80" or (arm == "auto" and choice.get("same_exchange")):
             require((binary/"kf_rosace.ko").read_bytes() == (ref/"kf_rosace.ko").read_bytes(),
                     "kernel differs despite unchanged exchange")
