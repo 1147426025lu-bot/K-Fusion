@@ -25,6 +25,30 @@ def optimize(plan, **kw):
 
 
 class JointPassTests(unittest.TestCase):
+    def test_joint_choice_accounts_for_the_phase_of_the_entry_peak(self):
+        plan = example()
+        plan["tasks"][0].update(period_us=2000,let_us=2000)
+        base = dict(lead_ns=0,entry_ns=8000,read_ns=9000,write_ns=8900,
+                    phase_start_max_ns=[8200,8000],callback_ns=6000,probe_ns=10000,failed=0)
+        active = dict(base,lead_ns=10000,entry_ns=2900,read_ns=3800,write_ns=3700,
+                      phase_start_max_ns=[3000,600])
+        idle = dict(base,lead_ns=20000,entry_ns=3000,read_ns=3900,write_ns=3800,
+                    phase_start_max_ns=[800,3100])
+        profile = dict(kind="worker_guard_v2",plan_sha256=digest(plan),
+                       contract_sha256=digest(optimize(plan)),candidates=[base,active,idle])
+        def select():
+            return optimize(plan,feedback=profile,guard_budget_ns=25000)["guard_choice"]
+        selected = select()
+        # In the idle phase only the 48 ns clock check remains. In the
+        # publication phase another 160 ns are charged for the exchange.
+        self.assertEqual((selected["critical_phase"],selected["predicted_read_ns"],
+                          selected["lead_ns"]), (1,3148,20000))
+        idle["phase_start_max_ns"].reverse()
+        self.assertEqual(select()["lead_ns"],10000)
+        idle["phase_start_max_ns"].pop()
+        with self.assertRaisesRegex(ValueError,"phase timing"):
+            select()
+
     def test_profile_selects_only_supported_non_regressing_worker_leads(self):
         plan = example()
         ungated = optimize(plan)

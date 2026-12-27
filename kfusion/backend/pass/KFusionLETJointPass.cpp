@@ -34,6 +34,7 @@ struct Channel {
 struct GuardSample {
   Time lead,entry,read,write,callback,probe;
   bool failed;
+  std::vector<Time> start; // max(due -> exchange start), indexed by phase
 };
 struct Input {
   int cycle, arm, model, candidateLimit;
@@ -126,6 +127,15 @@ struct Decoder {
         p.guards.push_back({lead,ns(),ns(),ns(),ns(),ns(),bool(take(0,1))});
       }
       if (!p.guardCap || !seen.count(0)) return false;
+      if (pos<data.getNumElements()) {
+        // This model uses measured pre-exchange time plus static action
+        // prices. Do not mix it with other inclusive timing profiles.
+        if (p.model!=0 || p.reserve || !p.costs.empty() || p.writeLimit!=p.readLimit) return false;
+        for (auto &sample:p.guards) {
+          for (int k=0;k<p.cycle && ok;++k) sample.start.push_back(ns());
+          if (!ok || *std::max_element(sample.start.begin(),sample.start.end())<sample.entry) return false;
+        }
+      }
     }
     return ok && pos==data.getNumElements() && (!p.guardCap || p.arm==Budget);
   }
@@ -385,7 +395,7 @@ json::Object lower(const Input &p, const std::vector<Channel> &channels,
 
 // Worst normalized completion offset first. Predicted task-wise peak-to-peak
 // variation breaks ties. All products are formed only after window admission.
-using Rank=std::tuple<Time,Time,Time,Time,int,Time,int,int>;
+using Rank=std::tuple<Time,Time,Time,Time,Time,Time,int,Time,int,int>;
 struct Solver {
   const Input &p;
   int tried=0, feasible=0;
@@ -397,6 +407,48 @@ struct Solver {
   explicit Solver(const Input &p):p(p) {}
 
   struct Markers {Time w=0,r=0,loW=0,loR=0,irq=0,volume=0;};
+  // The same clocks determine both the exchange load and where timer
+  // interference can coincide with it. A candidate with a lower global
+  // entry maximum need not have a lower completion maximum.
+  struct Placement {
+    Time peak=0, write=0, read=0, lead=0, measured=0;
+    int criticalPhase=-1;
+  };
+  bool phaseModel() const { return !p.guards.empty() && !p.guards.front().start.empty(); }
+  const GuardSample &control() const {
+    return *std::find_if(p.guards.begin(),p.guards.end(),[](const auto &s){return !s.lead;});
+  }
+  bool allowed(const GuardSample &s,const GuardSample &base) const {
+    if (!s.lead) return true;
+    return s.lead<=p.guardCap && !s.failed && s.entry<base.entry &&
+           s.read<=base.read && s.write<=base.write && s.probe<=base.probe &&
+           s.callback<=p.limit && s.callback<=base.callback &&
+           std::max(s.read,s.write)<std::max(base.read,base.write);
+  }
+  Placement place(const std::vector<Markers> &marks) const {
+    Placement winner;
+    if (!phaseModel()) return winner;
+    const auto &base=control();
+    winner.peak=INT64_MAX;
+    for (const auto &s:p.guards) {
+      if (!allowed(s,base)) continue;
+      Placement a;
+      a.measured=std::max(s.read,s.write);
+      a.lead=s.lead;
+      for (int k=0;k<p.cycle;++k) {
+        // Production of the estimate is separate from IRQ budget admission.
+        // Replace the nominal fixed cost, never add it to measured setup.
+        a.write=std::max(a.write,s.start[k]+marks[k].w-p.base);
+        a.read=std::max(a.read,s.start[k]+marks[k].r-p.base);
+        if (std::max(a.write,a.read)>a.peak) {
+          a.peak=std::max(a.write,a.read);
+          a.criticalPhase=k;
+        }
+      }
+      if (std::tie(a.peak,a.lead)<std::tie(winner.peak,winner.lead)) winner=a;
+    }
+    return winner;
+  }
   void evaluate(const Groups &layout,const std::vector<Channel> &channels,const Mask &eager) {
     ++tried;
     Schedule s(p,channels,eager);
@@ -500,8 +552,11 @@ struct Solver {
       if (p.arm==Budget && (w>p.writeLimit || r>p.readLimit)) return;
       if (p.arm==ThreadCopy) w=r=0;
       Time objective=p.arm==Budget ? std::max(w*p.readLimit,r*p.writeLimit) : std::max(w,r);
+      // Unassigned costs are componentwise lower bounds. Taking max over
+      // phases then min over admitted lead times preserves the lower bound.
+      auto placement=place(marks);
       int maxCopies=copied+int(variables.size()-depth);
-      if (accepted && found && Rank{objective,0,w+r,0,-maxCopies,minimum,n,s.captures}>=best) return;
+      if (accepted && found && Rank{placement.peak,objective,0,0,w+r,0,-maxCopies,minimum,n,s.captures}>=best) return;
       if (depth==variables.size()) {
         auto a=allocate(p,channels,s,refs);
         complete &= a.exact;
@@ -516,7 +571,8 @@ struct Solver {
         if (p.model==2)
           for (int k=0;k<p.cycle;++k)
             residual=std::max(residual,marks[k].r-p.entry[k].second);
-        Rank score{objective,std::max(sw,sr),w+r,residual,-copied,minimum+a.extra,n,s.captures};
+        Rank score{placement.peak,objective,placement.lead,std::max(sw,sr),w+r,residual,
+                   -copied,minimum+a.extra,n,s.captures};
         if (found && score>=best) return;
         found=true; best=score;
         json::Array choices;
@@ -534,11 +590,18 @@ struct Solver {
           {"write_margin_ns",p.writeLimit-w},{"read_margin_ns",p.readLimit-r},
           {"checks",s.checks}};
         if (p.model==2) result["max_exchange_ns"]=residual;
+        if (phaseModel()) {
+          result["guard_choice"]=json::Object{{"lead_ns",placement.lead},{"budget_ns",p.guardCap},
+              {"candidates",int(p.guards.size())},{"training_peak_ns",placement.measured},
+              {"critical_phase",placement.criticalPhase},{"predicted_write_ns",placement.write},
+              {"predicted_read_ns",placement.read}};
+        }
         return;
       }
       int i=variables[depth];
       for (bool ref:{true,false}) {
         left-=1+Time(deltas[i][ref].size());
+        if (phaseModel()) left-=Time(p.guards.size())*p.cycle;
         if (left<0) {complete=false;return;}
         refs[i]=ref;
         if (change(i,ref,1)) search(depth+1,copied+!ref);
@@ -629,15 +692,17 @@ struct Solver {
       Time envelope=0;
       for (auto &r:p.entry) envelope=std::max(envelope,r.second);
       Time lead=envelope?std::min(envelope,p.guardCap):p.guardCap;
-      if (!p.guards.empty()) {
+      if (phaseModel()) {
+        lead=*result.getObject("guard_choice")->getInteger("lead_ns");
+        for (auto &s:p.guards) if (s.lead==lead)
+          envelope=*std::max_element(s.start.begin(),s.start.end());
+      } else if (!p.guards.empty()) {
         // All observations use the selected exchange program and identical
         // kernel module. Budget bounds reserved wall time, not measured CPU.
-        auto base=*std::find_if(p.guards.begin(),p.guards.end(),[](auto &s){return s.lead==0;});
+        const auto &base=control();
         auto winner=base;
         for (const auto &s:p.guards) {
-          if (!s.lead || s.lead>p.guardCap || s.failed || s.entry>=base.entry ||
-              s.read>base.read || s.write>base.write || s.probe>base.probe ||
-              s.callback>p.limit || s.callback>base.callback) continue;
+          if (!s.lead || !allowed(s,base)) continue;
           auto peak=std::max(s.read,s.write);
           if (peak>=std::max(base.read,base.write)) continue;
           if (std::make_tuple(peak,s.entry,s.lead) <

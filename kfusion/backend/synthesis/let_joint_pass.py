@@ -1,6 +1,6 @@
 """Task-graph transformation before Linux LET host and IRQ code generation."""
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from functools import lru_cache
 from pathlib import Path
 import atexit
@@ -169,7 +169,8 @@ class LETJointPass:
             words.extend((c.producer if c.producer is not None else -1, c.size, reusable(plan,i),
                           len(c.readers), *c.readers))
         observations = None
-        entry_profile = (isinstance(self.feedback,dict) and self.feedback.get("kind")=="worker_guard_v1")
+        kind = self.feedback.get("kind") if isinstance(self.feedback,dict) else None
+        entry_profile = kind in ("worker_guard_v1","worker_guard_v2")
         if entry_profile and (not self.guard_budget_ns or self.feedback["plan_sha256"]!=digest(plan)):
             raise ValueError("worker guard calibration requires a matching graph and a positive guard budget")
         if self.feedback is not None and not entry_profile:
@@ -203,6 +204,8 @@ class LETJointPass:
                 raise ValueError("entry guard requires irq-budget")
             words.append(checked_int(self.guard_budget_ns,1,batch//20,"guard_budget_ns"))
         if entry_profile:
+            if "io_profile" in plan:
+                raise ValueError("guard calibration cannot combine inclusive timing models")
             trials = self.feedback["candidates"]
             words.append(checked_int(len(trials),2,64,"guard candidates"))
             for row in trials:
@@ -210,6 +213,12 @@ class LETJointPass:
                 for metric in ("entry_ns","read_ns","write_ns","callback_ns","probe_ns"):
                     words.append(checked_int(row[metric],1,10**12,metric))
                 words.append(checked_int(row["failed"],0,1,"failed"))
+            if kind == "worker_guard_v2":
+                for row in trials:
+                    starts = row["phase_start_max_ns"]
+                    if not isinstance(starts,list) or len(starts)!=graph.cycle:
+                        raise ValueError("incomplete phase timing data")
+                    words.extend(checked_int(x,0,10**12,"phase_start_max_ns") for x in starts)
         answer = invoke(words)
         guard = answer.pop("entry_guard",None)
         choice = answer.pop("guard_choice",None)
@@ -233,7 +242,23 @@ class LETJointPass:
         if layout:
             c["label_layout"] = layout
         if entry_profile:
-            if digest(c)!=self.feedback["contract_sha256"]:
+            # Check the calibration's original (unprotected) exchange program.
+            # The joint optimum may choose a different layout or sample plan.
+            reference = c
+            if kind == "worker_guard_v2":
+                reference = replace(self,feedback=None,guard_budget_ns=0).run(graph)[2]
+                starts = next(t["phase_start_max_ns"] for t in trials if t["lead_ns"]==choice["lead_ns"])
+                offsets = {row["phase"]:row for row in c["boundaries"]}
+                for direction,checks in (("write",len(c["exchange_program"]["publish"])),
+                                         ("read",c["max_schedule_checks_per_irq"])):
+                    fixed = b.base_ns + checks*b.schedule_check_ns
+                    peak = max(start + offsets.get(i,{}).get(f"estimated_{direction}_ns",fixed)-b.base_ns
+                               for i,start in enumerate(starts))
+                    if peak != choice[f"predicted_{direction}_ns"]:
+                        raise ValueError("phase cost differs from emitted exchange plan")
+                choice["same_exchange"] = all(c.get(k)==reference.get(k) for k in
+                    ("exchange_program","label_layout","channels","snapshot_allocation","read_versions"))
+            if digest(reference)!=self.feedback["contract_sha256"]:
                 raise ValueError("calibrated exchange program differs from the compiled program")
             c["guard_choice"] = dict(choice, profile_sha256=digest(self.feedback))
         if guard:

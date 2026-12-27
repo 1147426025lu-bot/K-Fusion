@@ -214,7 +214,7 @@ def build_feedback(root: Path, workload: str, train_rounds: list[int], holdout_r
     return feedback, validation
 
 
-def _guard_profile(root, name, results):
+def _guard_profile(root, name, results, phase_maxima):
     """Export observations, leaving all candidate selection to the LLVM pass."""
     def digest(value):
         return _digest(json.dumps(value,sort_keys=True,separators=(",",":")).encode())
@@ -237,14 +237,17 @@ def _guard_profile(root, name, results):
         # any LET deadline. Keep that counter separate from violations.
         violations = ("task_misses","batch_misses","omitted_commits","publication_unobserved",
                       "probe_misses","read_over_60us","write_over_60us")
+        starts = phase_maxima[name,arm]
+        require(min(starts)>=0,"missing worker calibration phase")
         candidates.append(dict(lead_ns=lead,entry_ns=round(row["entry_max_us"]*1000),
+                               phase_start_max_ns=starts,
                                read_ns=round(row["read_max_us"]*1000),write_ns=round(row["write_max_us"]*1000),
                                callback_ns=round(row["irq_max_us"]*1000),probe_ns=round(row["probe_max_us"]*1000),
                                guard_late=row["guard_late"],guard_skipped=row["guard_skipped"],
                                failed=int(any(row[k] for k in violations)),rounds=row["trials"]))
     require(len(signatures)==1 and 0 in leads,"guard comparison changed the compiled workload")
     plan,contract,module,jobs = signatures.pop()
-    return dict(kind="worker_guard_v1",plan_sha256=plan,contract_sha256=contract,
+    return dict(kind="worker_guard_v2",plan_sha256=plan,contract_sha256=contract,
                 module_sha256=module,jobs_sha256=jobs,candidates=candidates)
 
 
@@ -267,6 +270,7 @@ def replay_joint(root, out):
     signals = defaultdict(set)
     plans = defaultdict(set)
     groups = defaultdict(list)
+    phase_maxima = {}
     for order, item in enumerate(matrix, 1):
         name, rnd, arm = item["case"], int(item["round"]), item["arm"]
         require(all(s and s not in (".","..") and Path(s).name == s for s in (name,arm)), "invalid trial name")
@@ -316,6 +320,11 @@ def replay_joint(root, out):
         peaks.extend(samples)
         trace = struct.Struct(info["trace"]["format"])
         values = [r[:7] for r in trace.iter_unpack(raw)]
+        cycle = contract["hyperperiod_batches"]
+        starts = phase_maxima.setdefault((name,arm),[-1]*cycle)
+        for tick,record in enumerate(values):
+            phase = tick % cycle
+            starts[phase] = max(starts[phase],record[2]-record[0])
         reads = [r[4]-r[0] for r in values[:-1]]
         writes = [r[3]-r[0] for r in values[1:]]
         callbacks = [r[6] for r in values]
@@ -365,7 +374,7 @@ def replay_joint(root, out):
         if any(x["worker_guard_ns"] for x in rows if x["workload"]==name):
             require(all(not (x["throttled_before"] or x["throttled_after"])
                         for x in rows if x["workload"]==name),"throttled guard measurement")
-            profiles[name] = _guard_profile(root,name,[r for r in across if r["workload"]==name])
+            profiles[name] = _guard_profile(root,name,[r for r in across if r["workload"]==name],phase_maxima)
     out.mkdir(parents=True,exist_ok=False)
     for name,profile in profiles.items():
         (out/(name+".guard.json")).write_text(json.dumps(profile,indent=2)+"\n",encoding="utf-8")
