@@ -251,6 +251,34 @@ def _guard_profile(root, name, results, phase_maxima):
                 module_sha256=module,jobs_sha256=jobs,candidates=candidates)
 
 
+def _check_policy_comparison(root, name, results):
+    """Holdouts may contain identical executables. Never turn them into training data."""
+    arms = {r["arm"]: r["worker_guard_ns"] for r in results}
+    require(set(arms) == {"baseline", "guard80", "auto"} and arms["baseline"] == 0
+            and arms["guard80"] == 80000, "expected baseline, fixed 80 us and automatic arms")
+    build = root / "build" / name
+    choice = read_json(build/"auto"/"versioned_contract.json").get("guard_choice", {})
+    profile = read_json(root/(name+".guard.json"))
+    canonical = lambda value: _digest(json.dumps(value,sort_keys=True,separators=(",",":")).encode())
+    require(choice.get("profile_sha256") == canonical(profile)
+            and choice.get("lead_ns") == arms["auto"]
+            and arms["auto"] in {c["lead_ns"] for c in profile["candidates"]},
+            "automatic lead or calibration mismatch")
+    ref = build/"baseline"
+    require(canonical(read_json(ref/"plan.json")) == profile["plan_sha256"]
+            and canonical(read_json(ref/"versioned_contract.json")) == profile["contract_sha256"]
+            and _digest((ref/"kf_rosace.ko").read_bytes()) == profile["module_sha256"]
+            and _digest((ref/"jobs.c.inc").read_bytes()) == profile["jobs_sha256"],
+            "calibration differs from long-run baseline")
+    for arm in arms:
+        binary = build/arm
+        require((binary/"jobs.c.inc").read_bytes() == (ref/"jobs.c.inc").read_bytes(),
+                "computation changed between policies")
+        if arm == "guard80" or (arm == "auto" and choice.get("same_exchange")):
+            require((binary/"kf_rosace.ko").read_bytes() == (ref/"kf_rosace.ko").read_bytes(),
+                    "kernel differs despite unchanged exchange")
+
+
 def replay_joint(root, out):
     """Replay a complete matrix. Keep the maximizing sample and each logical event stream."""
     import heapq
@@ -374,7 +402,11 @@ def replay_joint(root, out):
         if any(x["worker_guard_ns"] for x in rows if x["workload"]==name):
             require(all(not (x["throttled_before"] or x["throttled_after"])
                         for x in rows if x["workload"]==name),"throttled guard measurement")
-            profiles[name] = _guard_profile(root,name,[r for r in across if r["workload"]==name],phase_maxima)
+            results = [r for r in across if r["workload"]==name]
+            if any(r["arm"] == "auto" for r in results):
+                _check_policy_comparison(root, name, results)
+            else:
+                profiles[name] = _guard_profile(root,name,results,phase_maxima)
     out.mkdir(parents=True,exist_ok=False)
     for name,profile in profiles.items():
         (out/(name+".guard.json")).write_text(json.dumps(profile,indent=2)+"\n",encoding="utf-8")
