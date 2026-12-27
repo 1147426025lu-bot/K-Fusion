@@ -1,0 +1,13 @@
+pressure,workload,round,arm,task,period_ns,deadline_ns,jobs,logical_misses,publication_unobserved,max_finish_delay_ns,max_lateness_ns
+ipc,shared4,1,baseline,Feedback,24000000,24000000,25000,0,0,86305,0
+ipc,shared4,1,baseline,Control,8000000,4000000,75000,0,0,89600,0
+ipc,shared4,1,baseline,Monitor,12000000,4000000,50000,0,0,88626,0
+ipc,shared4,1,baseline,Logger,24000000,4000000,25000,0,0,83216,0
+ipc,shared4,1,guard80,Feedback,24000000,24000000,25000,0,0,60508,0
+ipc,shared4,1,guard80,Control,8000000,4000000,75000,0,0,57950,0
+ipc,shared4,1,guard80,Monitor,12000000,4000000,50000,0,0,61839,0
+ipc,shared4,1,guard80,Logger,24000000,4000000,25000,0,0,64543,0
+ipc,shared4,1,auto,Feedback,24000000,24000000,25000,0,0,62946,0
+ipc,shared4,1,auto,Control,8000000,4000000,75000,0,0,58379,0
+ipc,shared4,1,auto,Monitor,12000000,4000000,50000,0,0,61001,0
+ipc,shared4,1,auto,Logger,24000000,4000000,25000,0,0,63742,0

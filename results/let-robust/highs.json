@@ -1,0 +1,231 @@
+{
+  "scipy": "1.18.1",
+  "solver": "HiGHS",
+  "matches": 32,
+  "cases": [
+    {
+      "channels": 1,
+      "gamma": 0.0,
+      "llvm_ns": 9376,
+      "highs_ns": 9376,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 1,
+      "gamma": 1.0,
+      "llvm_ns": 8234,
+      "highs_ns": 8234,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 1,
+      "gamma": 1.5,
+      "llvm_ns": 8404,
+      "highs_ns": 8404,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 1,
+      "gamma": 3.0,
+      "llvm_ns": 9133,
+      "highs_ns": 9133,
+      "lead_ns": 40000
+    },
+    {
+      "channels": 2,
+      "gamma": 0.0,
+      "llvm_ns": 8212,
+      "highs_ns": 8212,
+      "lead_ns": 40000
+    },
+    {
+      "channels": 2,
+      "gamma": 1.0,
+      "llvm_ns": 7778,
+      "highs_ns": 7778,
+      "lead_ns": 40000
+    },
+    {
+      "channels": 2,
+      "gamma": 1.5,
+      "llvm_ns": 7853,
+      "highs_ns": 7853,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 2,
+      "gamma": 3.0,
+      "llvm_ns": 6091,
+      "highs_ns": 6091,
+      "lead_ns": 40000
+    },
+    {
+      "channels": 3,
+      "gamma": 0.0,
+      "llvm_ns": 9411,
+      "highs_ns": 9411,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 3,
+      "gamma": 1.0,
+      "llvm_ns": 10199,
+      "highs_ns": 10199,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 3,
+      "gamma": 1.5,
+      "llvm_ns": 10421,
+      "highs_ns": 10421,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 3,
+      "gamma": 3.0,
+      "llvm_ns": 10018,
+      "highs_ns": 10018,
+      "lead_ns": 40000
+    },
+    {
+      "channels": 4,
+      "gamma": 0.0,
+      "llvm_ns": 10278,
+      "highs_ns": 10278,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 4,
+      "gamma": 1.0,
+      "llvm_ns": 10664,
+      "highs_ns": 10664,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 4,
+      "gamma": 1.5,
+      "llvm_ns": 8001,
+      "highs_ns": 8001,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 4,
+      "gamma": 3.0,
+      "llvm_ns": 9454,
+      "highs_ns": 9454,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 5,
+      "gamma": 0.0,
+      "llvm_ns": 8898,
+      "highs_ns": 8898,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 5,
+      "gamma": 1.0,
+      "llvm_ns": 9907,
+      "highs_ns": 9907,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 5,
+      "gamma": 1.5,
+      "llvm_ns": 11811,
+      "highs_ns": 11811,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 5,
+      "gamma": 3.0,
+      "llvm_ns": 9452,
+      "highs_ns": 9452,
+      "lead_ns": 40000
+    },
+    {
+      "channels": 6,
+      "gamma": 0.0,
+      "llvm_ns": 9696,
+      "highs_ns": 9696,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 6,
+      "gamma": 1.0,
+      "llvm_ns": 9850,
+      "highs_ns": 9850,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 6,
+      "gamma": 1.5,
+      "llvm_ns": 12371,
+      "highs_ns": 12371,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 6,
+      "gamma": 3.0,
+      "llvm_ns": 9056,
+      "highs_ns": 9056,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 7,
+      "gamma": 0.0,
+      "llvm_ns": 8705,
+      "highs_ns": 8705,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 7,
+      "gamma": 1.0,
+      "llvm_ns": 11737,
+      "highs_ns": 11737,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 7,
+      "gamma": 1.5,
+      "llvm_ns": 10919,
+      "highs_ns": 10919,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 7,
+      "gamma": 3.0,
+      "llvm_ns": 11320,
+      "highs_ns": 11320,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 8,
+      "gamma": 0.0,
+      "llvm_ns": 10913,
+      "highs_ns": 10913,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 8,
+      "gamma": 1.0,
+      "llvm_ns": 11170,
+      "highs_ns": 11170,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 8,
+      "gamma": 1.5,
+      "llvm_ns": 8457,
+      "highs_ns": 8457,
+      "lead_ns": 20000
+    },
+    {
+      "channels": 8,
+      "gamma": 3.0,
+      "llvm_ns": 9544,
+      "highs_ns": 9544,
+      "lead_ns": 20000
+    }
+  ]
+}

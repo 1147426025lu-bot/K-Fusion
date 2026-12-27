@@ -1,0 +1,31 @@
+a144a71a7e5a7b4e421284ea6f9eb81a36365c91bfa0086ff037b8aa9a488638  /tmp/kf-let.JVOe8wQq/rt-4fd2428/study/monitor
+763bfaf82a6fc65339cf10e1cff447e9fb6646bcde78c916a10bc9018f46331f  /tmp/kf-let.JVOe8wQq/rt-4fd2428/study/victim
+531cc7b16f5e84630e5a6e47d50a37cea153a6cf007e20e2a9e96df0c2cabcdb  replay_versioned.py
+a919cc53b79d66f2f74c51a6ccea0de75a6bbc463c59f87f3af7b2b9d2a69f90  versioned_victim.c
+6ecbd7ae09504dd4c043bbd3f6d02841b5425d3b3c00715fa6d8747b73ca0565  run.sh
+BEGIN formal waters_chain 1 baseline 2026-12-27T18:18:56+08:00
+waters_chain round=1 baseline complete=1 read=30.709 write=30.672 misses=0
+END formal waters_chain 1 baseline 0 2026-12-27T18:20:02+08:00
+BEGIN formal waters_chain 1 guard80 2026-12-27T18:20:03+08:00
+waters_chain round=1 guard80 complete=1 read=7.872 write=7.835 misses=0
+END formal waters_chain 1 guard80 0 2026-12-27T18:21:08+08:00
+BEGIN formal waters_chain 1 auto 2026-12-27T18:21:09+08:00
+waters_chain round=1 auto complete=1 read=10.395 write=10.358 misses=0
+END formal waters_chain 1 auto 0 2026-12-27T18:22:15+08:00
+BEGIN formal waters_chain 2 auto 2026-12-27T18:22:15+08:00
+waters_chain round=2 auto complete=1 read=9.073 write=9.017 misses=0
+END formal waters_chain 2 auto 0 2026-12-27T18:23:21+08:00
+BEGIN formal waters_chain 2 guard80 2026-12-27T18:23:22+08:00
+waters_chain round=2 guard80 complete=1 read=8.952 write=8.915 misses=0
+END formal waters_chain 2 guard80 0 2026-12-27T18:24:27+08:00
+BEGIN formal waters_chain 2 baseline 2026-12-27T18:24:28+08:00
+waters_chain round=2 baseline complete=1 read=19.447 write=19.41 misses=0
+END formal waters_chain 2 baseline 0 2026-12-27T18:25:33+08:00
+incomplete_cases=0
+SESSION_END formal all 0 2026-12-27T18:25:33+08:00
+6 trials replayed in /tmp/kf-let.JVOe8wQq/rt-4fd2428/study/replay
+workload,arm,completed,trials,read_max_us,write_max_us,irq_max_us,probe_max_us,jobs,read_over_60us,write_over_60us,batch_misses,task_misses,publication_unobserved,omitted_commits,irq_callbacks,irq_over_estimate_limit,probe_samples,probe_misses,payload_bytes,irq_cost_estimate_ns,worker_guard_ns,guard_late,guard_skipped,pressure_completions,tail_samples,read_tail_mean_us,write_tail_mean_us,irq_mean_us,runner_cpu_pct,matching_outputs,entry_max_us,irq_to_read_max_us,exchange_max_us,read_task_spread_us,write_task_spread_us
+waters_chain,baseline,2,2,30.709,30.672,10.926,68.558,73200,0,0,0,0,0,0,60002,0,120362,0,16416,12624,0,0,0,168,60,10.517217,10.469017,2.2111,0.88385,True,29.913,2.37,1.352,29.545,29.546
+waters_chain,guard80,2,2,8.952,8.915,4.63,63.204,73200,0,0,0,0,0,0,60002,0,120362,0,16416,12624,80000,2,0,160,60,6.923867,6.878067,0.824091,4.68265,True,7.711,2.574,1.5,7.791,7.81
+waters_chain,auto,2,2,10.395,10.358,5.019,67.758,73200,0,0,0,0,0,0,60002,0,120361,0,16416,12688,56000,11,0,162,60,6.971133,6.92505,0.821353,3.5021,True,9.395,3.019,1.852,9.25,9.269
+VERIFIED 2026-12-27T18:25:48+08:00

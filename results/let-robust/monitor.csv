@@ -1,0 +1,7 @@
+round,arm,lead_ns,read_max_us,write_max_us,cpu_pct,high_wake_us,high_wake_above_response_model,low_wake_us,low_samples,low_response_us,low_deadline_misses,low_response_above_model,low_response_model_us,low_peak_due_ns,low_peak_wake_us,low_peak_compute_elapsed_us,low_peak_wait_overlap_us,low_peak_callback_overlap_us,low_peak_after_callback_overlap_us,worker_max_finish_us,worker_limit_us,worker_above_model,worker_after_wait_start
+1,baseline,0,30.709,30.672,0.8827,68.558,,136.361,39974,138.305,0,,,219361012603580,136.361,1.944,0.0,6.87,28.685,96.536,2000.0,,0
+1,guard80,80000,7.872,7.835,4.6838,58.909,,128.945,39974,132.082,0,,,219446653465291,28.99,103.092,80.0,0.852,10.87,73.501,1920.0,,0
+1,auto,56000,10.395,10.358,3.5053,63.949,False,119.63,39974,121.426,0,0,383.798,219510943122310,119.63,1.796,56.0,3.019,22.852,59.551,1944.0,0,0
+2,auto,56000,9.073,9.017,3.4989,67.758,False,117.764,39973,119.597,0,0,383.798,219562409710014,117.764,1.833,56.0,2.722,20.759,63.598,1944.0,0,0
+2,guard80,80000,8.952,8.915,4.6815,63.204,,129.951,39973,131.748,0,,,219640123694779,129.951,1.797,80.0,0.815,27.111,75.988,1920.0,,0
+2,baseline,0,19.447,19.41,0.885,68.217,,103.971,39974,105.823,0,,,219677322281746,103.971,1.852,0.0,4.796,27.666,92.245,2000.0,,0

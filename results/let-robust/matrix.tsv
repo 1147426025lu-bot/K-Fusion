@@ -1,0 +1,7 @@
+case	round	arm
+waters_chain	1	baseline
+waters_chain	1	guard80
+waters_chain	1	auto
+waters_chain	2	auto
+waters_chain	2	guard80
+waters_chain	2	baseline

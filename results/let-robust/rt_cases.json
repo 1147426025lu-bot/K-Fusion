@@ -1,0 +1,6354 @@
+[
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "b5ad99ad629df11baf7597c35f1588ca39b7f3dca650c9c8c17dbbe4e032a82b",
+      "contract_sha256": "3f01ed2182eee8a4ae3fcbfa70f881994ed11b80b5617868c0c004e6690b8924",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9180,
+          "read_ns": 9780,
+          "write_ns": 9630,
+          "phase_start_max_ns": [
+            3892,
+            6933,
+            8047,
+            9280
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8523,
+          "read_ns": 9123,
+          "write_ns": 8973,
+          "phase_start_max_ns": [
+            3582,
+            6367,
+            6251,
+            8623
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 69,
+      "ref_delta_ns": 117,
+      "copy_delta_per_16_ns": 19,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9376,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18416,
+        "slack_ns": 481584,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 50416,
+        "slack_ns": 15584,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "55ddc13c4bbf45decfce73a74ce6a84d936bb876c9371bbad2abe0ffc4b37f96",
+      "contract_sha256": "cba1348a7ff65d2632f8b90e262404a8f81a50546ba33af745cffdfb5dea3995",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7678,
+          "read_ns": 8278,
+          "write_ns": 8128,
+          "phase_start_max_ns": [
+            7778,
+            3783,
+            4024,
+            4079
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 9108,
+          "read_ns": 9708,
+          "write_ns": 9558,
+          "phase_start_max_ns": [
+            9208,
+            6762,
+            7890,
+            6210
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 40,
+      "ref_delta_ns": 162,
+      "copy_delta_per_16_ns": 23,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8234,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18740,
+        "slack_ns": 481260,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 50740,
+        "slack_ns": 29260,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "169994a2a7fdb27533fabb3c79572932154734e5feee95d14c6764ba2401ee64",
+      "contract_sha256": "08935b61c569b558f3dd97b1c252d1ac9054e08ffbca3b759d2c54eb82b960fe",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7749,
+          "read_ns": 8349,
+          "write_ns": 8199,
+          "phase_start_max_ns": [
+            7281,
+            7050,
+            7849,
+            5530
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8779,
+          "read_ns": 9379,
+          "write_ns": 9229,
+          "phase_start_max_ns": [
+            8474,
+            8879,
+            6384,
+            4067
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 28,
+      "ref_delta_ns": 111,
+      "copy_delta_per_16_ns": 11,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8404,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18638,
+        "slack_ns": 481362,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 50638,
+        "slack_ns": 49362,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "820d078ec56c1ea29aca98a6251cc52f43d1f446d178b0cd49705025aa1b560b",
+      "contract_sha256": "23e0f40a270a1c550540915caedd4fe91c3e77c8fd8f76317dee3a9b15b2c0d8",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8574,
+          "read_ns": 9174,
+          "write_ns": 9024,
+          "phase_start_max_ns": [
+            7436,
+            4717,
+            8674,
+            4747
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8335,
+          "read_ns": 8935,
+          "write_ns": 8785,
+          "phase_start_max_ns": [
+            8435,
+            4578,
+            3534,
+            4870
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 78,
+      "ref_delta_ns": 117,
+      "copy_delta_per_16_ns": 19,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9133,
+    "lead": 40000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18620,
+        "slack_ns": 481380,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 70620,
+        "slack_ns": 29380,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "55694c77c822bd3781b6ab64e126b3da2ba0130516c3987c1dff772c91f022bb",
+      "contract_sha256": "9093e1a9c7fd8b3729ae53eae0e708f8b3bbfb13bfb3cb4fa232d4874c17425d",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9219,
+          "read_ns": 9819,
+          "write_ns": 9669,
+          "phase_start_max_ns": [
+            8967,
+            9319,
+            7535,
+            7461
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7908,
+          "read_ns": 8508,
+          "write_ns": 8358,
+          "phase_start_max_ns": [
+            4195,
+            8008,
+            7700,
+            6335
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 137,
+      "ref_delta_ns": 125,
+      "copy_delta_per_16_ns": 17,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8212,
+    "lead": 40000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18512,
+        "slack_ns": 481488,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 70512,
+        "slack_ns": 9488,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "46a97b45d2add85395346126e05c81aa04b4724e93fd6285a76f6005096677a5",
+      "contract_sha256": "476fca418a48ceccef357cbb215f841769a3168ebb262056ec5ce8eecf7ac299",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8194,
+          "read_ns": 8794,
+          "write_ns": 8644,
+          "phase_start_max_ns": [
+            6373,
+            4429,
+            3697,
+            8294
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7030,
+          "read_ns": 7630,
+          "write_ns": 7480,
+          "phase_start_max_ns": [
+            7130,
+            6298,
+            5519,
+            7003
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 136,
+      "ref_delta_ns": 109,
+      "copy_delta_per_16_ns": 24,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 7778,
+    "lead": 40000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18730,
+        "slack_ns": 481270,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 70730,
+        "slack_ns": 9270,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "b7bf064841d4d4581b200912faedf1ffe9c903886997a0fd9539ef4dc03d197e",
+      "contract_sha256": "5dcc9a059a4e76ac60837a7d3eb3ca9e242a9efce750020d9a0f102d9a5b3139",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 6989,
+          "read_ns": 7589,
+          "write_ns": 7439,
+          "phase_start_max_ns": [
+            6742,
+            4856,
+            7089,
+            6788
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7726,
+          "read_ns": 8326,
+          "write_ns": 8176,
+          "phase_start_max_ns": [
+            7826,
+            6837,
+            5688,
+            6274
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 99,
+      "ref_delta_ns": 101,
+      "copy_delta_per_16_ns": 24,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 7853,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18714,
+        "slack_ns": 481286,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 50714,
+        "slack_ns": 29286,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "1b460149eb486572bd325f4b982d4a02e536fc776414c70d33cdfc988fdbe4af",
+      "contract_sha256": "6d6db5365d64f825fa86791f5c34bd1cee2d43235687ae8edd728b3b598c5872",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8048,
+          "read_ns": 8648,
+          "write_ns": 8498,
+          "phase_start_max_ns": [
+            8148,
+            5013,
+            6388,
+            4077
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 4697,
+          "read_ns": 5297,
+          "write_ns": 5147,
+          "phase_start_max_ns": [
+            4569,
+            4797,
+            4393,
+            3882
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 192,
+      "ref_delta_ns": 106,
+      "copy_delta_per_16_ns": 13,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 6091,
+    "lead": 40000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19102,
+        "slack_ns": 480898,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 75102,
+        "slack_ns": 24898,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "copy"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "ff12d93672f9f2e1e2f948b0b421d7036bac7737954346d3388f8fb5c062a591",
+      "contract_sha256": "ce12e0a433c106c208cb7367cab168b5df4376f920fbd12bdae2bb247e260962",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8703,
+          "read_ns": 9303,
+          "write_ns": 9153,
+          "phase_start_max_ns": [
+            6222,
+            8803,
+            5088,
+            5153
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 9293,
+          "read_ns": 9893,
+          "write_ns": 9743,
+          "phase_start_max_ns": [
+            3741,
+            9393,
+            6032,
+            6914
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 100,
+      "ref_delta_ns": 78,
+      "copy_delta_per_16_ns": 8,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9411,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 18608,
+        "slack_ns": 481392,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 50608,
+        "slack_ns": 15392,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "b9c7207468d836429c103bf696d051651006daa699bb59ca71ea52dd4fe613b0",
+      "contract_sha256": "25ad5d1acac2a4ce020eabf7edbbf506093ceaea6193e76fe37061e2979b3602",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8731,
+          "read_ns": 9331,
+          "write_ns": 9181,
+          "phase_start_max_ns": [
+            8831,
+            8231,
+            4050,
+            7855
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 9375,
+          "read_ns": 9975,
+          "write_ns": 9825,
+          "phase_start_max_ns": [
+            9475,
+            7738,
+            6718,
+            5274
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 84,
+      "ref_delta_ns": 110,
+      "copy_delta_per_16_ns": 12,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10199,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19908,
+        "slack_ns": 480092,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 59908,
+        "slack_ns": 40092,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "5e6302b611c17555acff66bb9c87339d5dad712c5c4d94ccd744e7359b1ffde2",
+      "contract_sha256": "95d1e387381f5ea137d5a19eb112ba3b7939de89589b548b5f7823db8722ac84",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8850,
+          "read_ns": 9450,
+          "write_ns": 9300,
+          "phase_start_max_ns": [
+            5466,
+            6796,
+            8950,
+            6958
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8089,
+          "read_ns": 8689,
+          "write_ns": 8539,
+          "phase_start_max_ns": [
+            3666,
+            3947,
+            8189,
+            5969
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 6,
+      "ref_delta_ns": 135,
+      "copy_delta_per_16_ns": 19,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10421,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19468,
+        "slack_ns": 480532,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 55468,
+        "slack_ns": 10532,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t2",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "8896ff65271c2683c53b254b956d3e978fb5b77f24dbb5a63b39a5d36026da88",
+      "contract_sha256": "35f11f8b6e7aaaf9308e93a66520ba7d9cb893bd608a102d7f9b4b68efe4a2ca",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9376,
+          "read_ns": 9976,
+          "write_ns": 9826,
+          "phase_start_max_ns": [
+            5954,
+            9476,
+            8268,
+            7465
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7988,
+          "read_ns": 8588,
+          "write_ns": 8438,
+          "phase_start_max_ns": [
+            6219,
+            8082,
+            3738,
+            8088
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 138,
+      "ref_delta_ns": 143,
+      "copy_delta_per_16_ns": 11,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10018,
+    "lead": 40000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19792,
+        "slack_ns": 480208,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 79792,
+        "slack_ns": 208,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "ref",
+      "copy"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "64f7312766fe4176a4a488d586bc9c68717f5d84b08e8fb7de1c75ae32a9495b",
+      "contract_sha256": "c6fa66f50c84ad52ff00fab12545b84abeef2fda4a61b525edb54215d0d12439",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9154,
+          "read_ns": 9754,
+          "write_ns": 9604,
+          "phase_start_max_ns": [
+            4624,
+            9254,
+            7466,
+            4388
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7586,
+          "read_ns": 8186,
+          "write_ns": 8036,
+          "phase_start_max_ns": [
+            7686,
+            3961,
+            4767,
+            6848
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 14,
+      "ref_delta_ns": 120,
+      "copy_delta_per_16_ns": 11,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10278,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19024,
+        "slack_ns": 480976,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 55024,
+        "slack_ns": 10976,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t3",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "14a1cf27b4538d1346993b2817f4643bca3c15c991934784308ab585d9c9fcae",
+      "contract_sha256": "e1d00af2c5ef87bab6e6dd81300a63dd4b6a54fbf7d9de050b5d04cfa8ba37ec",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8881,
+          "read_ns": 9481,
+          "write_ns": 9331,
+          "phase_start_max_ns": [
+            8981,
+            8628,
+            5235,
+            4908
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8242,
+          "read_ns": 8842,
+          "write_ns": 8692,
+          "phase_start_max_ns": [
+            6427,
+            4450,
+            5448,
+            8342
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 159,
+      "ref_delta_ns": 141,
+      "copy_delta_per_16_ns": 14,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10664,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20036,
+        "slack_ns": 479964,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 60036,
+        "slack_ns": 5964,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "copy"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "d39c103d12d44ad9388f8e7d6fd5b9b253736473767d8fd304ff43c14785cf74",
+      "contract_sha256": "2f3395d9b8501e399cbd05b71a64a39fda09840a1ab9b397c8323a635e1a23cc",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 6308,
+          "read_ns": 6908,
+          "write_ns": 6758,
+          "phase_start_max_ns": [
+            5835,
+            6107,
+            4793,
+            6408
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7801,
+          "read_ns": 8401,
+          "write_ns": 8251,
+          "phase_start_max_ns": [
+            3548,
+            6062,
+            6476,
+            7901
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 114,
+      "ref_delta_ns": 128,
+      "copy_delta_per_16_ns": 6,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8001,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19536,
+        "slack_ns": 480464,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 55536,
+        "slack_ns": 24464,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "aa1836962d901f0512836a69e11d93dd2b845205eb689fbf8d30dafe5b72e62f",
+      "contract_sha256": "31bdf058d2d2589e0cf3c676177dc4494a6f76c747029ca655154aad6ef8c9ad",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7643,
+          "read_ns": 8243,
+          "write_ns": 8093,
+          "phase_start_max_ns": [
+            6212,
+            4603,
+            3710,
+            7743
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7900,
+          "read_ns": 8500,
+          "write_ns": 8350,
+          "phase_start_max_ns": [
+            3814,
+            8000,
+            5161,
+            5110
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 91,
+      "ref_delta_ns": 149,
+      "copy_delta_per_16_ns": 1,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9454,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19620,
+        "slack_ns": 480380,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 55620,
+        "slack_ns": 24380,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t4",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "a53f86606a41fa238f0fbcc19cea61c0783da594f4bbb55e832bd6710e75c6d3",
+      "contract_sha256": "f2d712b832dbb6268ff5d367fa41c493c18e5892154d6f07018e0217d31cef39",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7358,
+          "read_ns": 7958,
+          "write_ns": 7808,
+          "phase_start_max_ns": [
+            4921,
+            5597,
+            7458,
+            6884
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8332,
+          "read_ns": 8932,
+          "write_ns": 8782,
+          "phase_start_max_ns": [
+            7120,
+            5106,
+            8432,
+            4120
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 161,
+      "ref_delta_ns": 161,
+      "copy_delta_per_16_ns": 8,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8898,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19440,
+        "slack_ns": 480560,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 59440,
+        "slack_ns": 40560,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t3",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t4",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "c19d4274c289f6ecc53858bfd93c733b86c883bc43a4b3817a9422629505ea85",
+      "contract_sha256": "624f12693f603f2893b1215f1515753a62115d1d574c866b38a2a7397c0805ae",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8354,
+          "read_ns": 8954,
+          "write_ns": 8804,
+          "phase_start_max_ns": [
+            7010,
+            8454,
+            4496,
+            4216
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 9050,
+          "read_ns": 9650,
+          "write_ns": 9500,
+          "phase_start_max_ns": [
+            3583,
+            9150,
+            4513,
+            7248
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 13,
+      "ref_delta_ns": 139,
+      "copy_delta_per_16_ns": 17,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9907,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20274,
+        "slack_ns": 479726,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 60274,
+        "slack_ns": 5726,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t4",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "f8a0c74594b0df73a3eda6a1111c6150be52c3ceb423722d47d6350dee009a62",
+      "contract_sha256": "67f9c1d43c0f82774adac5c33212dd2e7feb48cd932d6259a62ee720db3d4294",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8657,
+          "read_ns": 9257,
+          "write_ns": 9107,
+          "phase_start_max_ns": [
+            3823,
+            7945,
+            8757,
+            5917
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8078,
+          "read_ns": 8678,
+          "write_ns": 8528,
+          "phase_start_max_ns": [
+            8178,
+            6548,
+            6280,
+            3911
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 12,
+      "ref_delta_ns": 188,
+      "copy_delta_per_16_ns": 19,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 11811,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 21054,
+        "slack_ns": 478946,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 65054,
+        "slack_ns": 14946,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "copy",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t2",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t4",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "b7298de028c432c6018c2d51df06a70316b4a9d2dcf5b39456f475415b537a7d",
+      "contract_sha256": "7d77d6963f6b7cbf76939949c055855386ad7c5d1e8566914f73425fc72943c3",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7691,
+          "read_ns": 8291,
+          "write_ns": 8141,
+          "phase_start_max_ns": [
+            7791,
+            5073,
+            6956,
+            7787
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7162,
+          "read_ns": 7762,
+          "write_ns": 7612,
+          "phase_start_max_ns": [
+            6239,
+            7262,
+            3872,
+            4764
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 36,
+      "ref_delta_ns": 119,
+      "copy_delta_per_16_ns": 21,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9452,
+    "lead": 40000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20154,
+        "slack_ns": 479846,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 80154,
+        "slack_ns": 19846,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "copy",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t3",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t4",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t5",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "908270789c9e9dadf6db8f781bc29d1ab2697886dadc67f175768ca01748b9a7",
+      "contract_sha256": "10634925c5bd6d7d40a5c27149304da9c23dee0fae784bd73fcaf1c4e7bb3f38",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7781,
+          "read_ns": 8381,
+          "write_ns": 8231,
+          "phase_start_max_ns": [
+            7105,
+            7881,
+            7840,
+            4731
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 9026,
+          "read_ns": 9626,
+          "write_ns": 9476,
+          "phase_start_max_ns": [
+            9126,
+            8250,
+            6659,
+            6605
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 192,
+      "ref_delta_ns": 168,
+      "copy_delta_per_16_ns": 5,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9696,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19856,
+        "slack_ns": 480144,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 63856,
+        "slack_ns": 2144,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t4",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "c5d479e5cbc517e6c8004c3ed9f791e29697ea6ce728a92d960b28f7935cab3f",
+      "contract_sha256": "4f4353552df181e286343fa814db41faffd29b49ddbdec9e78f3973d25aca060",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7411,
+          "read_ns": 8011,
+          "write_ns": 7861,
+          "phase_start_max_ns": [
+            4030,
+            3823,
+            5750,
+            7511
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8407,
+          "read_ns": 9007,
+          "write_ns": 8857,
+          "phase_start_max_ns": [
+            6292,
+            6171,
+            8507,
+            7534
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 163,
+      "ref_delta_ns": 64,
+      "copy_delta_per_16_ns": 12,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9850,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20816,
+        "slack_ns": 479184,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 68816,
+        "slack_ns": 31184,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t4",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "09bd332a26cb3e7ad965eb0c5ee98bdf5fd30e634fbbdb088afc82a7355890d7",
+      "contract_sha256": "e8e0e98eca7817dd21c4ca7696372a19d8e0e1e207b844f8674269341ebb4cd6",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9303,
+          "read_ns": 9903,
+          "write_ns": 9753,
+          "phase_start_max_ns": [
+            9148,
+            9403,
+            5002,
+            4114
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7953,
+          "read_ns": 8553,
+          "write_ns": 8403,
+          "phase_start_max_ns": [
+            6982,
+            6053,
+            8053,
+            6287
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 151,
+      "ref_delta_ns": 162,
+      "copy_delta_per_16_ns": 21,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 12371,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20913,
+        "slack_ns": 479087,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 64913,
+        "slack_ns": 1087,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "ref",
+      "copy"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t3",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t4",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 128,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "f5808beac55d5fec4185aac9926b750d03d5f46147b60d16acda79169dcb2da6",
+      "contract_sha256": "c855791c8b24c0a43c89b3e148b39ca19f05247a2cffdef6cafce0c6b46939c3",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 6430,
+          "read_ns": 7030,
+          "write_ns": 6880,
+          "phase_start_max_ns": [
+            3586,
+            6530,
+            4958,
+            3788
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8293,
+          "read_ns": 8893,
+          "write_ns": 8743,
+          "phase_start_max_ns": [
+            5402,
+            6546,
+            6509,
+            8393
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 130,
+      "ref_delta_ns": 82,
+      "copy_delta_per_16_ns": 21,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9056,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20396,
+        "slack_ns": 479604,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 64396,
+        "slack_ns": 15604,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "copy",
+      "copy",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t4",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t5",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t6",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "25058bfa5139870693898f7cde6ab0e1313a8c8d94e8ef2d15a5d403b78f612f",
+      "contract_sha256": "64fcc3410d3be15bd8e064ed545345e52e69e57b56c60d3bd51fc5aeabb88e0e",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 6973,
+          "read_ns": 7573,
+          "write_ns": 7423,
+          "phase_start_max_ns": [
+            4113,
+            4565,
+            3807,
+            7073
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8598,
+          "read_ns": 9198,
+          "write_ns": 9048,
+          "phase_start_max_ns": [
+            8271,
+            5766,
+            7311,
+            8698
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 19,
+      "ref_delta_ns": 185,
+      "copy_delta_per_16_ns": 9,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8705,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 19952,
+        "slack_ns": 480048,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 63952,
+        "slack_ns": 16048,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t4",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t5",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t6",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "efa2b77916216e417d101eb0ed9baf5b9b06b04c9a5b1989214948b71bb3ed83",
+      "contract_sha256": "7a39730c6e87f1d75f5b1048f9bbb751f72eaea64e282b56188cae078090c8a2",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9167,
+          "read_ns": 9767,
+          "write_ns": 9617,
+          "phase_start_max_ns": [
+            9267,
+            6346,
+            7490,
+            6897
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8167,
+          "read_ns": 8767,
+          "write_ns": 8617,
+          "phase_start_max_ns": [
+            8267,
+            6361,
+            6470,
+            6361
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 198,
+      "ref_delta_ns": 100,
+      "copy_delta_per_16_ns": 23,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 11737,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 21272,
+        "slack_ns": 478728,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 69272,
+        "slack_ns": 10728,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t4",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t5",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t6",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "b290f391e9cd3ff318b61f737f1d2dcd59b1c898d22fad95729c68efb96976c9",
+      "contract_sha256": "d744bc2f81ac055bc44946ec57e2586e1d995ef5b97e3af85ba276cd0637102e",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8428,
+          "read_ns": 9028,
+          "write_ns": 8878,
+          "phase_start_max_ns": [
+            8528,
+            8029,
+            4605,
+            5569
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 7506,
+          "read_ns": 8106,
+          "write_ns": 7956,
+          "phase_start_max_ns": [
+            6457,
+            7135,
+            3748,
+            7606
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 191,
+      "ref_delta_ns": 62,
+      "copy_delta_per_16_ns": 20,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10919,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20448,
+        "slack_ns": 479552,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 64448,
+        "slack_ns": 1552,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t4",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t6",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "ee3b9d88c4a705f4c7ea640a6e85c5631bb7eb1886ac7d0507bcc7080bf4d2c8",
+      "contract_sha256": "bc8332a48a2283a082d92007c3770ab6ce2302c892890a751b9202e19ef98ae9",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 8032,
+          "read_ns": 8632,
+          "write_ns": 8482,
+          "phase_start_max_ns": [
+            6328,
+            8132,
+            4405,
+            4169
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8763,
+          "read_ns": 9363,
+          "write_ns": 9213,
+          "phase_start_max_ns": [
+            7376,
+            8863,
+            5504,
+            6390
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 46,
+      "ref_delta_ns": 111,
+      "copy_delta_per_16_ns": 19,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 80000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 11320,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 21142,
+        "slack_ns": 478858,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 80000,
+        "priority": 30,
+        "response_ns": 69142,
+        "slack_ns": 10858,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "ref",
+      "copy",
+      "copy"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t3",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t4",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t6",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t7",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x7",
+          "producer": "t7",
+          "readers": [
+            "t7"
+          ],
+          "bytes": 8,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "557f0d44945578b3b79b6366501b122285dfd875f6cb3cee44cb99f4e7700fb0",
+      "contract_sha256": "ae6e1fc611c3908a82da58d91cce23250fb05df845a1e982c620d5a66c1391e5",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 9085,
+          "read_ns": 9685,
+          "write_ns": 9535,
+          "phase_start_max_ns": [
+            3669,
+            7522,
+            6815,
+            9185
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8995,
+          "read_ns": 9595,
+          "write_ns": 9445,
+          "phase_start_max_ns": [
+            9095,
+            5808,
+            5488,
+            4313
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 0,
+      "entry_delta_ns": 82,
+      "ref_delta_ns": 83,
+      "copy_delta_per_16_ns": 3,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000,
+        "t7": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 10913,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20688,
+        "slack_ns": 479312,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 72688,
+        "slack_ns": 27312,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t4",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t6",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t7",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x7",
+          "producer": "t7",
+          "readers": [
+            "t7"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "d564b3bf012be5dfbfd92cd767c51532aabd63f07a3b84da579d2d2b2a50bd72",
+      "contract_sha256": "fef74f6496cbda09b629eaea3a6cc71d1ac966964cd5541276f7ac6ff7f70d3c",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 7566,
+          "read_ns": 8166,
+          "write_ns": 8016,
+          "phase_start_max_ns": [
+            6319,
+            7229,
+            5431,
+            7666
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8798,
+          "read_ns": 9398,
+          "write_ns": 9248,
+          "phase_start_max_ns": [
+            8898,
+            5416,
+            5330,
+            5968
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1000,
+      "entry_delta_ns": 81,
+      "ref_delta_ns": 120,
+      "copy_delta_per_16_ns": 19,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000,
+        "t7": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 100000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 11170,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 21504,
+        "slack_ns": 478496,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 100000,
+        "priority": 30,
+        "response_ns": 73504,
+        "slack_ns": 26496,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "ref",
+      "copy",
+      "copy",
+      "copy",
+      "copy",
+      "copy",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t3",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t4",
+          "period_us": 4000,
+          "phase_us": 2000,
+          "let_us": 4000
+        },
+        {
+          "name": "t5",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t6",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t7",
+          "period_us": 1000,
+          "phase_us": 0,
+          "let_us": 1000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 128,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x7",
+          "producer": "t7",
+          "readers": [
+            "t7"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "3fa3dfd54cb0899254c8a237a144ee6b37a7a25461e55abfbb632ae5db8d53ca",
+      "contract_sha256": "cab1fbd7cdc102f3548458c0f1646448e901eb84e8a7138425937c662bdeea03",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 5860,
+          "read_ns": 6460,
+          "write_ns": 6310,
+          "phase_start_max_ns": [
+            5960,
+            4964,
+            5316,
+            3863
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8349,
+          "read_ns": 8949,
+          "write_ns": 8799,
+          "phase_start_max_ns": [
+            3608,
+            8449,
+            5270,
+            4049
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 89,
+      "ref_delta_ns": 90,
+      "copy_delta_per_16_ns": 1,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000,
+        "t7": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 8457,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20768,
+        "slack_ns": 479232,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 64768,
+        "slack_ns": 1232,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref",
+      "ref"
+    ]
+  },
+  {
+    "plan": {
+      "batch_us": 1000,
+      "tasks": [
+        {
+          "name": "t0",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t1",
+          "period_us": 4000,
+          "phase_us": 3000,
+          "let_us": 4000
+        },
+        {
+          "name": "t2",
+          "period_us": 4000,
+          "phase_us": 0,
+          "let_us": 4000
+        },
+        {
+          "name": "t3",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t4",
+          "period_us": 2000,
+          "phase_us": 1000,
+          "let_us": 2000
+        },
+        {
+          "name": "t5",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        },
+        {
+          "name": "t6",
+          "period_us": 4000,
+          "phase_us": 1000,
+          "let_us": 4000
+        },
+        {
+          "name": "t7",
+          "period_us": 2000,
+          "phase_us": 0,
+          "let_us": 2000
+        }
+      ],
+      "channels": [
+        {
+          "name": "x0",
+          "producer": "t0",
+          "readers": [
+            "t0"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x1",
+          "producer": "t1",
+          "readers": [
+            "t1"
+          ],
+          "bytes": 32,
+          "reuse": false
+        },
+        {
+          "name": "x2",
+          "producer": "t2",
+          "readers": [
+            "t2"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x3",
+          "producer": "t3",
+          "readers": [
+            "t3"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x4",
+          "producer": "t4",
+          "readers": [
+            "t4"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x5",
+          "producer": "t5",
+          "readers": [
+            "t5"
+          ],
+          "bytes": 1024,
+          "reuse": false
+        },
+        {
+          "name": "x6",
+          "producer": "t6",
+          "readers": [
+            "t6"
+          ],
+          "bytes": 8,
+          "reuse": false
+        },
+        {
+          "name": "x7",
+          "producer": "t7",
+          "readers": [
+            "t7"
+          ],
+          "bytes": 32,
+          "reuse": false
+        }
+      ]
+    },
+    "feedback": {
+      "kind": "worker_guard_v4",
+      "max_uncovered_ppm": 1000,
+      "opportunities": 12000,
+      "plan_sha256": "81cb098c58c458ee01e8599605ecdbb16ead8674c309d3984198df8560343836",
+      "contract_sha256": "1d879f029c5b96b2d1bbedb0efca67dce03efcde6015c5d6d1c5dbcb66293b05",
+      "candidates": [
+        {
+          "lead_ns": 0,
+          "entry_ns": 10900,
+          "read_ns": 11500,
+          "write_ns": 11350,
+          "phase_start_max_ns": [
+            11000,
+            11000,
+            11000,
+            11000
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 20000,
+          "entry_ns": 6835,
+          "read_ns": 7435,
+          "write_ns": 7285,
+          "phase_start_max_ns": [
+            6935,
+            5739,
+            5058,
+            5445
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        },
+        {
+          "lead_ns": 40000,
+          "entry_ns": 8090,
+          "read_ns": 8690,
+          "write_ns": 8540,
+          "phase_start_max_ns": [
+            8190,
+            3754,
+            6986,
+            5557
+          ],
+          "guard_late": 0,
+          "guard_skipped": 0,
+          "failed": 0,
+          "callback_ns": 4000,
+          "probe_ns": 60000
+        }
+      ]
+    },
+    "model": {
+      "gamma_milli": 3000,
+      "entry_delta_ns": 69,
+      "ref_delta_ns": 110,
+      "copy_delta_per_16_ns": 2,
+      "irq_jitter_ns": 10000,
+      "guard_irq_ns": 1000,
+      "worker_overhead_ns": 3000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "t0": 4000,
+        "t1": 4000,
+        "t2": 4000,
+        "t3": 4000,
+        "t4": 4000,
+        "t5": 4000,
+        "t6": 4000,
+        "t7": 4000
+      },
+      "peers": [
+        {
+          "name": "peer90",
+          "priority": 90,
+          "period_ns": 1000000,
+          "deadline_ns": 500000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        },
+        {
+          "name": "peer30",
+          "priority": 30,
+          "period_ns": 1000000,
+          "deadline_ns": 66000,
+          "wcet_ns": 5000,
+          "release_jitter_ns": 0,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "peak": 9544,
+    "lead": 20000,
+    "peers": [
+      {
+        "deadline_ns": 500000,
+        "priority": 90,
+        "response_ns": 20540,
+        "slack_ns": 479460,
+        "name": "peer90"
+      },
+      {
+        "deadline_ns": 66000,
+        "priority": 30,
+        "response_ns": 64540,
+        "slack_ns": 1460,
+        "name": "peer30"
+      }
+    ],
+    "modes": [
+      "copy",
+      "copy",
+      "ref",
+      "copy",
+      "ref",
+      "ref",
+      "copy",
+      "copy"
+    ]
+  }
+]

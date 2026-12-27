@@ -1,0 +1,10 @@
+pressure,workload,round,arm,metric,peak_ns,batch,phase,due_ns,exchange_context,entry_delay_ns,entry_to_exchange_ns,publish_ns,capture_ns,callback_ns,estimated_irq_ns,planned_publishes,due_publishes,observed_publishes,omitted_publishes,planned_captures,planned_copy_bytes,inferred_copy_bytes
+ipc,rosace,1,auto,read,34336,8946,2,214710376386200,irq,32039,686,1555,56,10111,16992,12,12,12,0,9,0,0
+ipc,rosace,1,auto,write,34280,8946,2,214710376386200,irq,32039,686,1555,56,10111,16992,12,12,12,0,9,0,0
+ipc,rosace,1,auto,irq,20926,30511,3,214818201386200,irq,9388,852,3778,37,20926,15392,7,7,7,0,4,0,0
+ipc,rosace,1,guard80,read,13765,95492,0,215758977641840,irq,8802,1833,3074,56,6426,19072,15,15,15,0,19,0,0
+ipc,rosace,1,guard80,write,13709,95492,0,215758977641840,irq,8802,1833,3074,56,6426,19072,15,15,15,0,19,0,0
+ipc,rosace,1,guard80,irq,9222,119760,0,215880317641840,irq,4001,2186,4722,74,9222,19072,15,15,15,0,19,0,0
+ipc,rosace,1,baseline,read,24813,12935,3,215961871453031,irq,22980,555,1111,167,4870,15392,7,7,7,0,4,0,0
+ipc,rosace,1,baseline,write,24646,12935,3,215961871453031,irq,22980,555,1111,167,4870,15392,7,7,7,0,4,0,0
+ipc,rosace,1,baseline,irq,19037,38056,0,216087476453031,irq,9270,1297,3000,185,19037,19072,15,15,15,0,19,0,0

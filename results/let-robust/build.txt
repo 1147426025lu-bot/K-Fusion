@@ -1,0 +1,37 @@
+4fd242828ac5ddafb2b08b8821af633452e2f661
+[100%] Built target KFusionLETJointPass
+3c656734561c692efca396f749053bd178c8e9c5eaa2376399bc5aa746023e9c  /tmp/kf-let.JVOe8wQq/rt-4fd2428/build/KFusionLETJointPass.so
+Ran 80 tests in 17.471s
+OK
+waters_fanout thread-copy 3001 batches equal
+waters_fanout irq-copy 3001 batches equal
+waters_fanout irq-ref-fixed 3001 batches equal
+waters_fanout irq-ref-live 3001 batches equal
+waters_fanout irq-budget 3001 batches equal
+waters_chain thread-copy 300 batches equal
+waters_chain irq-copy 300 batches equal
+waters_chain irq-ref-fixed 300 batches equal
+waters_chain irq-ref-live 300 batches equal
+waters_chain irq-budget 300 batches equal
+single thread-copy 300 batches equal
+single irq-copy 300 batches equal
+single irq-ref-fixed 300 batches equal
+single irq-ref-live 300 batches equal
+single irq-budget 300 batches equal
+shared_feedback thread-copy 300 batches equal
+shared_feedback irq-copy 300 batches equal
+shared_feedback irq-ref-fixed 300 batches equal
+shared_feedback irq-ref-live 300 batches equal
+shared_feedback irq-budget 300 batches equal
+mixed thread-copy 300 batches equal
+mixed irq-copy 300 batches equal
+mixed irq-ref-fixed 300 batches equal
+mixed irq-ref-live 300 batches equal
+mixed irq-budget 300 batches equal
+staggered thread-copy 300 batches equal
+staggered irq-copy 300 batches equal
+staggered irq-ref-fixed 300 batches equal
+staggered irq-ref-live 300 batches equal
+staggered irq-budget 300 batches equal
+STORAGE_ONLY_VERIFIED
+BUILD_VERIFIED 2026-12-27T18:18:50+08:00

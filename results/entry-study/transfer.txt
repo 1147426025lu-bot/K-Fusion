@@ -1,0 +1,20 @@
+b93d03f5b559562957a7337494b4cdaedf49fb7ecf5ce16fa6a7746a972547c6  /tmp/kf-let.JVOe8wQq/standard-cmake/KFusionLETJointPass.so
+8af1daba80ec77bb7e9d15fa026c31bc6e961cf583fdc5babdece54702c0a6e3  /tmp/kf-let.JVOe8wQq/run.sh
+250405d00b33177e52fe6db146438b36154f77cc6998e6dfb6cd400ba0157c4c  /tmp/kf-let.JVOe8wQq/extra.sh
+c89379d6183e200418837f1382666a503dd7b6d9d34e1e9a8d6b9c7fecbda34c  /tmp/kf-let.JVOe8wQq/let_feedback.py
+531cc7b16f5e84630e5a6e47d50a37cea153a6cf007e20e2a9e96df0c2cabcdb  /tmp/kf-let.JVOe8wQq/replay_versioned.py
+763bfaf82a6fc65339cf10e1cff447e9fb6646bcde78c916a10bc9018f46331f  /tmp/kf-let.JVOe8wQq/victim
+BEGIN formal rosace 1 guard56 2026-12-27T16:55:54+08:00
+rosace round=1 guard56 complete=1 read=122.253 write=122.161 misses=0
+END formal rosace 1 guard56 0 2026-12-27T16:56:23+08:00
+BEGIN formal rosace 1 baseline 2026-12-27T16:56:24+08:00
+rosace round=1 baseline complete=1 read=91.831 write=91.238 misses=0
+END formal rosace 1 baseline 0 2026-12-27T16:56:53+08:00
+BEGIN formal rosace 1 guard80 2026-12-27T16:56:54+08:00
+rosace round=1 guard80 complete=1 read=105.023 write=104.968 misses=0
+END formal rosace 1 guard80 0 2026-12-27T16:57:23+08:00
+BEGIN formal rosace 1 guard32 2026-12-27T16:57:24+08:00
+rosace round=1 guard32 complete=1 read=108.308 write=107.66 misses=0
+END formal rosace 1 guard32 0 2026-12-27T16:57:53+08:00
+incomplete_cases=0
+SESSION_END formal all 0 2026-12-27T16:57:53+08:00
