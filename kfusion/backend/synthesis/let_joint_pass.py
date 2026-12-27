@@ -148,9 +148,10 @@ def rt_words(model, graph, batch):
               "irq_jitter_ns":(0,batch-1),"guard_irq_ns":(1,batch-1),
               "worker_overhead_ns":(1,batch),"worker_blocking_ns":(0,batch),
               "extra_cpu_ppm":(0,1000000)}
-    if not isinstance(model,dict) or set(model)!=set(limits)|{"task_wcet_ns","peers"}:
+    if (not isinstance(model,dict) or type(model.get("ablate_rta",False)) is not bool or
+            set(model)-{"ablate_rta"}!=set(limits)|{"task_wcet_ns","peers"}):
         raise ValueError("RT model requires all costs and task/peer definitions")
-    words = [1]+[checked_int(model[k],lo,hi,k) for k,(lo,hi) in limits.items()]
+    words = [2 if model.get("ablate_rta") else 1]+[checked_int(model[k],lo,hi,k) for k,(lo,hi) in limits.items()]
     wcet = model["task_wcet_ns"]
     if not isinstance(wcet,dict) or set(wcet)!={t.name for t in graph.tasks}:
         raise ValueError("RT model must cover exactly the LET tasks")
@@ -317,12 +318,15 @@ class LETJointPass:
         if guard:
             c["entry_guard"] = guard
         if analysis is not None:
-            if (len(analysis["peers"])!=len(self.rt_model["peers"]) or
-                    analysis["worker_slack_ns"]<0 or analysis["robust_irq_ns"]>b.limit_ns or
+            disabled=self.rt_model.get("ablate_rta",False)
+            if (analysis.get("rta_disabled_for_ablation",False)!=disabled or
+                    (disabled and ("peers" in analysis or "worker_response_ns" in analysis)) or
+                    (not disabled and (len(analysis["peers"])!=len(self.rt_model["peers"]) or
+                                       analysis["worker_slack_ns"]<0)) or analysis["robust_irq_ns"]>b.limit_ns or
                     analysis["robust_read_ns"]<choice["predicted_read_ns"] or
                     analysis["robust_write_ns"]<choice["predicted_write_ns"]):
                 raise ValueError("inconsistent RT analysis")
-            for peer,src in zip(analysis["peers"],self.rt_model["peers"]):
+            for peer,src in zip(analysis.get("peers",[]),self.rt_model["peers"]):
                 if peer["priority"]!=src["priority"] or peer["response_ns"]>src["deadline_ns"]:
                     raise ValueError("invalid peer response certificate")
                 peer["name"]=src["name"]

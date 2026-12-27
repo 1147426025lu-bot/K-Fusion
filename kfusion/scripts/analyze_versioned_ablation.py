@@ -66,9 +66,16 @@ def compute(task, current, period, phase, index, snapshots):
     return (source << 32) | value
 
 
+def read_recording(path):
+    if not path.exists() and path.with_suffix(path.suffix+".zst").is_file():
+        import subprocess
+        return subprocess.check_output(["zstd","-qdc","--",str(path)+".zst"])
+    return path.read_bytes()
+
+
 def probe_summary(path, start, stop, irq_intervals):
     sample = struct.Struct("<QQ")
-    raw = path.read_bytes()
+    raw = read_recording(path)
     require(raw and len(raw) % sample.size == 0, f"{path}: incomplete probe")
     values = list(sample.iter_unpack(raw))
     require(values[0][0] <= start < stop < values[-1][0], f"{path}: probe did not cover LET")
@@ -222,7 +229,7 @@ def replay(path, build, cycles, *, peaks=None, timing=None, handoffs=None, windo
             edges.append((channel, index))
 
     trace = struct.Struct(manifest["trace"]["format"])
-    raw = (path / "trace.bin").read_bytes()
+    raw = read_recording(path / "trace.bin")
     require(raw and len(raw) % trace.size == 0, f"{path}: empty or partial record")
     records = len(raw) // trace.size
     status = int((path / "runner.exit").read_text())

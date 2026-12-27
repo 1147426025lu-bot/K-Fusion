@@ -26,6 +26,20 @@ def solve(plan=None,**kwargs):
 
 
 class RobustRT(unittest.TestCase):
+    def test_research_control_disables_only_response_constraints(self):
+        args=dict(peers=[peer(90),peer(30,56227)])
+        self.assertEqual(solve(**args)["guard_choice"]["lead_ns"],0)
+        c=solve(**args,ablate_rta=True)
+        self.assertEqual(c["guard_choice"]["lead_ns"],40000)
+        self.assertNotIn("worker_response_ns",c["rt_analysis"])
+        self.assertNotIn("peers",c["rt_analysis"])
+        self.assertTrue(c["rt_analysis"]["rta_disabled_for_ablation"])
+        self.assertEqual(solve(**args,ablate_rta=True,extra_cpu_ppm=21000)["guard_choice"]["lead_ns"],20000)
+        with self.assertRaises(ValueError):
+            solve(ablate_rta=1)
+        with self.assertRaises(ValueError):
+            solve(ablate_rta=True,ref_delta_ns=10000,copy_delta_per_16_ns=10000)
+
     def test_fixed_point_priority_and_blocking(self):
         c=solve(peers=[peer(90,jitter=200,block=300),peer(30)])
         a=c["rt_analysis"]

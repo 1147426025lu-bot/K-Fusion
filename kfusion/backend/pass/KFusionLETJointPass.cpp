@@ -52,6 +52,7 @@ struct GuardSample {
 struct Peer {Time priority, period, deadline, cost, jitter, blocking;};
 struct RTModel {
   bool enabled=false;
+  bool ablateRTA=false;
   Time gamma=0,entryDelta=0,refDelta=0,copyDelta=0,irqJitter=0,guardIRQ=0;
   Time overhead=0,blocking=0,extraPPM=0;
   std::vector<Time> compute;
@@ -172,7 +173,7 @@ struct Decoder {
           if (pos<data.getNumElements()) p.maxUncoveredPPM=take(0,1000000);
           if (pos<data.getNumElements()) {
             auto &r=p.rt;
-            take(1,1); r.enabled=true;
+            r.ablateRTA=take(1,2)==2; r.enabled=true;
             r.gamma=take(0,3000); r.entryDelta=take(0,p.batch);
             r.refDelta=take(0,p.batch); r.copyDelta=take(0,p.batch);
             r.irqJitter=take(0,p.batch-1); r.guardIRQ=take(1,p.batch-1);
@@ -578,6 +579,9 @@ struct Solver {
       out.irq=std::max(out.irq,irq);
       out.head=std::max(out.head,irq+r.compute[k]);
     }
+    // Explicit experimental control. Keep all other filters, including
+    // per-phase callback cost and total CPU limits. Emit no RTA certificate.
+    if(r.ablateRTA) return true;
     out.workerLimit=p.batch-s.lead;
     out.worker=response(p,{50,p.batch,out.workerLimit,out.head,r.irqJitter,r.blocking},
                         callbacks,heads,s.lead);
@@ -789,7 +793,7 @@ struct Solver {
           if(p.rt.enabled) {
             const auto &rt=placement.rt;
             json::Array peers;
-            for(unsigned i=0;i<p.rt.peers.size();++i) {
+            for(unsigned i=0;i<rt.peers.size();++i) {
               const auto &task=p.rt.peers[i];
               peers.push_back(json::Object{{"priority",task.priority},{"response_ns",rt.peers[i]},
                 {"deadline_ns",task.deadline},{"slack_ns",task.deadline-rt.peers[i]}});
@@ -799,6 +803,12 @@ struct Solver {
               {"worker_response_ns",rt.worker},{"worker_limit_ns",rt.workerLimit},
               {"worker_slack_ns",rt.workerLimit-rt.worker},{"head_cost_ns",rt.head},
               {"peers",std::move(peers)}};
+            if(p.rt.ablateRTA) {
+              auto &info=*result.getObject("rt_analysis");
+              for(auto key:{"worker_response_ns","worker_limit_ns","worker_slack_ns","peers"})
+                info.erase(key);
+              info["rta_disabled_for_ablation"]=true;
+            }
           }
         }
         return;
