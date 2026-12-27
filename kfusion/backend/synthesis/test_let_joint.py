@@ -25,6 +25,24 @@ def optimize(plan, **kw):
 
 
 class JointPassTests(unittest.TestCase):
+    def test_guard_is_bounded_and_does_not_move_io(self):
+        from .versioned_irq import runner_source
+        plan = example()
+        fb = feedback_for(plan)
+        base = optimize(plan,feedback=fb)
+        for cap,expected in [(200,200),(1000,300)]:
+            c = optimize(plan,feedback=fb,guard_budget_ns=cap)
+            self.assertEqual(c["entry_guard"]["lead_ns"],expected)
+            self.assertEqual(base["exchange_program"],c["exchange_program"])
+            self.assertEqual(base["boundaries"],c["boundaries"])
+            runner = runner_source([],c["entry_guard"])
+            self.assertLess(runner.index("__atomic_store_n(&b->done"),runner.index("guard_next_boundary(r->due"))
+            self.assertIn("TIMER_ABSTIME",runner)
+        with self.assertRaises(ValueError):
+            optimize(plan,guard_budget_ns=50001)
+        with self.assertRaises(ValueError):
+            compile_plan(plan,"thread-copy",Budget(20000),optimize=True,guard_budget_ns=100)
+
     def test_common_job_guard_requires_a_shared_publication_contract(self):
         plan = example(2)
         plan["channels"][1]["readers"] = []

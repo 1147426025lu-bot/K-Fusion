@@ -35,6 +35,7 @@ struct Input {
   int cycle, arm, model, candidateLimit;
   Time batch, limit, pool, base, check, action, unit, workLimit;
   Time reserve, writeLimit, readLimit;
+  Time guardCap=0;
   bool pack;
   std::vector<Task> tasks;
   std::vector<Channel> labels;
@@ -107,7 +108,10 @@ struct Decoder {
       }
       if (!p.costs.emplace(std::make_pair(bytes,ref),cost).second) return false;
     }
-    return ok && pos==data.getNumElements();
+    // Optional extension to v1 graphs. Only the existing FIFO worker may
+    // wait, and for at most five percent of the period.
+    if (pos<data.getNumElements()) p.guardCap=take(0,p.batch/20);
+    return ok && pos==data.getNumElements() && (!p.guardCap || p.arm==Budget);
   }
 };
 
@@ -603,6 +607,16 @@ struct Solver {
       if (!any || tried>cap) break;
     }
     if (!found) result["error"]=(complete?"":"search incomplete: ")+why;
+    if (found && p.guardCap) {
+      // Protect all phases against migration of the worst observed delay.
+      // Feedback measures due -> exchange start, not isolated IRQ latency.
+      Time envelope=0;
+      for (auto &r:p.entry) envelope=std::max(envelope,r.second);
+      Time lead=envelope?std::min(envelope,p.guardCap):p.guardCap;
+      result["entry_guard"]=json::Object{{"budget_ns",p.guardCap},{"lead_ns",lead},
+          {"observed_start_max_ns",envelope},{"clock","CLOCK_MONOTONIC"},
+          {"first_guarded_boundary",1},{"context","worker"}};
+    }
     result["search_complete"]=complete;
     result["evaluated"]=tried;
     result["work_units"]=workUnits;

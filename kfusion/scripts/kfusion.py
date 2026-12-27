@@ -292,7 +292,8 @@ def compile_let(args):
     for directory, optimize, reuse_only in configs:
         contracts.append(emit_versioned(plan, directory, args.arm, Budget(args.budget_ns), args.pool_bytes,
                                        args.plan.resolve().parent, optimize=optimize, reuse_only=reuse_only,
-                                       feedback=feedback))
+                                       feedback=feedback, guard_budget_ns=args.guard_budget_ns,
+                                       max_cycles=args.max_cycles))
         dump(directory / "source.json", origin)
         if not args.emit_only:
             subprocess.run(["make", "-s", "-C", str(directory)], check=True)
@@ -330,6 +331,9 @@ def main():
     calibration.add_argument("--out", type=Path, required=True)
     versioned = commands.add_parser("compile-let", help="compile a versioned periodic LET task graph")
     versioned.add_argument("--feedback", type=Path, help="feedback.json from calibrate-let for --optimize")
+    versioned.add_argument("--guard-budget-ns", type=int, default=0,
+                           help="maximum FIFO worker wait before each boundary, up to 5%% of the batch")
+    versioned.add_argument("--max-cycles", type=int, help="compile a larger trace capacity for long trials")
     versioned.add_argument("plan", type=Path)
     versioned.add_argument("--out", type=Path, required=True)
     versioned.add_argument("--arm", choices=ARMS, default="irq-budget")

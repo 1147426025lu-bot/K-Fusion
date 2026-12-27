@@ -150,6 +150,7 @@ class LETJointPass:
     feedback: dict | None = None
     candidate_limit: int = 512
     work_limit: int = 2_000_000
+    guard_budget_ns: int = 0
 
     def run(self, graph):
         plan, b, batch = graph.plan, self.budget, graph.batch*1000
@@ -194,7 +195,14 @@ class LETJointPass:
                         words.extend((0,checked_int(values[mode][key],1,batch,key)))
         else:
             words.extend((0,0,b.limit_ns,b.limit_ns,0))
+        if self.guard_budget_ns:
+            if self.arm != "irq-budget":
+                raise ValueError("entry guard requires irq-budget")
+            words.append(checked_int(self.guard_budget_ns,1,batch//20,"guard_budget_ns"))
         answer = invoke(words)
+        guard = answer.pop("entry_guard",None)
+        if self.guard_budget_ns and not (guard and 0 < guard["lead_ns"] <= self.guard_budget_ns):
+            raise ValueError("LLVM did not supply a bounded worker guard")
         blocks = answer.pop("partition")
         if sorted(i for group in blocks for i in group) != list(range(len(graph.channels))):
             raise ValueError("invalid LLVM publication partition")
@@ -208,6 +216,8 @@ class LETJointPass:
         tasks, channels, c = compile_layout(physical, self.arm, b, self.pool_limit, True, False,
                                             observations, answer)
         c["layout_search"] = info
+        if guard:
+            c["entry_guard"] = guard
         if layout:
             c["label_layout"] = layout
         if observations:

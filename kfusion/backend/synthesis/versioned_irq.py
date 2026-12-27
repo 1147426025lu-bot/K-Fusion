@@ -47,8 +47,8 @@ def kernel_source():
     })
 
 
-def runner_source(trace_values):
-    return replace_template((HOST / "run.c").read_text(encoding="utf-8"), {
+def runner_source(trace_values, guard=None):
+    source = replace_template((HOST / "run.c").read_text(encoding="utf-8"), {
         "    unsigned period_ticks;": "    unsigned period_ticks, phase_ticks, let_ticks;",
         "for (unsigned n=0;n<records && n<count;n+=timing->period_ticks)":
             "for (unsigned n=timing->phase_ticks;n<records && n<count;n+=timing->period_ticks)",
@@ -57,6 +57,33 @@ def runner_source(trace_values):
         "info.map_bytes!=(size_t)page_size": "info.map_bytes%(size_t)page_size!=0",
         "for (int j=0;j<17;j++) r->values[j]=b->slot[j][b->live[j]];":
             "r->callback_ns=b->callback_ns;\n        " + "\n        ".join(trace_values),
+    })
+    if not guard:
+        return source
+    # The worker is preemptible throughout. Never touch a data buffer or
+    # change the timer deadline. The normal blocking read is still mandatory.
+    done = "        __atomic_store_n(&b->done,n+1,__ATOMIC_RELEASE);"
+    return replace_template(source, {
+        "struct task_timing {": f"""#define KF_GUARD_NS {guard['lead_ns']}ULL
+_Static_assert(KF_GUARD_NS > 0 && KF_GUARD_NS <= PERIOD/20, "invalid guard");
+static unsigned guard_late, guard_skipped;
+static void guard_next_boundary(__u64 due) {{
+    const __u64 start = due - KF_GUARD_NS;
+    __u64 now = stamp();
+    if (now >= due) {{ ++guard_skipped; return; }}
+    if (now < start) {{
+        struct timespec wake = {{start/1000000000ULL, start%1000000000ULL}};
+        int rc = clock_nanosleep(CLOCK_MONOTONIC,TIMER_ABSTIME,&wake,NULL);
+        if (rc) {{ ++guard_skipped; return; }}
+        now = stamp();
+        if (now < start) {{ ++guard_skipped; return; }}
+    }}
+    if (now >= due) {{ ++guard_late; return; }}
+    while (stamp() < due) __asm__ volatile("" ::: "memory");
+}}
+struct task_timing {{""",
+        done: done + "\n        if (!offline && n<count) guard_next_boundary(r->due+PERIOD);",
+        "    return status;": '    fprintf(stderr,"guard_late=%u guard_skipped=%u\\n",guard_late,guard_skipped);\n    return status;',
     })
 
 
@@ -295,20 +322,25 @@ def rosace_graph(plan, source_root):
 
 
 def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimize=False, reuse_only=False,
-                   feedback=None):
+                   feedback=None, guard_budget_ns=0, max_cycles=None):
+    if max_cycles is None:
+        max_cycles = MAX_CYCLES
+    if type(max_cycles) is not int or not 1 <= max_cycles <= 1000000:
+        raise ValueError("max_cycles must be 1..1000000")
     rosace = "rosace" in plan
     render_jobs = job_source
     if rosace:
         plan, render_jobs = rosace_graph(plan, source_root)
     tasks, channels, contract = compile_plan(plan, arm, budget, pool_limit,
-                                             optimize=optimize, reuse_only=reuse_only, feedback=feedback)
+                                             optimize=optimize, reuse_only=reuse_only, feedback=feedback,
+                                             guard_budget_ns=guard_budget_ns)
     _, exchange, trace, inputs, outputs = channel_code(tasks, channels, contract)
     mode = 1 if arm == "thread-copy" else 3
     batch = contract["batch_us"]
     header = f"""#pragma once
 #define PERIOD {batch * 1000}ULL
 #define ROSACE_CPU {CPU}
-#define ROSACE_MAX_CYCLES {MAX_CYCLES}
+#define ROSACE_MAX_CYCLES {max_cycles}
 #define ROSACE_HYPERPERIOD_CYCLES {contract['hyperperiod_batches']}
 #define ROSACE_MODE_COUNT 5
 #define KF_STUDY_MODE {mode}
@@ -322,14 +354,14 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
         host_abi=dict(version=HOST_ABI_VERSION,
                       plan_sha256=hashlib.sha256(plan_text.encode()).hexdigest(),
                       layout_sha256=hashlib.sha256(exchange_text.encode()).hexdigest()),
-        target=dict(cpu=CPU, max_cycles=MAX_CYCLES, batch_ns=batch * 1000,
+        target=dict(cpu=CPU, max_cycles=max_cycles, batch_ns=batch * 1000,
                     hyperperiod_cycles=contract["hyperperiod_batches"]),
         trace=dict(format=f"<{len(TRACE_TIMESTAMPS)+1+len(trace)}Q",
                    timestamps=[*TRACE_TIMESTAMPS, "callback_ns"], signals=list(range(len(trace)))),
     )
     # Check all template assumptions before creating any output.
     kernel = kernel_source()
-    runner = runner_source(trace)
+    runner = runner_source(trace, contract.get("entry_guard"))
     makefile = (HOST / "Makefile").read_text(encoding="utf-8")
     if not rosace:
         makefile = replace_template(makefile, {" jobs.c.inc app.h ": " jobs.c.inc "})
