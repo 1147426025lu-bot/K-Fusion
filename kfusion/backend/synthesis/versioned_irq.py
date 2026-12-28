@@ -89,7 +89,9 @@ struct task_timing {{""",
         done: done + "\n        if (!offline && n<count) guard_next_boundary(r->due+PERIOD);",
         "    return status;": '    fprintf(stderr,"guard_late=%u guard_skipped=%u\\n",guard_late,guard_skipped);\n    return status;',
     })
-    if table is None:
+    if table is None or guard.get("uniform"):
+        if table and any(x!=guard["lead_ns"] for x in table):
+            raise ValueError("nonuniform guard marked as constant")
         return result
     values=", ".join(f"{v}ULL" for v in table)
     return replace_template(result,{

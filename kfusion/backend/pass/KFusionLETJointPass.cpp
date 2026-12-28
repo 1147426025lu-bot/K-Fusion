@@ -1109,6 +1109,8 @@ struct Solver {
             g["scheduled_waits"]=int(std::count_if(placement.leads.begin(),placement.leads.end(),
                                                    [](Time x){return x>0;}));
             g["lead_semantics"]="maximum_over_cycle";
+            g["uniform"]=std::all_of(placement.leads.begin(),placement.leads.end(),
+                                     [&](Time x){return x==placement.lead;});
             g["validation"]="requires_independent_replay";
           }
           if(p.rt.enabled) {
@@ -1167,6 +1169,15 @@ struct Solver {
   }
 
   json::Object run() {
+    if(p.rt.joint) {
+      // A positive residual cannot invalidate this lower bound. Report the
+      // actual conflict instead of losing it in layout search diagnostics.
+      for(const auto &t:p.rt.peers) if(t.floor>t.deadline)
+        return json::Object{{"error","observed response "+std::to_string(t.floor)+
+          " ns exceeds deadline "+std::to_string(t.deadline)+" ns at priority "+std::to_string(t.priority)}};
+      if(p.rt.workerFloor>p.batch)
+        return json::Object{{"error","observed worker response exceeds batch period"}};
+    }
     int n=p.labels.size();
     int cap=std::min(p.candidateLimit,std::max(3,12000000/(p.cycle*n)));
     std::vector<Groups> layouts;
@@ -1291,6 +1302,7 @@ struct Solver {
         }
         auto &g=*result.getObject("entry_guard");
         g["phase_lead_ns"]=std::move(v);
+        g["uniform"]=*result.getObject("guard_choice")->getBoolean("uniform");
         g["observed_start_max_ns"]=startMax;
       }
     }

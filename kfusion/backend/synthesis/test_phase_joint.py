@@ -7,7 +7,7 @@ import unittest
 
 from .test_let_phase import case, policy, peer, trial, example, SPEC, optimize, digest
 from .versioned_let import Budget, InfeasiblePlan
-from .versioned_irq import emit_versioned
+from .versioned_irq import emit_versioned, runner_source
 
 JOINT = dict(SPEC, per_phase=True)
 
@@ -19,6 +19,14 @@ def graph(period=3):
 
 
 class PhaseJoint(unittest.TestCase):
+    def test_constant_schedule_uses_the_original_worker(self):
+        data=[trial(0,[9000],0),trial(40000,[4500],0)]
+        g=case(example(),data,policy(phase_search=JOINT))["entry_guard"]
+        self.assertTrue(g["uniform"])
+        self.assertEqual(runner_source([],g),runner_source([],dict(lead_ns=40000)))
+        with self.assertRaises(ValueError):
+            runner_source([],dict(g,phase_lead_ns=[0,40000]))
+
     def test_storage_and_timing_share_the_same_response_budget(self):
         data=[trial(0,[9000]*3,0),trial(40000,[4500]*3,0)]
         ref=case(graph(),data,policy(phase_search=JOINT,ref_delta_ns=20))
@@ -58,7 +66,7 @@ class PhaseJoint(unittest.TestCase):
     def test_observed_deadline_failure_is_not_certified(self):
         cfg = dict(JOINT,responses={"peer30":dict(observed_ns=411135,predicted_ns=283495)})
         data = [trial(0,[8400],0),trial(20000,[4000],0)]
-        with self.assertRaises(InfeasiblePlan):
+        with self.assertRaisesRegex(InfeasiblePlan,"411135 ns exceeds deadline 390000 ns"):
             case(example(),data,policy(phase_search=cfg, peers=[peer(30,390000)]))
         c = case(example(),data,policy(phase_search=cfg))
         self.assertGreaterEqual(c["rt_analysis"]["peers"][1]["response_ns"],411135)

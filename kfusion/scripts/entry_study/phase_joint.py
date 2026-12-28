@@ -10,6 +10,7 @@ import hashlib
 import json
 import platform
 import re
+from statistics import mean
 import struct
 import subprocess
 import sys
@@ -36,6 +37,40 @@ def write(path, rows):
         writer = csv.DictWriter(stream, fieldnames=list(rows[0]), lineterminator="\n")
         writer.writeheader()
         writer.writerows(rows)
+
+
+def summarize(dst):
+    """Pool maxima rather than averaging peaks. Keep all failed checks visible."""
+    runs=[]
+    totals=[]
+    events=[]
+    for path in sorted(dst.glob("*/joint.csv")):
+        data=csv_rows(path)
+        runs.extend(data)
+        events.extend(dict(pair=path.parent.name,**r) for r in csv_rows(path.with_name("events.csv")))
+        if [(r["round"],r["arm"]) for r in data]!=[
+                ("1","scalar"),("1","joint"),("2","joint"),("2","scalar")]:
+            raise ValueError("expected a complete ABBA comparison")
+        if any(len({r[k] for r in data})!=1 for k in ("data_sha256","seconds")):
+            raise ValueError("inconsistent outputs or exposure lengths")
+        for arm in ("scalar","joint"):
+            part=[r for r in data if r["arm"]==arm]
+            s=dict(pair=path.parent.name,arm=arm,seconds_each=data[0]["seconds"],runs=len(part))
+            for key in ("read_max_ns","write_max_ns","high_wake_ns","high_response_ns",
+                        "monitor_wake_ns","monitor_response_ns","worker_max_ns","entry_ns","irq_ns"):
+                s[key]=max(int(r[key]) for r in part)
+            for key in ("read_over60","write_over60","task_misses","omitted","unpublished",
+                        "high_misses","monitor_misses","high_above_model","monitor_above_model",
+                        "worker_above_model","worker_late","irq_over","guard_attempts","guard_late","guard_skipped"):
+                s[key]=sum(int(r[key]) for r in part)
+            for key in ("runner_pct","callback_elapsed_pct","pressure_pct"):
+                s["mean_"+key]=round(mean(float(r[key]) for r in part),6)
+            totals.append(s)
+    if not totals:
+        raise ValueError("missing measurements")
+    write(dst/"across.csv",totals)
+    write(dst/"per_trial.csv",runs)
+    write(dst/"events.csv",events)
 
 
 def observed(pair, trials, prior):
@@ -75,12 +110,17 @@ def prepare(source, dst):
                                  guard_budget_ns=80000,rt_model=dict(model,phase_search=spec),
                                  max_cycles=300000)
             except InfeasiblePlan as error:
-                if arm!="joint" or pair!="cpu-single":
+                if (arm!="joint" or pair!="cpu-single" or
+                        "411135 ns exceeds deadline 390000 ns at priority 40" not in str(error)):
                     raise
                 print(pair,arm,"rejected",error,flush=True)
                 decisions.append(dict.fromkeys(decisions[0],"") | dict(pair=pair,arm=arm,status="rejected"))
                 continue
             choice=c["guard_choice"]
+            if pair=="cpu-waters_chain" and arm=="joint":
+                for file in ("run.c","exchange.h","kf_rosace.c","jobs.c.inc"):
+                    if (build/file).read_bytes()!=(build.parent/"scalar"/file).read_bytes():
+                        raise ValueError("equal WATERS schedules should generate identical code")
             a=c["rt_analysis"]
             schedule=choice.get("phase_lead_ns",[choice["lead_ns"]]*c["hyperperiod_batches"])
             compute=next(p for p in a["peers"] if p["priority"]==40)
@@ -175,8 +215,11 @@ if __name__=="__main__":
     arg.add_argument("source",type=Path)
     arg.add_argument("dst",type=Path)
     arg.add_argument("--seconds",type=int)
+    arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
-    if args.seconds:
+    if args.summary:
+        summarize(args.dst)
+    elif args.seconds:
         report(args.dst,args.seconds)
     else:
         prepare(args.source,args.dst)

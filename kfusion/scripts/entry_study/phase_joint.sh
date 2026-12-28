@@ -52,4 +52,5 @@ for pair in "${@:4}";do
   python3 scripts/entry_study/phase_joint.py "$base" "$study" --seconds "$KF_SECONDS"
   cat "$study/joint.csv"
 done
+python3 scripts/entry_study/phase_joint.py "$base" "$dest" --summary
 echo LIVE_OK

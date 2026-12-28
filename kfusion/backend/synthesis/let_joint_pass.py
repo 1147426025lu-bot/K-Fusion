@@ -337,6 +337,8 @@ class LETJointPass:
                             any(type(v) is not int or v not in lookup or lookup[v]["failed"] or
                                 not 0<=v<=self.guard_budget_ns for v in table) or
                             max(table)!=choice["lead_ns"] or sum(table)!=choice["sum_lead_ns"] or
+                            choice["uniform"]!=(len(set(table))==1) or
+                            (max(table) and (guard or {}).get("uniform")!=choice["uniform"]) or
                             (max(table) and (guard or {}).get("phase_lead_ns")!=table)):
                         raise ValueError("invalid phase guard schedule")
                     starts=[lookup[x]["phase_start_max_ns"][i] for i,x in enumerate(table)]
