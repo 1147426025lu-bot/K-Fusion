@@ -1,0 +1,10 @@
+{
+  "batch_us": 2000,
+  "tasks": [
+    {"name": "scan", "period_us": 2000, "let_us": 2000, "operation": "scan"}
+  ],
+  "channels": [
+    {"name": "scan_count", "producer": "scan", "readers": ["scan"], "bytes": 8},
+    {"name": "scan_block", "producer": "scan", "readers": ["scan"], "bytes": 8192}
+  ]
+}

@@ -1,0 +1,7 @@
+pair,arm,seconds_each,runs,read_max_ns,write_max_ns,high_wake_ns,high_response_ns,monitor_wake_ns,monitor_response_ns,worker_max_ns,entry_ns,irq_ns,read_over60,write_over60,task_misses,omitted,unpublished,high_misses,monitor_misses,high_above_model,monitor_above_model,worker_above_model,worker_late,irq_over,guard_attempts,guard_late,guard_skipped,mean_runner_pct,mean_callback_elapsed_pct,mean_pressure_pct
+cpu-shared4,scalar,60,2,13690,13634,71089,73108,88133,108442,121242,12579,11185,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0,0.4556,0.05752,99.5924
+cpu-shared4,joint,60,2,13013,12958,64681,66570,143187,164127,95679,12050,10166,0,0,0,0,0,0,0,0,0,0,0,0,10000,0,0,1.0901,0.046775,99.59595
+cpu-waters_chain,scalar,60,2,10204,10148,80871,82908,171038,172834,71457,8704,6593,0,0,0,0,0,0,0,0,0,0,0,0,60000,17,0,3.49705,0.040275,99.60785
+cpu-waters_chain,joint,60,2,9943,9887,79086,80882,123129,140923,69514,7929,5574,0,0,0,0,0,0,0,0,0,0,0,0,60000,12,0,3.49175,0.04038,99.60155
+ipc-shared4,scalar,60,2,10473,10642,54985,56782,146248,148044,60775,9510,6778,0,0,0,0,0,0,0,0,0,0,0,0,30000,3,0,1.85705,0.03136,98.641
+ipc-shared4,joint,60,2,8426,9500,55967,57726,145093,146908,60515,7926,5722,0,0,0,0,0,0,0,0,0,0,0,0,30000,1,0,2.03205,0.028955,98.63615

@@ -1,0 +1,238 @@
+{
+  "arm": "irq-budget",
+  "batch_us": 2000,
+  "hyperperiod_batches": 1,
+  "payload_bytes": 16400,
+  "budget": {
+    "limit_ns": 20000,
+    "base_ns": 12000,
+    "schedule_check_ns": 48,
+    "action_ns": 160,
+    "copy_ns_per_16_bytes": 32
+  },
+  "max_estimated_irq_ns": 12400,
+  "boundaries": [
+    {
+      "phase": 0,
+      "publish": [
+        0,
+        1
+      ],
+      "capture": [],
+      "estimated_write_ns": 12400,
+      "exchange_copy_bytes": 8,
+      "estimated_irq_ns": 12400,
+      "estimated_read_ns": 12400
+    }
+  ],
+  "max_schedule_checks_per_irq": 1,
+  "version_rule": "max(-1, floor((capture - first_commit) / producer_stride))",
+  "initial_version": -1,
+  "failed_commit": "keep the last complete visible version",
+  "read_versions": [
+    {
+      "channel": 0,
+      "consumer": 0,
+      "first_commit": 1,
+      "first_release": 0,
+      "input_access": "visible",
+      "producer_stride": 1,
+      "stride": 1
+    },
+    {
+      "channel": 1,
+      "consumer": 0,
+      "first_commit": 1,
+      "first_release": 0,
+      "input_access": "visible",
+      "producer_stride": 1,
+      "stride": 1
+    }
+  ],
+  "exchange_program": {
+    "capture": [],
+    "metadata_first": true,
+    "publish": [
+      {
+        "channels": [
+          0,
+          1
+        ],
+        "first": 1,
+        "period": 1
+      }
+    ],
+    "metadata_entries": 0
+  },
+  "max_estimated_write_ns": 12400,
+  "policy": "optimized",
+  "pool_limit_bytes": 1048576,
+  "max_estimated_read_ns": 12400,
+  "channels": [
+    {
+      "name": "scan_count",
+      "bytes": 8,
+      "storage": "copy",
+      "slots": 2,
+      "readers": 1,
+      "snapshot_copies": 0
+    },
+    {
+      "name": "scan_block",
+      "bytes": 8192,
+      "storage": "ref",
+      "slots": 2,
+      "readers": 1,
+      "snapshot_copies": 0
+    }
+  ],
+  "version_reuse": {
+    "eliminated_captures": 2,
+    "emitted_captures": 0,
+    "logical_reads": 2,
+    "merged_captures": 0,
+    "periodic_refreshes": 0,
+    "shared_inputs": 2
+  },
+  "snapshot_allocation": {
+    "shared_buffers": [],
+    "saved_bytes": 0,
+    "exact": true
+  },
+  "selection": {
+    "allocation_exact": true,
+    "direct_copy_channels": 1,
+    "estimated_read_ns": 12400,
+    "estimated_write_ns": 12400,
+    "payload_bytes": 16400,
+    "peak_lower_bound_ns": 12368,
+    "read_margin_ns": 7600,
+    "search_complete": true,
+    "work_units": 36,
+    "write_lower_bound_ns": 12368,
+    "write_margin_ns": 7600,
+    "tie_break_complete": true
+  },
+  "layout_search": {
+    "compiler_pass": "kf-let-joint",
+    "logical_labels": 2,
+    "physical_channels": 2,
+    "eager_channels": [],
+    "evaluated": 1,
+    "feasible": 1,
+    "search_complete": true,
+    "rejected": []
+  },
+  "guard_choice": {
+    "budget_ns": 80000,
+    "candidates": 4,
+    "coverage_by_lead": [
+      {
+        "eligible": false,
+        "lead_ns": 80000,
+        "uncovered": 0,
+        "wilson_upper_ppm": 225.41113287336557
+      },
+      {
+        "eligible": true,
+        "lead_ns": 56000,
+        "uncovered": 5,
+        "wilson_upper_ppm": 855.719047775972
+      },
+      {
+        "eligible": false,
+        "lead_ns": 32000,
+        "uncovered": 42,
+        "wilson_upper_ppm": 4505.618485019043
+      }
+    ],
+    "critical_phase": 0,
+    "lead_ns": 56000,
+    "max_uncovered_ppm": 1000,
+    "opportunities": 12000,
+    "predicted_read_ns": 8785,
+    "predicted_write_ns": 8785,
+    "rejected_for_coverage_ns": [
+      32000
+    ],
+    "screen": "wilson_one_sided_95",
+    "training_peak_ns": 8737,
+    "uncovered": 5,
+    "same_exchange": false,
+    "profile_sha256": "054d67833ffc6855b5c2e7bbce7b836bab4fddb981608949c55a93f40c50294c"
+  },
+  "entry_guard": {
+    "budget_ns": 80000,
+    "clock": "CLOCK_MONOTONIC",
+    "context": "worker",
+    "first_guarded_boundary": 1,
+    "lead_ns": 56000,
+    "observed_start_max_ns": 8385
+  },
+  "rt_analysis": {
+    "head_cost_ns": 82495,
+    "peers": [
+      {
+        "deadline_ns": 997000,
+        "priority": 95,
+        "response_ns": 147495,
+        "slack_ns": 849505,
+        "name": "probe95"
+      },
+      {
+        "deadline_ns": 390000,
+        "priority": 40,
+        "response_ns": 283495,
+        "slack_ns": 106505,
+        "name": "monitor40"
+      }
+    ],
+    "rejected_evaluations": {
+      "cpu": 0,
+      "entry_or_failure": 0,
+      "irq": 0,
+      "rta": 0
+    },
+    "robust_irq_ns": 12495,
+    "robust_read_ns": 10325,
+    "robust_write_ns": 10325,
+    "worker_limit_ns": 1944000,
+    "worker_response_ns": 157495,
+    "worker_slack_ns": 1786505,
+    "model": {
+      "gamma_milli": 1500,
+      "entry_delta_ns": 1500,
+      "ref_delta_ns": 80,
+      "copy_delta_per_16_ns": 30,
+      "irq_jitter_ns": 60000,
+      "guard_irq_ns": 5000,
+      "worker_overhead_ns": 20000,
+      "worker_blocking_ns": 0,
+      "extra_cpu_ppm": 50000,
+      "task_wcet_ns": {
+        "scan": 50000
+      },
+      "peers": [
+        {
+          "name": "probe95",
+          "priority": 95,
+          "period_ns": 997000,
+          "deadline_ns": 997000,
+          "wcet_ns": 10000,
+          "release_jitter_ns": 120000,
+          "blocking_ns": 0
+        },
+        {
+          "name": "monitor40",
+          "priority": 40,
+          "period_ns": 1501000,
+          "deadline_ns": 390000,
+          "wcet_ns": 10000,
+          "release_jitter_ns": 120000,
+          "blocking_ns": 0
+        }
+      ]
+    },
+    "model_sha256": "d090bebfd373e24284135eff51983a2616522a874370346e70241d0a640ff0d2"
+  }
+}

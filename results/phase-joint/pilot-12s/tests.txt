@@ -1,0 +1,152 @@
+test_phase_joint.py | 105 ++++++++++++++
+ kfusion/backend/synthesis/versioned_irq.py    |  17 ++-
+ kfusion/examples/versioned_let/PHASE.md       |  30 ++++
+ kfusion/scripts/entry_study/phase_joint.py    | 182 +++++++++++++++++++++++
+ kfusion/scripts/entry_study/phase_joint.sh    |  55 +++++++
+ kfusion/scripts/entry_study/run.sh            |  23 ++-
+ 8 files changed, 621 insertions(+), 26 deletions(-)
+ create mode 100644 kfusion/backend/synthesis/test_phase_joint.py
+ create mode 100644 kfusion/scripts/entry_study/phase_joint.py
+ create mode 100644 kfusion/scripts/entry_study/phase_joint.sh
+test_callback_envelopes_and_reliability (backend.synthesis.test_phase_joint.PhaseJoint.test_callback_envelopes_and_reliability) ... ok
+test_next_frame_wrap_and_host_index (backend.synthesis.test_phase_joint.PhaseJoint.test_next_frame_wrap_and_host_index) ... ok
+test_nonzero_phase_changes_previous_worker_deadline (backend.synthesis.test_phase_joint.PhaseJoint.test_nonzero_phase_changes_previous_worker_deadline) ... ok
+test_observed_deadline_failure_is_not_certified (backend.synthesis.test_phase_joint.PhaseJoint.test_observed_deadline_failure_is_not_certified) ... ok
+test_phase_peak_matches_enumeration (backend.synthesis.test_phase_joint.PhaseJoint.test_phase_peak_matches_enumeration) ... ok
+test_storage_and_timing_share_the_same_response_budget (backend.synthesis.test_phase_joint.PhaseJoint.test_storage_and_timing_share_the_same_response_budget) ... ok
+test_adaptive_feedback_is_not_a_measurement (backend.synthesis.test_let_phase.PhaseSearch.test_adaptive_feedback_is_not_a_measurement) ... ok
+test_distinct_phase_worker_costs (backend.synthesis.test_let_phase.PhaseSearch.test_distinct_phase_worker_costs) ... ok
+test_generated_module_and_request_are_separate (backend.synthesis.test_let_phase.PhaseSearch.test_generated_module_and_request_are_separate) ... ok
+test_grid_against_brute_force (backend.synthesis.test_let_phase.PhaseSearch.test_grid_against_brute_force) ... ok
+test_idle_phases_do_not_distort_nominal_objective (backend.synthesis.test_let_phase.PhaseSearch.test_idle_phases_do_not_distort_nominal_objective) ... ok
+test_invalid_config_rejected (backend.synthesis.test_let_phase.PhaseSearch.test_invalid_config_rejected) ... ok
+test_phase_drift_and_boundary_carry (backend.synthesis.test_let_phase.PhaseSearch.test_phase_drift_and_boundary_carry) ... ok
+test_task_periods_and_cpu_limit (backend.synthesis.test_let_phase.PhaseSearch.test_task_periods_and_cpu_limit) ... ok
+test_unknown_epoch_and_locked_gap (backend.synthesis.test_let_phase.PhaseSearch.test_unknown_epoch_and_locked_gap) ... ok
+test_fixed_point_priority_and_blocking (backend.synthesis.test_let_rt.RobustRT.test_fixed_point_priority_and_blocking) ... ok
+test_input_and_worker_fail_closed (backend.synthesis.test_let_rt.RobustRT.test_input_and_worker_fail_closed) ... ok
+test_multiframe_window_wrap_and_hp_recurrence (backend.synthesis.test_let_rt.RobustRT.test_multiframe_window_wrap_and_hp_recurrence) ... ok
+test_priority_constraints_change_the_generated_policy (backend.synthesis.test_let_rt.RobustRT.test_priority_constraints_change_the_generated_policy) ... ok
+test_research_control_disables_only_response_constraints (backend.synthesis.test_let_rt.RobustRT.test_research_control_disables_only_response_constraints) ... ok
+test_robustness_changes_storage_and_checks_fractional_budget (backend.synthesis.test_let_rt.RobustRT.test_robustness_changes_storage_and_checks_fractional_budget) ... ok
+test_exhaustive_explicit_channels (backend.synthesis.test_let_oracle.Oracle.test_exhaustive_explicit_channels) ... ok
+test_upper_endpoint_at_extremes_and_small_samples (backend.synthesis.test_let_oracle.Oracle.test_upper_endpoint_at_extremes_and_small_samples) ... ok
+test_common_job_guard_requires_a_shared_publication_contract (backend.synthesis.test_let_joint.JointPassTests.test_common_job_guard_requires_a_shared_publication_contract) ... ok
+test_eager_read_can_save_a_modular_test (backend.synthesis.test_let_joint.JointPassTests.test_eager_read_can_save_a_modular_test) ... ok
+test_equal_peaks_prefer_lower_variation (backend.synthesis.test_let_joint.JointPassTests.test_equal_peaks_prefer_lower_variation) ... ok
+test_feedback_changes_emitted_exchange_without_relaxing_budget (backend.synthesis.test_let_joint.JointPassTests.test_feedback_changes_emitted_exchange_without_relaxing_budget) ... ok
+test_feedback_covers_idle_phases_and_identifies_missing_costs (backend.synthesis.test_let_joint.JointPassTests.test_feedback_covers_idle_phases_and_identifies_missing_costs) ... ok
+test_guard_is_bounded_and_does_not_move_io (backend.synthesis.test_let_joint.JointPassTests.test_guard_is_bounded_and_does_not_move_io) ... ok
+test_joint_choice_accounts_for_the_phase_of_the_entry_peak (backend.synthesis.test_let_joint.JointPassTests.test_joint_choice_accounts_for_the_phase_of_the_entry_peak) ... ok
+test_partial_packing_wins_and_preserves_input (backend.synthesis.test_let_joint.JointPassTests.test_partial_packing_wins_and_preserves_input) ... ok
+test_peak_entry_in_a_different_phase_does_not_mask_costly_copy (backend.synthesis.test_let_joint.JointPassTests.test_peak_entry_in_a_different_phase_does_not_mask_costly_copy) ... ok
+test_profile_selects_only_supported_non_regressing_worker_leads (backend.synthesis.test_let_joint.JointPassTests.test_profile_selects_only_supported_non_regressing_worker_leads) ... ok
+test_reject_mistaken_feedback (backend.synthesis.test_let_joint.JointPassTests.test_reject_mistaken_feedback) ... ok
+test_truncated_search_does_not_claim_optimality (backend.synthesis.test_let_joint.JointPassTests.test_truncated_search_does_not_claim_optimality) ... ok
+test_uncovered_tail_is_ineligible_even_with_a_lucky_peak (backend.synthesis.test_let_joint.JointPassTests.test_uncovered_tail_is_ineligible_even_with_a_lucky_peak) ... ok
+test_bounded_fallback_never_shares_colliding_edges (backend.synthesis.test_let_coloring.SnapshotAllocatorTests.test_bounded_fallback_never_shares_colliding_edges) ... ok
+test_exact_search_improves_first_fit (backend.synthesis.test_let_coloring.SnapshotAllocatorTests.test_exact_search_improves_first_fit) ... ok
+test_protected_storage_is_private (backend.synthesis.test_let_coloring.SnapshotAllocatorTests.test_protected_storage_is_private) ... ok
+test_budget_selects_large_reference_and_retains_small_copy (backend.synthesis.test_versioned_let.VersionedLetTests.test_budget_selects_large_reference_and_retains_small_copy) ... ok
+test_collisions_across_periods_and_protected_edges_keep_separate_storage (backend.synthesis.test_versioned_let.VersionedLetTests.test_collisions_across_periods_and_protected_edges_keep_separate_storage) ... ok
+test_coloring_is_in_the_emitted_code_and_fits_exact_pool (backend.synthesis.test_versioned_let.VersionedLetTests.test_coloring_is_in_the_emitted_code_and_fits_exact_pool) ... ok
+test_first_publish_crosses_hyperperiod_and_captures_same_boundary (backend.synthesis.test_versioned_let.VersionedLetTests.test_first_publish_crosses_hyperperiod_and_captures_same_boundary) ... ok
+test_global_peak_and_memory_tie_break (backend.synthesis.test_versioned_let.VersionedLetTests.test_global_peak_and_memory_tie_break) ... ok
+test_immutable_channel_needs_one_slot_in_all_arms (backend.synthesis.test_versioned_let.VersionedLetTests.test_immutable_channel_needs_one_slot_in_all_arms) ... ok
+test_mixed_readers_preserve_late_commits_and_phase_wrap (backend.synthesis.test_versioned_let.VersionedLetTests.test_mixed_readers_preserve_late_commits_and_phase_wrap) ... ok
+test_observable_inputs_remain_explicit (backend.synthesis.test_versioned_let.VersionedLetTests.test_observable_inputs_remain_explicit) ... ok
+test_refuses_readers_that_can_outlive_the_batch (backend.synthesis.test_versioned_let.VersionedLetTests.test_refuses_readers_that_can_outlive_the_batch) ... ok
+test_rejects_budget_and_memory_without_a_feasible_reference_plan (backend.synthesis.test_versioned_let.VersionedLetTests.test_rejects_budget_and_memory_without_a_feasible_reference_plan) ... ok
+test_shared_input_across_channels (backend.synthesis.test_versioned_let.VersionedLetTests.test_shared_input_across_channels) ... ok
+test_waters_reuse_only_reproduces_previous_policy (backend.synthesis.test_versioned_let.VersionedLetTests.test_waters_reuse_only_reproduces_previous_policy) ... ok
+test_waters_reuses_visible_data_and_preserves_publications (backend.synthesis.test_versioned_let.VersionedLetTests.test_waters_reuses_visible_data_and_preserves_publications) ... ok
+test_different_periods_same_sample (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_different_periods_same_sample) ... ok
+test_external_label_is_a_barrier_to_packing (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_external_label_is_a_barrier_to_packing) ... ok
+test_partial_overlap_is_not_equivalence (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_partial_overlap_is_not_equivalence) ... ok
+test_protected_edges_keep_all_samples (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_protected_edges_keep_all_samples) ... ok
+test_publication_granularity_and_layout_selection (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_publication_granularity_and_layout_selection) ... ok
+test_retained_sample_cannot_be_overwritten_between_releases (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_retained_sample_cannot_be_overwritten_between_releases) ... ok
+test_symbolic_trace_including_startup_wrap_and_missed_publications (backend.synthesis.test_version_equivalence.VersionEquivalenceTests.test_symbolic_trace_including_startup_wrap_and_missed_publications) ... ok
+test_compare_search_to_enumeration (backend.synthesis.test_version_equivalence.WindowTests.test_compare_search_to_enumeration) ... ok
+test_rejects_unknown_costs_and_conflicting_limits (backend.synthesis.test_version_equivalence.WindowTests.test_rejects_unknown_costs_and_conflicting_limits) ... ok
+test_same_data_different_handoff_windows (backend.synthesis.test_version_equivalence.WindowTests.test_same_data_different_handoff_windows) ... ok
+test_shared_sample_avoids_three_simultaneous_copies (backend.synthesis.test_version_equivalence.WindowTests.test_shared_sample_avoids_three_simultaneous_copies) ... ok
+test_digests_are_checked_even_without_peak_output (scripts.test.test_versioned_peaks.PeakTests.test_digests_are_checked_even_without_peak_output) ... ok
+test_handoff_windows_count_only_due_batches (scripts.test.test_versioned_peaks.PeakTests.test_handoff_windows_count_only_due_batches) ... ok
+test_legacy_without_optimization_digest (scripts.test.test_versioned_peaks.PeakTests.test_legacy_without_optimization_digest) ... ok
+test_multi_output_partial_publication_counts_once_per_job (scripts.test.test_versioned_peaks.PeakTests.test_multi_output_partial_publication_counts_once_per_job) ... ok
+test_peak_alignment (scripts.test.test_versioned_peaks.PeakTests.test_peak_alignment) ... ok
+test_phase_deadline_and_absent_samples (scripts.test.test_versioned_peaks.PeakTests.test_phase_deadline_and_absent_samples) ... ok
+test_task_timing_skips_missed_writes_without_bridging_the_gap (scripts.test.test_versioned_peaks.PeakTests.test_task_timing_skips_missed_writes_without_bridging_the_gap) ... ok
+test_duplicate_digest_rejected (scripts.test.test_let_feedback.FeedbackTests.test_duplicate_digest_rejected) ... ok
+test_replay_distinguishes_storage_from_computation (scripts.test.test_let_feedback.FeedbackTests.test_replay_distinguishes_storage_from_computation) ... ok
+test_same_lead_allowed_only_with_original_calibration (scripts.test.test_let_feedback.FeedbackTests.test_same_lead_allowed_only_with_original_calibration) ... ok
+test_splits_are_disjoint_before_reading_any_measurements (scripts.test.test_let_feedback.FeedbackTests.test_splits_are_disjoint_before_reading_any_measurements) ... ok
+test_validation_counts_excess_without_retraining (scripts.test.test_let_feedback.FeedbackTests.test_validation_counts_excess_without_retraining) ... ok
+test_emit_target_let_end_to_end (backend.synthesis.test_let_emitter.EmitLetIntegration.test_emit_target_let_end_to_end) ... ok
+test_job_count_and_symbols (backend.synthesis.test_let_emitter.LetEmitterUnit.test_job_count_and_symbols) ... ok
+test_jobs_header (backend.synthesis.test_let_emitter.LetEmitterUnit.test_jobs_header) ... ok
+test_let_frac_capped_at_period (backend.synthesis.test_let_emitter.LetEmitterUnit.test_let_frac_capped_at_period) ... ok
+test_let_frac_validation (backend.synthesis.test_let_emitter.LetEmitterUnit.test_let_frac_validation) ... ok
+test_main_scaffold (backend.synthesis.test_let_emitter.LetEmitterUnit.test_main_scaffold) ... ok
+test_nonzero_period_required (backend.synthesis.test_let_emitter.LetEmitterUnit.test_nonzero_period_required) ... ok
+test_output_commit_is_separate_job (backend.synthesis.test_let_emitter.LetEmitterUnit.test_output_commit_is_separate_job)
+融合计算可在组头跑；plant 必须等到 output_commit 相位才调用。 ... ok
+test_skip_missed_flag_default_on (backend.synthesis.test_let_emitter.LetEmitterUnit.test_skip_missed_flag_default_on) ... ok
+test_timing_conversion_us_to_ns (backend.synthesis.test_let_emitter.LetEmitterUnit.test_timing_conversion_us_to_ns) ... ok
+test_commit_uses_triple_pairing (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_commit_uses_triple_pairing)
+commit 必须按 (周期, 生产者组, 完成时刻) 取用，且带时效预算。 ... ok
+test_helpers_defined_before_use (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_helpers_defined_before_use)
+kf_stage_take 的定义必须早于 let_run（否则 -Werror=implicit-declaration）。 ... ok
+test_irq_safe_locks (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_irq_safe_locks)
+队列锁与标记锁必须是 raw_spinlock_t（PREEMPT_RT 硬中断安全）。 ... ok
+test_no_bare_bool_gate (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_no_bare_bool_gate)
+不得再出现单个 bool 就绪标记。 ... ok
+test_producer_derived_from_compute_at (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_producer_derived_from_compute_at)
+compute_at_us 指向哪一组，生产者就是哪一组。 ... ok
+test_producer_falls_back_to_earlier_group (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_producer_falls_back_to_earlier_group)
+缺 compute_at_us 时退化为「相位早于 at_us 的最后一组」。 ... ok
+test_producer_unknown_degrades_to_cycle_only (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_producer_unknown_degrades_to_cycle_only)
+反查不到生产者时用 KF_PROD_ANY（只按周期配对），不静默否定。 ... ok
+test_timeout_policies_preserved (backend.synthesis.test_let_ready_gate.ReadyGateHostUnit.test_timeout_policies_preserved)
+三种 on_timeout 策略的返回码语义不变。 ... ok
+test_both_modes_share_gate_interface (backend.synthesis.test_let_ready_gate.SeamSplitUnit.test_both_modes_share_gate_interface) ... ok
+test_seam_moves_let_run_out_of_host (backend.synthesis.test_let_ready_gate.SeamSplitUnit.test_seam_moves_let_run_out_of_host) ... ok
+test_seam_off_keeps_single_tu (backend.synthesis.test_let_ready_gate.SeamSplitUnit.test_seam_off_keeps_single_tu) ... ok
+
+----------------------------------------------------------------------
+Ran 96 tests in 26.574s
+
+OK
+pool 2/3/4, reference/copy dispatch, lifetime, size, undersized pool checks passed
+=== ECoS 合成：demo（target=let）===
+  组 2 / 阶段 2，周期 1000 µs，证据 empirical，验证 通过
+  g0   @0      µs  a
+  g1   @500    µs  b
+  写出 7 个文件：
+    ecos_fused_body.h
+    ecos_fused_body.c
+    fusion_ir.json
+    ecos_let_jobs.h
+    ecos_let_jobs.c
+    ecos_let_main.c
+    README.let.txt
+cpu-shared4 0 0 62000 62000 60000 16000 44000
+cpu-single 56000 56000 80000 68000 44000 62000 50000
+cpu-waters_chain 56000 56000 62000 62000 44000 50000 60000
+ipc-shared4 56000 56000 62000 62000 44000 50000 60000
+ipc-single 56000 56000 80000 68000 44000 62000 50000
+ipc-waters_chain 0 0 62000 62000 60000 16000 44000
+cpu-shared4 scalar {'pair': 'cpu-shared4', 'arm': 'scalar', 'status': 'proposed', 'phases': 6, 'waits': 0, 'mean_lead_ns': 0.0, 'schedule': '0 0 0 0 0 0', 'same_exchange': False, 'predicted_read_ns': 18501, 'predicted_write_ns': 18830, 'low_response_ns': 322480, 'worker_slack_ns': 3747520, 'complete': True}
+cpu-shared4 joint {'pair': 'cpu-shared4', 'arm': 'joint', 'status': 'proposed', 'phases': 6, 'waits': 2, 'mean_lead_ns': 26666.667, 'schedule': '80000 0 80000 0 0 0', 'same_exchange': True, 'predicted_read_ns': 18494, 'predicted_write_ns': 18446, 'low_response_ns': 322480, 'worker_slack_ns': 3667520, 'complete': True}
+cpu-single scalar {'pair': 'cpu-single', 'arm': 'scalar', 'status': 'proposed', 'phases': 1, 'waits': 1, 'mean_lead_ns': 56000.0, 'schedule': '56000', 'same_exchange': False, 'predicted_read_ns': 10325, 'predicted_write_ns': 10325, 'low_response_ns': 283495, 'worker_slack_ns': 1786505, 'complete': True}
+cpu-single joint rejected no lead satisfies calibration, robust IRQ, CPU and response-time constraints
+cpu-waters_chain scalar {'pair': 'cpu-waters_chain', 'arm': 'scalar', 'status': 'proposed', 'phases': 50, 'waits': 50, 'mean_lead_ns': 56000.0, 'schedule': '56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000', 'same_exchange': False, 'predicted_read_ns': 11146, 'predicted_write_ns': 11146, 'low_response_ns': 383798, 'worker_slack_ns': 1686202, 'complete': True}
+cpu-waters_chain joint {'pair': 'cpu-waters_chain', 'arm': 'joint', 'status': 'proposed', 'phases': 50, 'waits': 50, 'mean_lead_ns': 56000.0, 'schedule': '56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000 56000', 'same_exchange': False, 'predicted_read_ns': 11146, 'predicted_write_ns': 11146, 'low_response_ns': 383798, 'worker_slack_ns': 1686202, 'complete': True}
+ipc-shared4 scalar {'pair': 'ipc-shared4', 'arm': 'scalar', 'status': 'proposed', 'phases': 6, 'waits': 6, 'mean_lead_ns': 56000.0, 'schedule': '56000 56000 56000 56000 56000 56000', 'same_exchange': False, 'predicted_read_ns': 13880, 'predicted_write_ns': 14209, 'low_response_ns': 383480, 'worker_slack_ns': 3686520, 'complete': True}
+ipc-shared4 joint {'pair': 'ipc-shared4', 'arm': 'joint', 'status': 'proposed', 'phases': 6, 'waits': 6, 'mean_lead_ns': 64000.0, 'schedule': '80000 56000 80000 56000 56000 56000', 'same_exchange': True, 'predicted_read_ns': 13873, 'predicted_write_ns': 13825, 'low_response_ns': 383480, 'worker_slack_ns': 3662520, 'complete': True}
+ipc-single scalar {'pair': 'ipc-single', 'arm': 'scalar', 'status': 'proposed', 'phases': 1, 'waits': 1, 'mean_lead_ns': 56000.0, 'schedule': '56000', 'same_exchange': False, 'predicted_read_ns': 11039, 'predicted_write_ns': 11039, 'low_response_ns': 283495, 'worker_slack_ns': 1786505, 'complete': True}
+ipc-single joint {'pair': 'ipc-single', 'arm': 'joint', 'status': 'proposed', 'phases': 1, 'waits': 1, 'mean_lead_ns': 56000.0, 'schedule': '56000', 'same_exchange': False, 'predicted_read_ns': 11039, 'predicted_write_ns': 11039, 'low_response_ns': 283495, 'worker_slack_ns': 1786505, 'complete': True}
+ipc-waters_chain scalar {'pair': 'ipc-waters_chain', 'arm': 'scalar', 'status': 'proposed', 'phases': 50, 'waits': 0, 'mean_lead_ns': 0.0, 'schedule': '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0', 'same_exchange': False, 'predicted_read_ns': 12299, 'predicted_write_ns': 12299, 'low_response_ns': 322798, 'worker_slack_ns': 1747202, 'complete': True}
+ipc-waters_chain joint {'pair': 'ipc-waters_chain', 'arm': 'joint', 'status': 'proposed', 'phases': 50, 'waits': 0, 'mean_lead_ns': 0.0, 'schedule': '0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0 0', 'same_exchange': False, 'predicted_read_ns': 12299, 'predicted_write_ns': 12299, 'low_response_ns': 322798, 'worker_slack_ns': 1747202, 'complete': True}
+CHECK_OK

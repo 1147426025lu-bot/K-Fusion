@@ -1,0 +1,7 @@
+aarch64
+5.15.49-rt47-v8+
+19.1.7
+Debian clang version 19.1.7 (3+b1)
+gcc (Debian 14.2.0-19) 14.2.0
+3
+ondemand

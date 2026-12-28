@@ -1,0 +1,71 @@
+{
+  "kind": "worker_guard_v4",
+  "max_uncovered_ppm": 1000,
+  "opportunities": 12000,
+  "plan_sha256": "d39fc24a9888585aef7ea3dd633d3dda243474673719ea34aaa9eba9e4eb9b31",
+  "contract_sha256": "defef3afc055b7f0d9f6b5e6bf881fa291c08d2ab4a27f2bcea140f6b4597c76",
+  "module_sha256": "827124bbe0c88b3ab0751ad58f4ba710c1b148480c230afeb9c34078b5b60174",
+  "jobs_sha256": "9cc9903921556fa828042018d4c272d66cb9b893a0e9f33b396a4eb32d38b575",
+  "candidates": [
+    {
+      "lead_ns": 0,
+      "entry_ns": 30903,
+      "phase_start_max_ns": [
+        31662
+      ],
+      "read_ns": 32218,
+      "write_ns": 32162,
+      "callback_ns": 13741,
+      "probe_ns": 80317,
+      "guard_late": 0,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 1
+    },
+    {
+      "lead_ns": 32000,
+      "entry_ns": 43875,
+      "phase_start_max_ns": [
+        44524
+      ],
+      "read_ns": 44986,
+      "write_ns": 44949,
+      "callback_ns": 5371,
+      "probe_ns": 100160,
+      "guard_late": 1352,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 1
+    },
+    {
+      "lead_ns": 56000,
+      "entry_ns": 8268,
+      "phase_start_max_ns": [
+        9099
+      ],
+      "read_ns": 9654,
+      "write_ns": 9617,
+      "callback_ns": 4259,
+      "probe_ns": 48396,
+      "guard_late": 3,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 1
+    },
+    {
+      "lead_ns": 80000,
+      "entry_ns": 11972,
+      "phase_start_max_ns": [
+        13601
+      ],
+      "read_ns": 14268,
+      "write_ns": 14231,
+      "callback_ns": 5407,
+      "probe_ns": 83086,
+      "guard_late": 0,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 1
+    }
+  ]
+}
