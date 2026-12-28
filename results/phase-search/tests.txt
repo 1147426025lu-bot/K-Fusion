@@ -1,0 +1,19 @@
+Linux 5.15.49-rt47-v8+ aarch64 GNU/Linux
+19.1.7
+e51afef05be2d22a9a64ac1594618f0c5ffd18991bba750e047805a147af64d9  KFusionLETJointPass.so
+..........................................................................................
+----------------------------------------------------------------------
+Ran 90 tests in 23.497s
+
+OK
+test_adaptive_feedback_is_not_a_measurement (backend.synthesis.test_let_phase.PhaseSearch.test_adaptive_feedback_is_not_a_measurement) ... ok
+test_distinct_phase_worker_costs (backend.synthesis.test_let_phase.PhaseSearch.test_distinct_phase_worker_costs) ... ok
+test_generated_module_and_request_are_separate (backend.synthesis.test_let_phase.PhaseSearch.test_generated_module_and_request_are_separate) ... ok
+test_grid_against_brute_force (backend.synthesis.test_let_phase.PhaseSearch.test_grid_against_brute_force) ... ok
+test_idle_phases_do_not_distort_nominal_objective (backend.synthesis.test_let_phase.PhaseSearch.test_idle_phases_do_not_distort_nominal_objective) ... ok
+test_invalid_config_rejected (backend.synthesis.test_let_phase.PhaseSearch.test_invalid_config_rejected) ... ok
+test_phase_drift_and_boundary_carry (backend.synthesis.test_let_phase.PhaseSearch.test_phase_drift_and_boundary_carry) ... ok
+test_task_periods_and_cpu_limit (backend.synthesis.test_let_phase.PhaseSearch.test_task_periods_and_cpu_limit) ... ok
+test_unknown_epoch_and_locked_gap (backend.synthesis.test_let_phase.PhaseSearch.test_unknown_epoch_and_locked_gap) ... ok
+PROBES_VERIFIED
+RECHECK_PASS

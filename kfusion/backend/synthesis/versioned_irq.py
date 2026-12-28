@@ -383,6 +383,13 @@ def emit_versioned(plan, target, arm, budget, pool_limit, source_root, *, optimi
     emit_trace_abi(descriptor, target)
     (target / "exchange.h").write_text(exchange_text, encoding="utf-8")
     (target / "jobs.c.inc").write_text(jobs, encoding="utf-8")
+    if "phase_search" in contract.get("rt_analysis",{}):
+        search=contract["rt_analysis"]["phase_search"]
+        request=dict(kind="guard_calibration_request_v1",plan_sha256=feedback["plan_sha256"],
+                     contract_sha256=feedback["contract_sha256"],
+                     model_sha256=contract["rt_analysis"]["model_sha256"],
+                     opportunities=feedback["opportunities"],**search)
+        (target/"guard_search.json").write_text(json.dumps(request,indent=2)+"\n",encoding="utf-8")
     if rosace:
         (target / "app.h").write_text(application_header(source_root), encoding="utf-8")
     for name, source in (("kf_rosace.c", kernel), ("run.c", runner), ("Makefile", makefile)):

@@ -285,6 +285,9 @@ def compile_let(args):
         require(args.optimize and args.arm == "irq-budget", "--feedback requires --optimize with irq-budget")
         feedback = json.loads(args.feedback.read_text(encoding="utf-8"))
         require(isinstance(feedback, dict), "expected a feedback object")
+    if args.emit_guard_probes:
+        require(args.emit_only and rt_model and rt_model.get("phase_search"),
+                "--emit-guard-probes requires --emit-only and phase_search in --rt-model")
     output = args.out.resolve()
     origin = source_version()
     configs = [(output, args.optimize, args.reuse_only)]
@@ -303,6 +306,20 @@ def compile_let(args):
         dump(directory / "source.json", origin)
         if not args.emit_only:
             subprocess.run(["make", "-s", "-C", str(directory)], check=True)
+    if args.emit_guard_probes:
+        # No policy decision here. Reuse the identical reference graph and
+        # fixed-lead codegen for all requested calibration-only variants.
+        from backend.synthesis.let_joint_pass import digest as graph_digest
+        spec=contracts[0]["rt_analysis"]["phase_search"]
+        for lead in spec["next_calibration_ns"]:
+            dest=output/"calibration"/str(lead)
+            variant=emit_versioned(plan,dest,args.arm,Budget(args.budget_ns),args.pool_bytes,
+                                   args.plan.resolve().parent,optimize=True,guard_budget_ns=lead,
+                                   max_cycles=args.max_cycles)
+            guard=variant.pop("entry_guard",{})
+            require(guard.get("lead_ns")==lead and graph_digest(variant)==feedback["contract_sha256"],
+                    "calibration variant does not reproduce reference exchange")
+            dump(dest/"source.json",origin)
     if args.compare:
         dump(output / "comparison.json", [exchange_summary(c) for c in contracts])
 
@@ -339,6 +356,8 @@ def main():
     versioned.add_argument("--feedback", type=Path, help="feedback.json from calibrate-let for --optimize")
     versioned.add_argument("--guard-budget-ns", type=int, default=0,
                            help="maximum FIFO worker wait before each boundary, up to 5%% of the batch")
+    versioned.add_argument("--emit-guard-probes",action="store_true",
+                           help="emit calibration-only sources for leads requested by LLVM (requires --emit-only)")
     versioned.add_argument("--rt-model",type=Path,help="budgeted uncertainty and fixed-priority peer workload JSON")
     versioned.add_argument("--max-cycles", type=int, help="compile a larger trace capacity for long trials")
     versioned.add_argument("plan", type=Path)

@@ -1,0 +1,19 @@
+{
+  "kind": "guard_calibration_request_v1",
+  "plan_sha256": "ff7f7ebd4aea931589cd1a4d66112f68f2012207f5615091f36b31cd7589fe00",
+  "contract_sha256": "0ec320488e830df140f9dd0e09bc652b85ad09b37a6e85224b0601fc365c5254",
+  "model_sha256": "7d633a14104bed8da2581c682ea76f8c18c50a1b379d4ea2c81752f8f30bf8e1",
+  "opportunities": 6000,
+  "grid_limit_ns": 62000,
+  "next_calibration_ns": [
+    62000,
+    60000,
+    16000,
+    44000
+  ],
+  "objective": "max_scheduled_completion_offset",
+  "scope": "selected_storage_static_costs",
+  "selected_measured_ns": 0,
+  "step_ns": 2000,
+  "structural_tests": 5
+}

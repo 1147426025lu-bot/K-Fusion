@@ -149,7 +149,7 @@ def rt_words(model, graph, batch):
               "worker_overhead_ns":(1,batch),"worker_blocking_ns":(0,batch),
               "extra_cpu_ppm":(0,1000000)}
     if (not isinstance(model,dict) or type(model.get("ablate_rta",False)) is not bool or
-            set(model)-{"ablate_rta"}!=set(limits)|{"task_wcet_ns","peers"}):
+            set(model)-{"ablate_rta","phase_search"}!=set(limits)|{"task_wcet_ns","peers"}):
         raise ValueError("RT model requires all costs and task/peer definitions")
     words = [2 if model.get("ablate_rta") else 1]+[checked_int(model[k],lo,hi,k) for k,(lo,hi) in limits.items()]
     wcet = model["task_wcet_ns"]
@@ -160,10 +160,17 @@ def rt_words(model, graph, batch):
     if not isinstance(peers,list):
         raise ValueError("RT peers must be a list")
     words.append(checked_int(len(peers),1,32,"peer count"))
+    phase=model.get("phase_search")
+    if "phase_search" in model:
+        if (model.get("ablate_rta") or not isinstance(phase,dict) or
+                set(phase)!={"step_ns","max_probes"}):
+            raise ValueError("phase_search requires RTA, step_ns and max_probes")
+        words[0]=3
     pri,names = {50},set()
     for t in peers:
-        if not isinstance(t,dict) or set(t)!={"name","priority","period_ns","deadline_ns",
-                                             "wcet_ns","release_jitter_ns","blocking_ns"}:
+        if (not isinstance(t,dict) or
+                set(t)-({"offset_ns"} if phase else set())!={"name","priority","period_ns","deadline_ns",
+                                             "wcet_ns","release_jitter_ns","blocking_ns"}):
             raise ValueError("incomplete or unsupported peer parameters")
         pr = checked_int(t["priority"],1,99,"priority")
         if pr in pri or not isinstance(t["name"],str) or not t["name"] or t["name"] in names:
@@ -175,6 +182,11 @@ def rt_words(model, graph, batch):
         words.extend((pr,period,d,checked_int(t["wcet_ns"],1,d,"wcet"),
                       checked_int(t["release_jitter_ns"],0,d-1,"release jitter"),
                       checked_int(t["blocking_ns"],0,d,"blocking")))
+    if phase:
+        words.extend((checked_int(phase["step_ns"],1,batch//20,"step_ns"),
+                      checked_int(phase["max_probes"],1,16,"max_probes")))
+        words.extend(checked_int(t["offset_ns"],0,t["period_ns"]-1,"offset_ns")
+                     if "offset_ns" in t else -1 for t in peers)
     return words
 
 
@@ -270,6 +282,8 @@ class LETJointPass:
             if kind!="worker_guard_v4":
                 raise ValueError("RT analysis requires worker_guard_v4 calibration")
             words.extend(rt_words(self.rt_model,graph,batch))
+            if self.rt_model.get("phase_search",{}).get("step_ns",0)>self.guard_budget_ns:
+                raise ValueError("phase search step exceeds guard budget")
         answer = invoke(words)
         analysis = answer.pop("rt_analysis",None)
         if (self.rt_model is not None) != (analysis is not None):
@@ -303,11 +317,21 @@ class LETJointPass:
                 reference = replace(self,feedback=None,guard_budget_ns=0,rt_model=None).run(graph)[2]
                 starts = next(t["phase_start_max_ns"] for t in trials if t["lead_ns"]==choice["lead_ns"])
                 offsets = {row["phase"]:row for row in c["boundaries"]}
+                active=None
+                if self.rt_model and "phase_search" in self.rt_model:
+                    active={"read":set(),"write":set()}
+                    for ch in graph.channels:
+                        if ch.producer is not None:
+                            t=graph.tasks[ch.producer]
+                            active["write"].update(range((t.phase+t.let)%t.period,graph.cycle,t.period))
+                        for idx in ch.readers:
+                            t=graph.tasks[idx]
+                            active["read"].update(range(t.phase,graph.cycle,t.period))
                 for direction,checks in (("write",len(c["exchange_program"]["publish"])),
                                          ("read",c["max_schedule_checks_per_irq"])):
                     fixed = b.base_ns + checks*b.schedule_check_ns
-                    peak = max(start + offsets.get(i,{}).get(f"estimated_{direction}_ns",fixed)-b.base_ns
-                               for i,start in enumerate(starts))
+                    peak = max((start + offsets.get(i,{}).get(f"estimated_{direction}_ns",fixed)-b.base_ns
+                                for i,start in enumerate(starts) if active is None or i in active[direction]),default=0)
                     if peak != choice[f"predicted_{direction}_ns"]:
                         raise ValueError("phase cost differs from emitted exchange plan")
                 choice["same_exchange"] = all(c.get(k)==reference.get(k) for k in
@@ -318,6 +342,17 @@ class LETJointPass:
         if guard:
             c["entry_guard"] = guard
         if analysis is not None:
+            if "phase_search" in self.rt_model:
+                search=analysis["phase_search"]
+                spec=self.rt_model["phase_search"]
+                leads=search["next_calibration_ns"]
+                seen={x["lead_ns"] for x in trials}
+                if (search["selected_measured_ns"]!=choice["lead_ns"] or choice["lead_ns"] not in seen or
+                        search["step_ns"]!=spec["step_ns"] or len(leads)>spec["max_probes"] or
+                        len(set(leads))!=len(leads) or seen.intersection(leads) or
+                        not 0<=search["grid_limit_ns"]<=self.guard_budget_ns or
+                        any(not 0<x<=search["grid_limit_ns"] or x%spec["step_ns"] for x in leads)):
+                    raise ValueError("invalid adaptive lead search")
             disabled=self.rt_model.get("ablate_rta",False)
             if (analysis.get("rta_disabled_for_ablation",False)!=disabled or
                     (disabled and ("peers" in analysis or "worker_response_ns" in analysis)) or
