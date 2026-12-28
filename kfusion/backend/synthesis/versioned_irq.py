@@ -63,7 +63,11 @@ def runner_source(trace_values, guard=None):
     # The worker is preemptible throughout. Never touch a data buffer or
     # change the timer deadline. The normal blocking read is still mandatory.
     done = "        __atomic_store_n(&b->done,n+1,__ATOMIC_RELEASE);"
-    return replace_template(source, {
+    table=guard.get("phase_lead_ns")
+    if table is not None and (not table or max(table)!=guard["lead_ns"] or
+                              any(type(x) is not int or x<0 for x in table)):
+        raise ValueError("invalid phase lead table")
+    result = replace_template(source, {
         "struct task_timing {": f"""#define KF_GUARD_NS {guard['lead_ns']}ULL
 _Static_assert(KF_GUARD_NS > 0 && KF_GUARD_NS <= PERIOD/20, "invalid guard");
 static unsigned guard_late, guard_skipped;
@@ -84,6 +88,17 @@ static void guard_next_boundary(__u64 due) {{
 struct task_timing {{""",
         done: done + "\n        if (!offline && n<count) guard_next_boundary(r->due+PERIOD);",
         "    return status;": '    fprintf(stderr,"guard_late=%u guard_skipped=%u\\n",guard_late,guard_skipped);\n    return status;',
+    })
+    if table is None:
+        return result
+    values=", ".join(f"{v}ULL" for v in table)
+    return replace_template(result,{
+        "static void guard_next_boundary(__u64 due) {":f"""static const __u64 phase_lead[] = {{{values}}};
+static void guard_next_boundary(__u64 due, unsigned next_tick) {{
+    const __u64 ahead = phase_lead[next_tick % {len(table)}U];
+    if (!ahead) return;""",
+        "due - KF_GUARD_NS;":"due - ahead;",
+        "guard_next_boundary(r->due+PERIOD);":"guard_next_boundary(r->due+PERIOD,n+1);",
     })
 
 

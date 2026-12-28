@@ -15,7 +15,12 @@ test -z "$filter" || [[ "$filter" == payload || "$filter" == scale ]]
 test "$(cat /sys/devices/system/cpu/isolated)" = 3
 test ! -d /sys/module/kf_mt_irq && test ! -d /sys/module/kf_rosace
 sudo -n true
-exec 9>"$HOME/kfusion_results/.supplement-cpu3.lock"
+if [[ "${KF_PARENT_LOCK:-}" == 8 ]]; then
+ test /proc/self/fd/8 -ef "$HOME/kfusion_results/.supplement-cpu3.lock"
+ exec 9>&8
+else
+ exec 9>"$HOME/kfusion_results/.supplement-cpu3.lock"
+fi
 flock -n 9
 out="$sweep/$stage"
 mkdir -p "$out"
@@ -138,6 +143,22 @@ PY
  sudo -n rmmod kf_rosace
  owner=0
  if [[ -s "$group/trace.bin" ]]; then
+  if [[ "${KF_BOTH_RESPONSES:-0}" == 1 ]]; then
+   # Both observers use KF_RESPONSE_PROBE. Keep the complete record and
+   # project the two legacy columns only after all processes have stopped.
+   mv "$group/victim.bin" "$group/high.bin"
+   python3 - "$group" <<'PY'
+import struct,sys
+from pathlib import Path
+path=Path(sys.argv[1])
+with (path/"victim.bin").open("xb") as out:
+    for due,wake,done,_ in struct.iter_unpack("<4Q",(path/"high.bin").read_bytes()):
+        if not due<=wake<=done:
+            raise ValueError("invalid FIFO 95 trace")
+        out.write(struct.pack("<2Q",due,wake))
+PY
+   gzip -1 "$group/high.bin"
+  fi
   python3 -B "$root/replay_versioned.py" "$checkout" "$group" "$bin" "$seconds" | tee "$group/replay.log"
   gzip -1 "$group/trace.bin" "$group/victim.bin"
   if [[ -f "$group/monitor.bin" ]];then gzip -1 "$group/monitor.bin";fi

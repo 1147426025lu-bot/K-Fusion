@@ -163,9 +163,12 @@ def rt_words(model, graph, batch):
     phase=model.get("phase_search")
     if "phase_search" in model:
         if (model.get("ablate_rta") or not isinstance(phase,dict) or
-                set(phase)!={"step_ns","max_probes"}):
+                set(phase)-{"per_phase","responses"}!={"step_ns","max_probes"}):
             raise ValueError("phase_search requires RTA, step_ns and max_probes")
-        words[0]=3
+        joint = phase.get("per_phase",False)
+        if type(joint) is not bool or ("responses" in phase and not joint):
+            raise ValueError("responses require per_phase mode")
+        words[0]=4 if joint else 3
     pri,names = {50},set()
     for t in peers:
         if (not isinstance(t,dict) or
@@ -187,6 +190,18 @@ def rt_words(model, graph, batch):
                       checked_int(phase["max_probes"],1,16,"max_probes")))
         words.extend(checked_int(t["offset_ns"],0,t["period_ns"]-1,"offset_ns")
                      if "offset_ns" in t else -1 for t in peers)
+        if joint:
+            obs=phase.get("responses",{})
+            if "worker" in names or not isinstance(obs,dict) or set(obs)-(names|{"worker"}):
+                raise ValueError("invalid response evidence keys")
+            for key in ["worker"]+[t["name"] for t in peers]:
+                if key not in obs:
+                    words.extend((0,0))
+                    continue
+                rec=obs[key]
+                if not isinstance(rec,dict) or set(rec)!={"observed_ns","predicted_ns"}:
+                    raise ValueError("response evidence requires an observation and its prior bound")
+                words.extend(checked_int(rec[n],1,10**12,n) for n in ("observed_ns","predicted_ns"))
     return words
 
 
@@ -315,7 +330,23 @@ class LETJointPass:
             reference = c
             if phased:
                 reference = replace(self,feedback=None,guard_budget_ns=0,rt_model=None).run(graph)[2]
-                starts = next(t["phase_start_max_ns"] for t in trials if t["lead_ns"]==choice["lead_ns"])
+                if (self.rt_model or {}).get("phase_search",{}).get("per_phase"):
+                    table=choice.get("phase_lead_ns")
+                    lookup={t["lead_ns"]:t for t in trials}
+                    if (not isinstance(table,list) or len(table)!=graph.cycle or
+                            any(type(v) is not int or v not in lookup or lookup[v]["failed"] or
+                                not 0<=v<=self.guard_budget_ns for v in table) or
+                            max(table)!=choice["lead_ns"] or sum(table)!=choice["sum_lead_ns"] or
+                            (max(table) and (guard or {}).get("phase_lead_ns")!=table)):
+                        raise ValueError("invalid phase guard schedule")
+                    starts=[lookup[x]["phase_start_max_ns"][i] for i,x in enumerate(table)]
+                    finishes=analysis["worker_by_phase_ns"]
+                    if (len(finishes)!=graph.cycle or max(finishes)!=analysis["worker_response_ns"] or
+                            min(batch-table[(i+1)%graph.cycle]-v for i,v in enumerate(finishes))
+                            !=analysis["worker_slack_ns"]):
+                        raise ValueError("invalid cyclic worker bounds")
+                else:
+                    starts = next(t["phase_start_max_ns"] for t in trials if t["lead_ns"]==choice["lead_ns"])
                 offsets = {row["phase"]:row for row in c["boundaries"]}
                 active=None
                 if self.rt_model and "phase_search" in self.rt_model:
