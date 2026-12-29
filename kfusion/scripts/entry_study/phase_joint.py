@@ -44,16 +44,25 @@ def summarize(dst):
     runs=[]
     totals=[]
     events=[]
+    phases=[]
     first,second=("joint","bounded") if (dst/"guard-limit-ns").exists() else ("scalar","joint")
     if (dst/"refresh.json").exists():
         first,second="bounded","refreshed"
+    if (dst/"multi.json").exists():
+        first,second="bounded","multi"
     for path in sorted(dst.glob("*/joint.csv")):
         data=csv_rows(path)
         runs.extend(data)
         events.extend(dict(pair=path.parent.name,**r) for r in csv_rows(path.with_name("events.csv")))
-        if [(r["round"],r["arm"]) for r in data]!=[
-                ("1",first),("1",second),("2",second),("2",first)]:
-            raise ValueError("expected a complete ABBA comparison")
+        if path.with_name("phases.csv").exists():
+            phases.extend(csv_rows(path.with_name("phases.csv")))
+        expected=[("1",first),("1",second),("2",second),("2",first)]
+        if (dst/"rounds").exists() and int((dst/"rounds").read_text())==3:
+            expected.extend([("3",first),("3",second)])
+            if path.parent.name.startswith("ipc-"):
+                expected=[(n,first if arm==second else second) for n,arm in expected]
+        if [(r["round"],r["arm"]) for r in data]!=expected:
+            raise ValueError("incomplete or out-of-order paired comparison")
         if any(len({r[k] for r in data})!=1 for k in ("data_sha256","seconds")):
             raise ValueError("inconsistent outputs or exposure lengths")
         for arm in (first,second):
@@ -74,6 +83,8 @@ def summarize(dst):
     write(dst/"across.csv",totals)
     write(dst/"per_trial.csv",runs)
     write(dst/"events.csv",events)
+    if phases:
+        write(dst/"phases.csv",phases)
 
 
 def observed(pair, trials, prior):
@@ -91,9 +102,13 @@ def observed(pair, trials, prior):
     return res
 
 
-def prepare(source, dst, guard_limit=None, refresh=None):
+def prepare(source, dst, guard_limit=None, refresh=None, multi=None):
     decisions=[]
     arms=("scalar","joint") if guard_limit is None else ("joint","bounded")
+    if multi is not None:
+        if guard_limit is None or refresh:
+            raise ValueError("multi comparison needs a fixed budget and shared profiles")
+        arms=("bounded","multi")
     if refresh:
         if guard_limit is None:
             raise ValueError("compare calibrations under a fixed guard budget")
@@ -104,6 +119,8 @@ def prepare(source, dst, guard_limit=None, refresh=None):
         if refresh and pair!=refresh[0]:
             continue
         name=pair.split("-")[1]
+        if multi is not None and pair=="cpu-shared4":
+            path=ROOT.parent/"results/phase-guard/refresh/refresh.json"
         study=dst/pair
         plan=obj(source/"plans"/(name+".json"))
         old=obj(source/pair/"build"/name/"full/versioned_contract.json")
@@ -117,8 +134,10 @@ def prepare(source, dst, guard_limit=None, refresh=None):
             spec=dict(step_ns=2000,max_probes=4)
             if arm!="scalar":
                 spec.update(per_phase=True,responses=evidence)
-            if arm in ("bounded","refreshed"):
+            if arm in ("bounded","refreshed","multi"):
                 spec["guard_interference_ns"]={"monitor40":guard_limit,"probe95":model["guard_irq_ns"]}
+            if arm=="multi":
+                spec["multi_objective"]=multi
             build=study/"build"/name/arm
             try:
                 c=emit_versioned(plan,build,"irq-budget",Budget(20000),old["pool_limit_bytes"],
@@ -154,6 +173,18 @@ def prepare(source, dst, guard_limit=None, refresh=None):
                     probe_guard_ns=high.get("guard_demand_ns",""),
                     probe_limit_ns=high.get("guard_limit_ns",""),
                     guard_rejections=a["rejected_evaluations"].get("guard_interference",""))
+            if multi is not None:
+                decisions[-1].update(phase_peak_ns=max(choice["predicted_read_ns"],choice["predicted_write_ns"]),
+                    reserved_ns=sum(x+model["guard_irq_ns"] for x in schedule if x),
+                    storage=" ".join(t["storage"] for t in c["channels"]),
+                    profile=choice["profile_sha256"])
+                if arm=="multi":
+                    base=decisions[-2]
+                    ref=a["multi_objective"]["reference"]
+                    if (base["profile"]!=decisions[-1]["profile"] or ref["reserved_per_cycle_ns"]!=base["reserved_ns"]
+                        or ref["phase_peak_ns"]!=base["phase_peak_ns"] or
+                        ref["robust_peak_ns"]!=max(base["predicted_read_ns"],base["predicted_write_ns"])):
+                        raise ValueError("multi reference differs from the control")
             print(pair,arm,decisions[-1],flush=True)
     if not decisions:
         raise ValueError("no matching calibration profiles")
@@ -168,6 +199,8 @@ def prepare(source, dst, guard_limit=None, refresh=None):
         raise ValueError("expected exactly the known 411135 ns violation to fail closed")
     if guard_limit is not None:
         (dst/"guard-limit-ns").write_text(str(guard_limit)+"\n")
+    if multi is not None:
+        (dst/"multi.json").write_text(json.dumps(multi,indent=2)+"\n")
 
 
 def observers(path, first, last, period, deadline, bound):
@@ -185,6 +218,7 @@ def observers(path, first, last, period, deadline, bound):
 def report(study, seconds):
     rows=[]
     timings=[]
+    phases=[]
     for item in csv.DictReader((study/"matrix.tsv").read_text().splitlines(),delimiter="\t"):
         name,arm=item["case"],item["arm"]
         b=study/"build"/name/arm
@@ -216,6 +250,31 @@ def report(study, seconds):
             seq=[e for e in events if e["direction"]==direction and e["samples"]]
             values[direction+"_max_ns"]=max(e["max_offset_ns"] for e in seq)
             values[direction+"_over60"]=sum(e["over_60us"] for e in seq)
+        if "shared4"==name and not any(result[k] for k in ("task_misses","omitted_commits","publication_unobserved")):
+            plan=obj(b/"plan.json")
+            for direction,stamp in (("read",4),("write",3)):
+                subjects=({r for ch in plan["channels"] for r in ch["readers"]} if direction=="read"
+                          else {ch["producer"] for ch in plan["channels"]})
+                active=set()
+                for task in plan["tasks"]:
+                    if task["name"] not in subjects:
+                        continue
+                    begin=task.get("phase_us",0)+(task["let_us"] if direction=="write" else 0)
+                    active.update(range(begin//plan["batch_us"],count+int(direction=="write"),
+                                        task["period_us"]//plan["batch_us"]))
+                maxima=[]
+                for i in range(c["hyperperiod_batches"]):
+                    ns=[k for k in range(i,count+1,c["hyperperiod_batches"]) if k in active]
+                    if not ns:
+                        continue
+                    peak=max(ns,key=lambda k:frames[k][stamp]-frames[k][0])
+                    t=frames[peak]
+                    maxima.append(t[stamp]-t[0])
+                    phases.append(dict(pair=study.name,arm=arm,round=item["round"],direction=direction,
+                        phase=i,lead_ns=leads[i%len(leads)],active_batches=len(ns),peak_ns=maxima[-1],
+                        peak_batch=peak,entry_ns=t[1]-t[0],after_entry_ns=t[stamp]-t[1]))
+                if max(maxima)!=values[direction+"_max_ns"]:
+                    raise ValueError("phase and logical task peaks disagree")
         for label,priority,period in (("high",95,997000),("monitor",40,1501000)):
             stats=observers(d/(label+".bin.gz"),frames[0][0],frames[-1][0],period,
                             limits[priority]["deadline_ns"],limits[priority]["response_ns"])
@@ -237,6 +296,8 @@ def report(study, seconds):
         rows.append(values)
     write(study/"joint.csv",rows)
     write(study/"events.csv",timings)
+    if phases:
+        write(study/"phases.csv",phases)
     if len({r["data_sha256"] for r in rows})!=1:
         raise ValueError("output mismatch")
 
@@ -250,6 +311,7 @@ if __name__=="__main__":
     arg.add_argument("--seconds",type=int)
     arg.add_argument("--guard-limit-ns",type=int)
     arg.add_argument("--refresh",nargs=2,metavar=("PAIR","PROFILE"))
+    arg.add_argument("--multi-slack-ns",nargs=2,type=int,metavar=("ROBUST","PHASE"))
     arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
     if args.summary:
@@ -258,4 +320,6 @@ if __name__=="__main__":
         report(args.dst,args.seconds)
     else:
         refresh=(args.refresh[0],Path(args.refresh[1])) if args.refresh else None
-        prepare(args.source,args.dst,args.guard_limit_ns,refresh)
+        multi=(dict(zip(("robust_slack_ns","phase_slack_ns"),args.multi_slack_ns))
+               if args.multi_slack_ns else None)
+        prepare(args.source,args.dst,args.guard_limit_ns,refresh,multi)

@@ -79,6 +79,7 @@ if [[ $mode == check ]];then
   python3 scripts/entry_study/phase_check.py "$base" "$dest/legacy"
   args=()
   if [[ -n ${KF_GUARD_LIMIT_NS:-} ]];then args=(--guard-limit-ns "$KF_GUARD_LIMIT_NS");fi
+  if [[ -n ${KF_ROBUST_SLACK_NS:-} ]];then args+=(--multi-slack-ns "$KF_ROBUST_SLACK_NS" "${KF_PHASE_SLACK_NS:-0}");fi
   python3 scripts/entry_study/phase_joint.py "$base" "$dest" "${args[@]}"
   sha256sum "$KF_LET_PLUGIN" >"$dest/compiler.sha256"
   echo CHECK_OK
@@ -91,6 +92,11 @@ export KF_SECONDS=${KF_SECONDS:-12} KF_MONITOR=1 KF_BOTH_RESPONSES=1
 first=scalar; second=joint
 if [[ -s "$dest/guard-limit-ns" ]];then first=joint; second=bounded;fi
 if [[ -s "$dest/refresh.json" ]];then first=bounded; second=refreshed;fi
+if [[ -s "$dest/multi.json" ]];then first=bounded; second=multi;fi
+rounds=${KF_ROUNDS:-2}
+[[ "$rounds" = 2 || "$rounds" = 3 ]] || exit 2
+if [[ ! -f "$dest/rounds" ]];then echo "$rounds" >"$dest/rounds";fi
+test "$(cat "$dest/rounds")" = "$rounds"
 for pair in "${@:4}";do
   if [[ "$second" == refreshed ]] && [[ ! -d "$dest/$pair/build" ]];then exit 2;fi
   case "$pair" in
@@ -108,8 +114,13 @@ for pair in "${@:4}";do
     done
     gcc -O2 -Wall -Wextra -Werror -DKF_RESPONSE_PROBE scripts/versioned_victim.c -o "$study/monitor"
     cp "$study/monitor" "$study/victim"
-    printf 'case\tround\tarm\n%s\t1\t%s\n%s\t1\t%s\n%s\t2\t%s\n%s\t2\t%s\n' \
-      "$name" "$first" "$name" "$second" "$name" "$second" "$name" "$first" >"$study/matrix.tsv"
+    a=$first; b=$second
+    if [[ "$rounds" = 3 && "$PRESSURE" = ipc ]];then a=$second; b=$first;fi
+    printf 'case\tround\tarm\n' >"$study/matrix.tsv"
+    for ((r=1;r<=rounds;r++));do
+      printf '%s\t%s\t%s\n' "$name" "$r" "$a" "$name" "$r" "$b" >>"$study/matrix.tsv"
+      tmp=$a; a=$b; b=$tmp
+    done
     echo "$KF_SECONDS" >"$study/seconds"
   fi
   test "$KF_SECONDS" = "$(cat "$study/seconds")"
