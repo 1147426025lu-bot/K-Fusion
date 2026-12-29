@@ -45,6 +45,8 @@ def summarize(dst):
     totals=[]
     events=[]
     first,second=("joint","bounded") if (dst/"guard-limit-ns").exists() else ("scalar","joint")
+    if (dst/"refresh.json").exists():
+        first,second="bounded","refreshed"
     for path in sorted(dst.glob("*/joint.csv")):
         data=csv_rows(path)
         runs.extend(data)
@@ -89,28 +91,38 @@ def observed(pair, trials, prior):
     return res
 
 
-def prepare(source, dst, guard_limit=None):
+def prepare(source, dst, guard_limit=None, refresh=None):
     decisions=[]
     arms=("scalar","joint") if guard_limit is None else ("joint","bounded")
+    if refresh:
+        if guard_limit is None:
+            raise ValueError("compare calibrations under a fixed guard budget")
+        arms=("bounded","refreshed")
     trials=csv_rows(source/"trials.csv")
     for path in sorted((source/"calibration").glob("*.json")):
         pair=path.stem
+        if refresh and pair!=refresh[0]:
+            continue
         name=pair.split("-")[1]
         study=dst/pair
         plan=obj(source/"plans"/(name+".json"))
         old=obj(source/pair/"build"/name/"full/versioned_contract.json")
+        if refresh:
+            before,after=obj(path),obj(refresh[1])
+            if any(before[k]!=after[k] for k in ("plan_sha256","contract_sha256","kind","max_uncovered_ppm")):
+                raise ValueError("refresh changed the task, exchange program or reliability threshold")
         model=obj(source/pair/"full.json")
         evidence=observed(pair,trials,old["rt_analysis"])
         for arm in arms:
             spec=dict(step_ns=2000,max_probes=4)
             if arm!="scalar":
                 spec.update(per_phase=True,responses=evidence)
-            if arm=="bounded":
+            if arm in ("bounded","refreshed"):
                 spec["guard_interference_ns"]={"monitor40":guard_limit,"probe95":model["guard_irq_ns"]}
             build=study/"build"/name/arm
             try:
                 c=emit_versioned(plan,build,"irq-budget",Budget(20000),old["pool_limit_bytes"],
-                                 source/"plans",optimize=True,feedback=obj(path),
+                                 source/"plans",optimize=True,feedback=obj(refresh[1] if arm=="refreshed" else path),
                                  guard_budget_ns=80000,rt_model=dict(model,phase_search=spec),
                                  max_cycles=300000)
             except InfeasiblePlan as error:
@@ -143,7 +155,15 @@ def prepare(source, dst, guard_limit=None):
                     probe_limit_ns=high.get("guard_limit_ns",""),
                     guard_rejections=a["rejected_evaluations"].get("guard_interference",""))
             print(pair,arm,decisions[-1],flush=True)
+    if not decisions:
+        raise ValueError("no matching calibration profiles")
     write(dst/"choices.csv",decisions)
+    if refresh:
+        if len(decisions)!=2 or any(x["status"]!="proposed" for x in decisions):
+            raise ValueError("incomplete paired calibration study")
+        (dst/"refresh.json").write_text(json.dumps(obj(refresh[1]),indent=2)+"\n")
+        (dst/"guard-limit-ns").write_text(str(guard_limit)+"\n")
+        return
     if len(decisions)!=12 or [r["arm"] for r in decisions if r["status"]=="rejected"]!=[x for x in arms if x!="scalar"]:
         raise ValueError("expected exactly the known 411135 ns violation to fail closed")
     if guard_limit is not None:
@@ -229,6 +249,7 @@ if __name__=="__main__":
     arg.add_argument("dst",type=Path)
     arg.add_argument("--seconds",type=int)
     arg.add_argument("--guard-limit-ns",type=int)
+    arg.add_argument("--refresh",nargs=2,metavar=("PAIR","PROFILE"))
     arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
     if args.summary:
@@ -236,4 +257,5 @@ if __name__=="__main__":
     elif args.seconds:
         report(args.dst,args.seconds)
     else:
-        prepare(args.source,args.dst,args.guard_limit_ns)
+        refresh=(args.refresh[0],Path(args.refresh[1])) if args.refresh else None
+        prepare(args.source,args.dst,args.guard_limit_ns,refresh)

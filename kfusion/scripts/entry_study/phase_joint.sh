@@ -12,6 +12,65 @@ test "$(cat "$base/queue.exit")" = 0
 test ! -d /sys/module/kf_rosace
 exec 8>"$HOME/kfusion_results/.supplement-cpu3.lock"
 flock -n 8
+if [[ $mode == refresh ]];then
+  # A separate fixed-length training matrix. Use the uniform grid edge
+  # and its highest suggested interior probe from the prior compilation.
+  previous=$(realpath "$4")
+  pair=$5
+  case "$pair" in cpu-shared4|ipc-shared4) ;; *) exit 2;; esac
+  name=${pair#*-}
+  mkdir "$dest"
+  git rev-parse HEAD >"$dest/revision"
+  git diff --exit-code "$(cat "$previous/revision")" HEAD -- backend/pass backend/synthesis/let_joint_pass.py backend/synthesis/versioned_irq.py
+  sha256sum -c "$previous/compiler.sha256"
+  cp "$previous/KFusionLETJointPass.so" "$KF_LET_PLUGIN"
+  sha256sum "$KF_LET_PLUGIN" >"$dest/compiler.sha256"
+  export KF_SWEEP_DIR="$dest/training" PRESSURE=${pair%%-*} KF_SECONDS=24 KF_MONITOR=1 KF_BOTH_RESPONSES=1
+  mkdir "$KF_SWEEP_DIR"
+  python3 - "$base" "$previous" "$pair" "$KF_SWEEP_DIR" <<'PY'
+import sys
+from pathlib import Path
+from scripts.entry_study.phase_joint import obj, emit_versioned, Budget
+base,previous,pair,dest=sys.argv[1:]
+base,previous,dest=map(Path,(base,previous,dest))
+name=pair.split("-")[1]
+old=previous/pair/"build"/name/"bounded"
+req=obj(old/"guard_search.json")
+prior=obj(old/"versioned_contract.json")
+if any(x["guard_limit_ns"]!=int((previous/"guard-limit-ns").read_text())
+       for x in prior["rt_analysis"]["peers"] if x["priority"]==40):
+    raise ValueError("incorrect prior guard limit")
+edge=req["grid_limit_ns"]
+interior=max(x for x in req["next_calibration_ns"] if 0<x<edge)
+plan=obj(base/"plans"/(name+".json"))
+pool=prior["pool_limit_bytes"]
+arms={"baseline":0,"interior":interior,"edge":edge}
+for arm,lead in arms.items():
+    c=emit_versioned(plan,dest/"build"/name/arm,"irq-budget",Budget(20000),pool,base/"plans",
+                     optimize=True,guard_budget_ns=lead,max_cycles=300000)
+    if c.get("entry_guard",{}).get("lead_ns",0)!=lead:
+        raise ValueError("unexpected fixed lead")
+with (dest/"matrix.tsv").open("w") as out:
+    out.write("case\tround\tarm\n")
+    for rnd,order in ((1,arms),(2,reversed(arms))):
+        for arm in order:
+            out.write(f"{name}\t{rnd}\t{arm}\n")
+print(arms,flush=True)
+PY
+  for arm in baseline interior edge;do
+    bin="$KF_SWEEP_DIR/build/$name/$arm"
+    make -s -C "$bin"
+    (cd "$bin";sha256sum *.json *.h *.c *.ko *.inc runner Makefile >experiment-build.sha256)
+  done
+  gcc -O2 -Wall -Wextra -Werror -DKF_RESPONSE_PROBE scripts/versioned_victim.c -o "$KF_SWEEP_DIR/monitor"
+  cp "$KF_SWEEP_DIR/monitor" "$KF_SWEEP_DIR/victim"
+  KF_PARENT_LOCK=8 bash scripts/entry_study/run.sh "$(realpath ..)" formal
+  python3 -c 'from scripts.let_feedback import replay_joint; from pathlib import Path; import sys; replay_joint(*map(Path,sys.argv[1:]))' "$KF_SWEEP_DIR" "$dest/profile"
+  python3 scripts/entry_study/phase_joint.py "$base" "$dest" --guard-limit-ns "$(cat "$previous/guard-limit-ns")" --refresh "$pair" "$dest/profile/$name.guard.json"
+  cat "$dest/choices.csv"
+  echo REFRESH_OK
+  exit
+fi
 if [[ $mode == check ]];then
   mkdir "$dest"
   git rev-parse HEAD >"$dest/revision"
@@ -31,7 +90,9 @@ sha256sum -c "$dest/compiler.sha256"
 export KF_SECONDS=${KF_SECONDS:-12} KF_MONITOR=1 KF_BOTH_RESPONSES=1
 first=scalar; second=joint
 if [[ -s "$dest/guard-limit-ns" ]];then first=joint; second=bounded;fi
+if [[ -s "$dest/refresh.json" ]];then first=bounded; second=refreshed;fi
 for pair in "${@:4}";do
+  if [[ "$second" == refreshed ]] && [[ ! -d "$dest/$pair/build" ]];then exit 2;fi
   case "$pair" in
     cpu-waters_chain|ipc-waters_chain|cpu-shared4|ipc-shared4|ipc-single) ;;
     *) exit 2;;
