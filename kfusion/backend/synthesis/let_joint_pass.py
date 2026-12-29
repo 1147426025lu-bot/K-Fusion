@@ -16,7 +16,7 @@ from .let_exchange import reusable, schedule
 from .versioned_let import (
     ARMS, Budget, MAX_IRQ_COPY_BYTES, MAX_OP_BYTES, MAX_POOL_BYTES,
     checked_int, read_plan, choose_references, storage_bytes, materialize,
-    allocate_snapshots, timing_model, InfeasiblePlan,
+    allocate_snapshots, timing_model, InfeasiblePlan, IncompleteSearch,
 )
 
 
@@ -137,6 +137,8 @@ def invoke(words):
         raise ValueError("kf-let-joint did not produce an LLVM solution")
     data = json.loads(re.sub(r"\\([0-9A-Fa-f]{2})", lambda m: chr(int(m[1],16)), result[1]))
     if "error" in data:
+        if data.get("search_complete") is False:
+            raise IncompleteSearch(data["error"])
         raise InfeasiblePlan(data["error"])
     return data
 

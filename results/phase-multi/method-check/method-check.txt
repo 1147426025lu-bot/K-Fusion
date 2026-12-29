@@ -1,0 +1,42 @@
+19.1.7
+2ce3c13a451c52f46adc19d5ecba027d8751d3387e4d84a2a50d70435575b6c0  kfusion/backend/pass/KFusionLETJointPass.cpp
+1bd8c953e978ad345b33937a6e386120348e7b6531d6b527ff61f8b14a8e78af  kfusion/backend/synthesis/let_joint_pass.py
+ba35647d9fb356c0c96e3a5d8f4719e7840a2cc723de5d4d4e37273ebcf110f1  kfusion/backend/synthesis/versioned_let.py
+0506bc7be5351f55aa5bce2326ca6af149e5148ae54e904e82fc461f8a3d9c9e  kfusion/backend/synthesis/test_phase_joint.py
+8ed56aef4cddf1e3f2cd0d87d3bab0b4c70f242f999b9069da2ab1f53fb4826f  KFusionLETJointPass.so
+6960dbdd763b73d950873e1ff63165eeba1ccbeb1e12fcfefa261c374cff4c30  tests.txt
+test_response_iteration_limit_is_not_a_deadline_violation (backend.synthesis.test_phase_joint.PhaseJoint.test_response_iteration_limit_is_not_a_deadline_violation) ... ok
+test_response_work_limit_is_not_a_deadline_violation (backend.synthesis.test_phase_joint.PhaseJoint.test_response_work_limit_is_not_a_deadline_violation) ... ok
+Ran 110 tests in 35.969s
+OK
+245dbc634abe33db9465b7d497bf657f52ee892393cfa1732e096962481eb52f  choices.csv
+choices.csv comparison passed
+matched cpu-shared4/build/shared4/bounded
+matched cpu-shared4/build/shared4/multi
+matched cpu-waters_chain/build/waters_chain/bounded
+matched cpu-waters_chain/build/waters_chain/multi
+matched ipc-shared4/build/shared4/bounded
+matched ipc-shared4/build/shared4/multi
+matched ipc-single/build/single/bounded
+matched ipc-single/build/single/multi
+matched ipc-waters_chain/build/waters_chain/bounded
+matched ipc-waters_chain/build/waters_chain/multi
+50 files
+lead_ns n_copy write_ns robust_write_ns
+0 0 14331 23845
+0 1 14363 23837
+0 2 14395 23829
+0 3 14427 23866
+48000 0 9584 14692
+48000 1 9616 14684
+48000 2 9648 14676
+48000 3 9680 14713
+56000 0 10096 12228
+56000 1 10128 12220
+56000 2 10160 12212
+56000 3 10192 12249
+verified shared4
+50 [1, 10, 50]
+55 [1, 11, 55]
+56 [1, 11, 56]
+verified WATERS

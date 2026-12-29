@@ -6,6 +6,7 @@ K-Fusion 是面向逻辑执行时间（LET）任务的编译工具链。项目�
 
 | 用途 | 入口 |
 | --- | --- |
+| 理解当前 LET 联合优化方法 | [研究目标、约束、算法推导与四任务算例](docs/LET_COMPILATION_METHOD.md) · [树莓派复核记录](results/phase-multi/method-check/README.md) |
 | 阅读编译器与宿主源码 | [工具链](kfusion/README.md) · [目录结构](REPO_LAYOUT.md#kfusion-工具链) |
 | 构建示例并复现实验 | [示例索引](kfusion/examples/README.md) · [ROSACE 构建、实验与复算](kfusion/examples/rosace_let/REPRODUCTION.md) · [TACLeBench 实板对照](kfusion/examples/taclebench_mt_irq/README.md) |
 | 查看测量方法与证据入口 | [当前实验](docs/EXPERIMENTS.md) |

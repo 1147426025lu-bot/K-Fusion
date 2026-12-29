@@ -7,7 +7,7 @@ import unittest
 
 from .test_let_phase import case, policy, peer, trial, example, SPEC, optimize, digest
 from .test_let_rt import solve
-from .versioned_let import Budget, InfeasiblePlan
+from .versioned_let import Budget, IncompleteSearch, InfeasiblePlan, compile_plan
 from .versioned_irq import emit_versioned, runner_source
 
 JOINT = dict(SPEC, per_phase=True)
@@ -20,6 +20,48 @@ def graph(period=3):
 
 
 class PhaseJoint(unittest.TestCase):
+    def test_response_work_limit_is_not_a_deadline_violation(self):
+        # Many separate, convergent worker bounds consume the shared budget.
+        # The same frame costs on a shorter hyperperiod fit in the budget.
+        peers=[peer(99,400000,380000,400000)]
+        peers.extend(peer(i,10000000,1,10000000) for i in range(68,99))
+        def run(n):
+            plan=example()
+            plan.update(batch_us=10000)
+            plan["tasks"][0].update(period_us=10000*n,let_us=10000*n)
+            rows=[trial(0,[8000]*n,0),trial(40000,[6000]*n,0)]
+            return case(plan,rows,policy(phase_search=JOINT,peers=peers))
+        self.assertTrue(run(6)["layout_search"]["search_complete"])
+        with self.assertRaisesRegex(IncompleteSearch,"response analysis budget exhausted"):
+            run(6000)
+
+    def test_response_iteration_limit_is_not_a_deadline_violation(self):
+        # Synthetic ns costs leave only 20 ns per 100 us for the worker.
+        # Its recurrence advances for >4096 iterations with a 1 s frame.
+        # A 200 ms deadline is exceeded before the same iteration cutoff.
+        def run(batch_us, phased):
+            plan=example()
+            plan.update(batch_us=batch_us)
+            plan["tasks"][0].update(period_us=batch_us,let_us=batch_us)
+            budget=Budget(20000,1,1,1,1)
+            def compile_case(**kw):
+                return compile_plan(plan,"irq-budget",budget,optimize=True,**kw)[2]
+            rows=[dict(trial(x,[101],0),callback_ns=1) for x in (0,1000)]
+            profile=dict(kind="worker_guard_v4",opportunities=12000,max_uncovered_ppm=1000,
+                         plan_sha256=digest(plan),contract_sha256=digest(compile_case()),candidates=rows)
+            model=policy(gamma_milli=0,guard_irq_ns=1,irq_jitter_ns=1,worker_overhead_ns=1,
+                         task_wcet_ns={"A":95000},peers=[peer(90,100000,99980,100000)])
+            if phased:
+                model["phase_search"]=dict(JOINT,guard_interference_ns={"peer90":1},
+                    multi_objective=dict(robust_slack_ns=0,phase_slack_ns=0))
+            return compile_case(feedback=profile,guard_budget_ns=1000,rt_model=model)
+        for phased in (True,False):
+            with self.subTest(phased=phased):
+                with self.assertRaisesRegex(IncompleteSearch,"response analysis budget exhausted"):
+                    run(1000000,phased)
+                with self.assertRaisesRegex(InfeasiblePlan,"response-time"):
+                    run(200000,phased)
+
     def test_two_peak_constraints_remove_only_redundant_waits(self):
         p=graph(3)
         for i,name in enumerate(("B","C"),1):

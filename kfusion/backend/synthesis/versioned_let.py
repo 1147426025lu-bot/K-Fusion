@@ -198,6 +198,10 @@ class InfeasiblePlan(ValueError):
     pass
 
 
+class IncompleteSearch(ValueError):
+    """The compiler stopped without enough evidence to decide the requested search."""
+
+
 @dataclass(frozen=True)
 class LETGraph:
     plan: dict

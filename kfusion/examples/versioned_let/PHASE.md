@@ -1,5 +1,9 @@
 # 在 LLVM 联合优化中分析相位并选择下一轮提前量
 
+[编译方法、证明条件和算例](../../../docs/LET_COMPILATION_METHOD.md) · [树莓派验证记录](../../../results/phase-multi/method-check/README.md)
+
+响应分析用完迭代次数或工作量预算时，当前候选的可行性尚未确定。单目标模式已有可行方案时可返回带有 `search_complete=false` 的结果。无法完成两次求解或没有找到可返回的方案且搜索被截断时，驱动抛出 `IncompleteSearch`。不要把它归入 `InfeasiblePlan` 统计。若仅下一轮标定探测未完成，`phase_search.grid_complete=false`，不建议新标定点。
+
 ## 在同一次编译中选择分相位提前量和数据交换方式
 
 在已有的实时模型中启用 `per_phase`，配合 `worker_guard_v4` 校准数据使用。下面只给出要添加的字段。可选的 `responses` 使用同一负载、同一平台上独立测得的最大完成时间和该次试验对应的原模型预测。时间单位为 ns。工作线程的键为 `worker`，其他线程使用模型里的名称。只有唤醒时间时应省略对应条目。

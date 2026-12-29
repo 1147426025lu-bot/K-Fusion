@@ -522,7 +522,7 @@ struct Exposure {
 struct Response {
   Time irq=0,head=0,worker=0,workerLimit=0;
   std::vector<Time> peers, guardDemand;
-  bool guardExceeded=false;
+  bool guardExceeded=false, exhausted=false;
   int workerPhase=-1, slackPhase=-1;
   Time minSlack=INT64_MAX;
   std::vector<Time> finishes;
@@ -547,8 +547,9 @@ struct CyclicDemand {
   }
 };
 // Constrained deadlines, distinct FIFO priorities, single core. Deadlines
-// are relative to the nominal release. A timeout is a failed admission.
-static Time response(const Input &p, Peer job,CyclicDemand &irq,CyclicDemand &head,Time lead) {
+// are relative to the nominal release. Exhaustion cannot prove infeasibility.
+static Time response(const Input &p, Peer job,CyclicDemand &irq,CyclicDemand &head,Time lead,
+                     bool &exhausted) {
   const auto &r=p.rt;
   const Time own=job.cost+job.blocking;
   const Time limit=job.deadline-job.jitter;
@@ -576,6 +577,7 @@ static Time response(const Input &p, Peer job,CyclicDemand &irq,CyclicDemand &he
     if(next==w) return w+job.jitter;
     w=next;
   }
+  if(w<=limit) exhausted=true;
   return -1;
 }
 
@@ -623,12 +625,17 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
   }
   Time maxFinish=0;
   Time work=4000000;
+  auto consume=[&](Time units) {
+    if((work-=units)>=0) return true;
+    out.exhausted=true;
+    return false;
+  };
   auto solve=[&](const Peer &t,int peerIndex=-1)->Time {
     const Time limit=t.deadline-t.jitter,own=t.cost+t.blocking;
     const Time floor=std::max<Time>(0,t.floor-t.jitter);
     Time w=std::max(own,floor);
     for(int it=0;it<4096 && w<=limit;++it) {
-      if((work-=1+Time(order.size()))<0) return -1;
+      if(!consume(1+Time(order.size()))) return -1;
       Time next=own;
       for(int idx:order) {
         const auto &h=r.peers[idx];
@@ -650,7 +657,7 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
         Time count=(w+lead+end-1+p.batch-1)/p.batch;
         Time demand=(lower?low:high).worst(count);
         if(t.offset>=0) {
-          if((work-=p.cycle)<0) return -1;
+          if(!consume(p.cycle)) return -1;
           Time split=0;
           for(int i=0;i<p.cycle && split<demand;++i) {
             Time at=Time(i)*p.batch;
@@ -676,7 +683,7 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
           const Time count=(window+lead+r.irqJitter+service-1+p.batch-1)/p.batch;
           Time extra=(lower?preparation:timers).worst(count);
           if(t.offset>=0) {
-            if((work-=p.cycle)<0) return -1;
+            if(!consume(p.cycle)) return -1;
             Peer nominal=t;
             nominal.jitter=0;
             Time split=0;
@@ -697,6 +704,7 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
       if(next==w) return t.jitter+w;
       w=next;
     }
+    if(w<=limit) out.exhausted=true;
     return -1;
   };
   for(int idx:order) if(r.peers[idx].priority>50) {
@@ -730,7 +738,7 @@ struct Solver {
   const Input &p;
   int tried=0, feasible=0;
   Time workUnits=0;
-  bool complete=true, found=false;
+  bool complete=true, found=false, rtaExhausted=false;
   Rank best;
   // Second epsilon-constraint pass. Both bounds are anchored at the
   // best feasible robust placement across ALL exchange layouts.
@@ -826,20 +834,26 @@ struct Solver {
     // per-phase callback cost and total CPU limits. Emit no RTA certificate.
     if(r.ablateRTA) return true;
     out.workerLimit=p.batch-s.lead;
-    if(r.step) {
-      if(phaseResponse(p,s.lead,callbacks,heads,out,schedule)) return true;
+    auto reject=[&]() {
+      // Only the measured candidate search determines optimality. Probes
+      // for future calibration have their own independent completion flag.
       if(record) {
-        if(out.guardExceeded) ++rejectedGuard;
+        if(out.exhausted) {complete=false; rtaExhausted=true;}
+        else if(out.guardExceeded) ++rejectedGuard;
         else ++rejectedRTA;
       }
       return false;
+    };
+    if(r.step) {
+      if(phaseResponse(p,s.lead,callbacks,heads,out,schedule)) return true;
+      return reject();
     }
     out.worker=response(p,{50,p.batch,out.workerLimit,out.head,r.irqJitter,r.blocking},
-                        callbacks,heads,s.lead);
-    if(out.worker<0) {if(record) ++rejectedRTA;return false;}
+                        callbacks,heads,s.lead,out.exhausted);
+    if(out.worker<0) return reject();
     for(const auto &t:r.peers) {
-      Time bound=response(p,t,callbacks,heads,s.lead);
-      if(bound<0) {if(record) ++rejectedRTA;return false;}
+      Time bound=response(p,t,callbacks,heads,s.lead,out.exhausted);
+      if(bound<0) return reject();
       out.peers.push_back(bound);
     }
     return true;
@@ -851,15 +865,18 @@ struct Solver {
     const auto &model=p.rt;
     Time unit=model.step;
     Time evaluations=0;
+    bool gridComplete=true;
     auto possible=[&](Time index) {
       ++evaluations;
       GuardSample probe{};
       probe.lead=index*unit;
       Response bound;
-      return admit(probe,bestMarks,bound,false);
+      bool ok=admit(probe,bestMarks,bound,false);
+      if(bound.exhausted) gridComplete=false;
+      return ok;
     };
     Time lo=0,hi=p.guardCap/unit;
-    while(lo<hi) {
+    while(lo<hi && gridComplete) {
       Time mid=lo+(hi-lo+1)/2;
       if(possible(mid)) lo=mid; else hi=mid-1;
     }
@@ -893,6 +910,11 @@ struct Solver {
       {"step_ns",unit},{"grid_limit_ns",lo*unit},{"structural_tests",evaluations},
       {"next_calibration_ns",std::move(requests)},{"selected_measured_ns",selected},
       {"scope","selected_storage_static_costs"},{"objective","max_scheduled_completion_offset"}};
+    if(!gridComplete) {
+      auto &grid=*rt.getObject("phase_search");
+      grid["grid_complete"]=false;
+      grid["next_calibration_ns"]=json::Array{};
+    }
   }
 
 
@@ -1288,7 +1310,9 @@ struct Solver {
     Solver anchor(p);
     auto original=anchor.runSingle();
     if(!anchor.found) return original;
-    if(!anchor.complete) return json::Object{{"error","incomplete minimax reference search"}};
+    if(!anchor.complete) return json::Object{{"search_complete",false},
+      {"error",anchor.rtaExhausted?"incomplete minimax reference search: response analysis budget exhausted":
+                                  "incomplete minimax reference search"}};
     constrained=true;
     referenceCosts=std::move(anchor.chosenCosts);
     // A repeated loss at a shorter lead excludes that lead and smaller
@@ -1316,7 +1340,9 @@ struct Solver {
     phaseLimit=anchor.selectedNominal+p.rt.phaseSlack;
     auto answer=runSingle();
     if(!found) return answer;
-    if(!complete) return json::Object{{"error","incomplete resource search"}};
+    if(!complete) return json::Object{{"search_complete",false},
+      {"error",rtaExhausted?"incomplete resource search: response analysis budget exhausted":
+                           "incomplete resource search"}};
     auto &a=*answer.getObject("rt_analysis");
     auto certificate=[](const Solver &s) {
       return json::Object{{"robust_peak_ns",std::get<0>(s.best)},{"phase_peak_ns",s.selectedNominal},
@@ -1427,6 +1453,7 @@ struct Solver {
       }
       if (!any || tried>cap) break;
     }
+    if(rtaExhausted) why="response analysis budget exhausted";
     if (!found) result["error"]=(complete?"":"search incomplete: ")+why;
     if (found && p.guardCap) {
       // Protect all phases against migration of the worst observed delay.
@@ -1494,6 +1521,7 @@ struct Solver {
     if(found && p.rt.enabled) {
       auto &rt=*result.getObject("rt_analysis");
       if(p.rt.step) propose(rt,*result.getObject("guard_choice")->getInteger("lead_ns"));
+      if(rtaExhausted) rt["response_search_complete"]=false;
       rt["rejected_evaluations"]=json::Object{{"cpu",rejectedCPU},{"rta",rejectedRTA},
         {"irq",rejectedIRQ},{"entry_or_failure",rejectedEntry}};
       if(p.rt.guardLimits)
