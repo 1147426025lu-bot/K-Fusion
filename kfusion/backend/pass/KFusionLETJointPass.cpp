@@ -49,10 +49,13 @@ struct GuardSample {
     return limitPPM<0 ? uncovered*1000<=attempts : upperPPM()<=limitPPM;
   }
 };
-struct Peer {Time priority, period, deadline, cost, jitter, blocking; Time offset=-1, floor=0;};
+struct Peer {
+  Time priority, period, deadline, cost, jitter, blocking;
+  Time offset=-1, floor=0, guardCap=-1;
+};
 struct RTModel {
   bool enabled=false;
-  bool ablateRTA=false, joint=false;
+  bool ablateRTA=false, joint=false, guardLimits=false;
   Time workerFloor=0;
   Time step=0,probes=0;
   Time gamma=0,entryDelta=0,refDelta=0,copyDelta=0,irqJitter=0,guardIRQ=0;
@@ -175,7 +178,7 @@ struct Decoder {
           if (pos<data.getNumElements()) p.maxUncoveredPPM=take(0,1000000);
           if (pos<data.getNumElements()) {
             auto &r=p.rt;
-            Time mode=take(1,4); r.ablateRTA=mode==2; r.enabled=true;
+            Time mode=take(1,5); r.ablateRTA=mode==2; r.enabled=true;
             r.gamma=take(0,3000); r.entryDelta=take(0,p.batch);
             r.refDelta=take(0,p.batch); r.copyDelta=take(0,p.batch);
             r.irqJitter=take(0,p.batch-1); r.guardIRQ=take(1,p.batch-1);
@@ -198,7 +201,7 @@ struct Decoder {
               r.step=take(1,p.guardCap);
               r.probes=take(1,16);
               for(auto &t:r.peers) t.offset=take(-1,t.period-1);
-              if(mode==4) {
+              if(mode>=4) {
                 r.joint=true;
                 // Independently observed completion floors and positive model
                 // residuals. Neither can relax an existing response constraint.
@@ -210,6 +213,13 @@ struct Decoder {
                 };
                 correct(r.workerFloor,r.blocking);
                 for(auto &t:r.peers) correct(t.floor,t.blocking);
+                if(mode==5) {
+                  for(auto &t:r.peers) {
+                    t.guardCap=take(-1,t.deadline);
+                    r.guardLimits|=t.guardCap>=0;
+                  }
+                  if(!r.guardLimits) return false;
+                }
               }
             }
           }
@@ -491,7 +501,8 @@ struct Exposure {
 };
 struct Response {
   Time irq=0,head=0,worker=0,workerLimit=0;
-  std::vector<Time> peers;
+  std::vector<Time> peers, guardDemand;
+  bool guardExceeded=false;
   int workerPhase=-1, slackPhase=-1;
   Time minSlack=INT64_MAX;
   std::vector<Time> finishes;
@@ -577,17 +588,22 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
   std::iota(order.begin(),order.end(),0);
   std::sort(order.begin(),order.end(),[&](int a,int b){return r.peers[a].priority>r.peers[b].priority;});
   out.peers.assign(order.size(),0);
+  if(r.guardLimits) out.guardDemand.assign(order.size(),0);
   std::vector<Time> finishes(p.cycle);
   // A frame contains the timer, the preemptible wait and the following
   // head. Sum complete turns plus a worst contiguous cyclic remainder.
-  CyclicDemand high,low;
+  CyclicDemand high,low,timers,preparation;
   for(int i=0;i<p.cycle;++i) {
     high.append(irq.prefix[i+1]-irq.prefix[i]+timer(i));
     low.append(head.prefix[i+1]-head.prefix[i]+timer(i)+wait(i));
+    if(r.guardLimits) {
+      timers.append(timer(i));
+      preparation.append(timer(i)+wait(i));
+    }
   }
   Time maxFinish=0;
   Time work=4000000;
-  auto solve=[&](const Peer &t)->Time {
+  auto solve=[&](const Peer &t,int peerIndex=-1)->Time {
     const Time limit=t.deadline-t.jitter,own=t.cost+t.blocking;
     const Time floor=std::max<Time>(0,t.floor-t.jitter);
     Time w=std::max(own,floor);
@@ -631,6 +647,31 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
           demand=std::min(demand,split);
         }
         next+=demand;
+        // A deadline alone can hide the cost of preparing a light frame
+        // behind a heavier one. Limit direct interference in [release,R),
+        // including the release jitter interval. Already charged above:
+        // do not add this quantity to the response a second time.
+        if(t.guardCap>=0 && lead) {
+          const Time window=t.jitter+w;
+          const Time count=(window+lead+r.irqJitter+service-1+p.batch-1)/p.batch;
+          Time extra=(lower?preparation:timers).worst(count);
+          if(t.offset>=0) {
+            if((work-=p.cycle)<0) return -1;
+            Peer nominal=t;
+            nominal.jitter=0;
+            Time split=0;
+            for(int i=0;i<p.cycle && split<extra;++i) {
+              const Time ahead=wait(i);
+              if(!ahead) continue;
+              const Time at=Time(i)*p.batch-ahead;
+              split+=service*overlaps(nominal,window,H,at,ahead+r.irqJitter+service,true);
+              if(lower) split+=ahead*overlaps(nominal,window,H,at,ahead,true);
+            }
+            extra=std::min(extra,split);
+          }
+          out.guardDemand[peerIndex]=extra;
+          if(extra>t.guardCap) {out.guardExceeded=true;return -1;}
+        }
       }
       next=std::max(next,floor);
       if(next==w) return t.jitter+w;
@@ -639,7 +680,7 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
     return -1;
   };
   for(int idx:order) if(r.peers[idx].priority>50) {
-    out.peers[idx]=solve(r.peers[idx]);
+    out.peers[idx]=solve(r.peers[idx],idx);
     if(out.peers[idx]<0) return false;
   }
   for(int i=0;i<p.cycle;++i) {
@@ -655,7 +696,7 @@ static bool phaseResponse(const Input &p,Time lead,const CyclicDemand &irq,
   if(r.joint) out.finishes=finishes;
   out.worker=maxFinish;
   for(int idx:order) if(r.peers[idx].priority<50) {
-    out.peers[idx]=solve(r.peers[idx]);
+    out.peers[idx]=solve(r.peers[idx],idx);
     if(out.peers[idx]<0) return false;
   }
   return true;
@@ -693,7 +734,7 @@ struct Solver {
     Exposure writeRisk,readRisk;
   };
   std::vector<Markers> bestMarks;
-  Time rejectedRTA=0,rejectedIRQ=0,rejectedCPU=0,rejectedEntry=0;
+  Time rejectedRTA=0,rejectedIRQ=0,rejectedCPU=0,rejectedEntry=0,rejectedGuard=0;
   // The same clocks determine both the exchange load and where timer
   // interference can coincide with it. A candidate with a lower global
   // entry maximum need not have a lower completion maximum.
@@ -744,7 +785,10 @@ struct Solver {
     out.workerLimit=p.batch-s.lead;
     if(r.step) {
       if(phaseResponse(p,s.lead,callbacks,heads,out,schedule)) return true;
-      if(record) ++rejectedRTA;
+      if(record) {
+        if(out.guardExceeded) ++rejectedGuard;
+        else ++rejectedRTA;
+      }
       return false;
     }
     out.worker=response(p,{50,p.batch,out.workerLimit,out.head,r.irqJitter,r.blocking},
@@ -1118,8 +1162,13 @@ struct Solver {
             json::Array peers;
             for(unsigned i=0;i<rt.peers.size();++i) {
               const auto &task=p.rt.peers[i];
-              peers.push_back(json::Object{{"priority",task.priority},{"response_ns",rt.peers[i]},
-                {"deadline_ns",task.deadline},{"slack_ns",task.deadline-rt.peers[i]}});
+              json::Object info{{"priority",task.priority},{"response_ns",rt.peers[i]},
+                {"deadline_ns",task.deadline},{"slack_ns",task.deadline-rt.peers[i]}};
+              if(task.guardCap>=0) {
+                info["guard_limit_ns"]=task.guardCap;
+                info["guard_demand_ns"]=rt.guardDemand[i];
+              }
+              peers.push_back(std::move(info));
             }
             result["rt_analysis"]=json::Object{{"robust_read_ns",placement.robustRead},
               {"robust_write_ns",placement.robustWrite},{"robust_irq_ns",rt.irq},
@@ -1311,6 +1360,8 @@ struct Solver {
       if(p.rt.step) propose(rt,*result.getObject("guard_choice")->getInteger("lead_ns"));
       rt["rejected_evaluations"]=json::Object{{"cpu",rejectedCPU},{"rta",rejectedRTA},
         {"irq",rejectedIRQ},{"entry_or_failure",rejectedEntry}};
+      if(p.rt.guardLimits)
+        (*rt.getObject("rejected_evaluations"))["guard_interference"]=rejectedGuard;
     }
     result["search_complete"]=complete;
     result["evaluated"]=tried;

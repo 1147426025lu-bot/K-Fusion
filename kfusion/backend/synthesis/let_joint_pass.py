@@ -163,11 +163,13 @@ def rt_words(model, graph, batch):
     phase=model.get("phase_search")
     if "phase_search" in model:
         if (model.get("ablate_rta") or not isinstance(phase,dict) or
-                set(phase)-{"per_phase","responses"}!={"step_ns","max_probes"}):
+                set(phase)-{"per_phase","responses","guard_interference_ns"}!={"step_ns","max_probes"}):
             raise ValueError("phase_search requires RTA, step_ns and max_probes")
         joint = phase.get("per_phase",False)
         if type(joint) is not bool or ("responses" in phase and not joint):
             raise ValueError("responses require per_phase mode")
+        if "guard_interference_ns" in phase and not joint:
+            raise ValueError("guard interference limits require per_phase mode")
         words[0]=4 if joint else 3
     pri,names = {50},set()
     for t in peers:
@@ -202,6 +204,13 @@ def rt_words(model, graph, batch):
                 if not isinstance(rec,dict) or set(rec)!={"observed_ns","predicted_ns"}:
                     raise ValueError("response evidence requires an observation and its prior bound")
                 words.extend(checked_int(rec[n],1,10**12,n) for n in ("observed_ns","predicted_ns"))
+            if "guard_interference_ns" in phase:
+                caps=phase["guard_interference_ns"]
+                if not isinstance(caps,dict) or not caps or set(caps)-names:
+                    raise ValueError("guard limits must name one or more existing peers")
+                words[0]=5
+                words.extend(checked_int(caps[t["name"]],0,t["deadline_ns"],"guard limit")
+                             if t["name"] in caps else -1 for t in peers)
     return words
 
 
@@ -397,6 +406,12 @@ class LETJointPass:
             for peer,src in zip(analysis.get("peers",[]),self.rt_model["peers"]):
                 if peer["priority"]!=src["priority"] or peer["response_ns"]>src["deadline_ns"]:
                     raise ValueError("invalid peer response certificate")
+                caps=self.rt_model.get("phase_search",{}).get("guard_interference_ns",{})
+                if src["name"] in caps:
+                    limit=caps[src["name"]]
+                    if peer.get("guard_limit_ns")!=limit:
+                        raise ValueError("missing or mismatched guard limit")
+                    checked_int(peer.get("guard_demand_ns"),0,limit,"guard demand")
                 peer["name"]=src["name"]
             c["rt_analysis"]=dict(analysis,model=self.rt_model,model_sha256=digest(self.rt_model))
         if observations:

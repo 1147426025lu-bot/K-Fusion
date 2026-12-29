@@ -1,4 +1,4 @@
-"""Board-only comparison of the legacy scalar optimizer and per-phase pass.
+"""Board-only ABBA comparisons with an optional per-peer interference cap.
 
 The caller supplies the read-only 67e67b2 experiment root. No old trial is
 used as a new measurement. This driver never makes a scheduling decision.
@@ -44,16 +44,17 @@ def summarize(dst):
     runs=[]
     totals=[]
     events=[]
+    first,second=("joint","bounded") if (dst/"guard-limit-ns").exists() else ("scalar","joint")
     for path in sorted(dst.glob("*/joint.csv")):
         data=csv_rows(path)
         runs.extend(data)
         events.extend(dict(pair=path.parent.name,**r) for r in csv_rows(path.with_name("events.csv")))
         if [(r["round"],r["arm"]) for r in data]!=[
-                ("1","scalar"),("1","joint"),("2","joint"),("2","scalar")]:
+                ("1",first),("1",second),("2",second),("2",first)]:
             raise ValueError("expected a complete ABBA comparison")
         if any(len({r[k] for r in data})!=1 for k in ("data_sha256","seconds")):
             raise ValueError("inconsistent outputs or exposure lengths")
-        for arm in ("scalar","joint"):
+        for arm in (first,second):
             part=[r for r in data if r["arm"]==arm]
             s=dict(pair=path.parent.name,arm=arm,seconds_each=data[0]["seconds"],runs=len(part))
             for key in ("read_max_ns","write_max_ns","high_wake_ns","high_response_ns",
@@ -88,8 +89,9 @@ def observed(pair, trials, prior):
     return res
 
 
-def prepare(source, dst):
+def prepare(source, dst, guard_limit=None):
     decisions=[]
+    arms=("scalar","joint") if guard_limit is None else ("joint","bounded")
     trials=csv_rows(source/"trials.csv")
     for path in sorted((source/"calibration").glob("*.json")):
         pair=path.stem
@@ -99,10 +101,12 @@ def prepare(source, dst):
         old=obj(source/pair/"build"/name/"full/versioned_contract.json")
         model=obj(source/pair/"full.json")
         evidence=observed(pair,trials,old["rt_analysis"])
-        for arm in ("scalar","joint"):
+        for arm in arms:
             spec=dict(step_ns=2000,max_probes=4)
-            if arm=="joint":
+            if arm!="scalar":
                 spec.update(per_phase=True,responses=evidence)
+            if arm=="bounded":
+                spec["guard_interference_ns"]={"monitor40":guard_limit,"probe95":model["guard_irq_ns"]}
             build=study/"build"/name/arm
             try:
                 c=emit_versioned(plan,build,"irq-budget",Budget(20000),old["pool_limit_bytes"],
@@ -110,14 +114,14 @@ def prepare(source, dst):
                                  guard_budget_ns=80000,rt_model=dict(model,phase_search=spec),
                                  max_cycles=300000)
             except InfeasiblePlan as error:
-                if (arm!="joint" or pair!="cpu-single" or
+                if (arm=="scalar" or pair!="cpu-single" or
                         "411135 ns exceeds deadline 390000 ns at priority 40" not in str(error)):
                     raise
                 print(pair,arm,"rejected",error,flush=True)
                 decisions.append(dict.fromkeys(decisions[0],"") | dict(pair=pair,arm=arm,status="rejected"))
                 continue
             choice=c["guard_choice"]
-            if pair=="cpu-waters_chain" and arm=="joint":
+            if pair=="cpu-waters_chain" and arm=="joint" and guard_limit is None:
                 for file in ("run.c","exchange.h","kf_rosace.c","jobs.c.inc"):
                     if (build/file).read_bytes()!=(build.parent/"scalar"/file).read_bytes():
                         raise ValueError("equal WATERS schedules should generate identical code")
@@ -131,10 +135,19 @@ def prepare(source, dst):
                 predicted_read_ns=a["robust_read_ns"],predicted_write_ns=a["robust_write_ns"],
                 low_response_ns=compute["response_ns"],worker_slack_ns=a["worker_slack_ns"],
                 complete=c["layout_search"]["search_complete"]))
+            if guard_limit is not None:
+                high=next(p for p in a["peers"] if p["priority"]==95)
+                decisions[-1].update(monitor_guard_ns=compute.get("guard_demand_ns",""),
+                    monitor_limit_ns=compute.get("guard_limit_ns",""),
+                    probe_guard_ns=high.get("guard_demand_ns",""),
+                    probe_limit_ns=high.get("guard_limit_ns",""),
+                    guard_rejections=a["rejected_evaluations"].get("guard_interference",""))
             print(pair,arm,decisions[-1],flush=True)
     write(dst/"choices.csv",decisions)
-    if len(decisions)!=12 or [r["pair"] for r in decisions if r["status"]=="rejected"]!=["cpu-single"]:
+    if len(decisions)!=12 or [r["arm"] for r in decisions if r["status"]=="rejected"]!=[x for x in arms if x!="scalar"]:
         raise ValueError("expected exactly the known 411135 ns violation to fail closed")
+    if guard_limit is not None:
+        (dst/"guard-limit-ns").write_text(str(guard_limit)+"\n")
 
 
 def observers(path, first, last, period, deadline, bound):
@@ -215,6 +228,7 @@ if __name__=="__main__":
     arg.add_argument("source",type=Path)
     arg.add_argument("dst",type=Path)
     arg.add_argument("--seconds",type=int)
+    arg.add_argument("--guard-limit-ns",type=int)
     arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
     if args.summary:
@@ -222,4 +236,4 @@ if __name__=="__main__":
     elif args.seconds:
         report(args.dst,args.seconds)
     else:
-        prepare(args.source,args.dst)
+        prepare(args.source,args.dst,args.guard_limit_ns)

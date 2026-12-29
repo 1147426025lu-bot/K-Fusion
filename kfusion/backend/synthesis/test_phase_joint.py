@@ -6,6 +6,7 @@ import random
 import unittest
 
 from .test_let_phase import case, policy, peer, trial, example, SPEC, optimize, digest
+from .test_let_rt import solve
 from .versioned_let import Budget, InfeasiblePlan
 from .versioned_irq import emit_versioned, runner_source
 
@@ -19,6 +20,48 @@ def graph(period=3):
 
 
 class PhaseJoint(unittest.TestCase):
+    def test_guard_interference_by_priority(self):
+        legacy=solve(phase_search=JOINT)
+        for key,cap,lead,cost in (("peer30",41000,40000,41000),("peer30",40999,20000,21000),
+                                ("peer30",0,0,0),("peer90",1000,40000,1000),("peer90",999,0,0)):
+            cfg=dict(JOINT,guard_interference_ns={key:cap})
+            c=solve(phase_search=cfg)
+            self.assertEqual(c["guard_choice"]["lead_ns"],lead)
+            a=c["rt_analysis"]
+            for item,old in zip(a["peers"],legacy["rt_analysis"]["peers"]):
+                if lead==40000:
+                    self.assertEqual(item["response_ns"],old["response_ns"])
+                if item["name"]==key:
+                    self.assertEqual(item["guard_demand_ns"],cost)
+                    self.assertEqual(item["guard_limit_ns"],cap)
+                else:
+                    self.assertNotIn("guard_demand_ns",item)
+            if lead<40000:
+                self.assertGreater(a["rejected_evaluations"]["guard_interference"],0)
+
+    def test_guard_offsets_and_carry(self):
+        cfg=dict(JOINT,guard_interference_ns={"peer30":0})
+        for offset,period,jitter,lead in ((200000,1000000,0,40000),(200000,999999,0,0),
+                                         (960000,1000000,0,20000),(990000,1000000,0,0),
+                                         (990000,1000000,100000,0),(11000,1000000,0,40000),
+                                         (10999,1000000,0,0)):
+            t=dict(peer(30,period=period,jitter=jitter),offset_ns=offset)
+            self.assertEqual(solve(peers=[t],phase_search=cfg)["guard_choice"]["lead_ns"],lead)
+
+    def test_guard_spanning_multiple_frames(self):
+        for cap,lead,cost in ((164000,40000,164000),(163999,20000,84000)):
+            cfg=dict(JOINT,guard_interference_ns={"peer30":cap})
+            c=solve(peers=[peer(30,3900000,3100000,4000000)],phase_search=cfg)
+            self.assertEqual(c["guard_choice"]["lead_ns"],lead)
+            self.assertEqual(c["rt_analysis"]["peers"][0]["guard_demand_ns"],cost)
+
+    def test_invalid_guard_limits(self):
+        for bad in (None,{},{"unknown":0},{"peer90":-1},{"peer30":True},{"peer30":500001}):
+            with self.assertRaises(ValueError):
+                solve(phase_search=dict(JOINT,guard_interference_ns=bad))
+        with self.assertRaises(ValueError):
+            solve(phase_search=dict(SPEC,guard_interference_ns={"peer30":0}))
+
     def test_constant_schedule_uses_the_original_worker(self):
         data=[trial(0,[9000],0),trial(40000,[4500],0)]
         g=case(example(),data,policy(phase_search=JOINT))["entry_guard"]
