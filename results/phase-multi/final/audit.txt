@@ -1,0 +1,14 @@
+ARCHIVE_REPLAY_OK
+j9 checksum ok
+j12 checksum ok
+j13 checksum ok
+j9 cpu-shared4 [('read_max_ns', 15.626), ('write_max_ns', 27.316), ('irq_ns', 45.187), ('mean_runner_pct', -24.635), ('high_wake_ns', 2.389), ('monitor_wake_ns', -0.175), ('high_response_ns', 2.376), ('monitor_response_ns', -0.323)]
+j9 ipc-shared4 [('read_max_ns', 24.677), ('write_max_ns', 24.775), ('irq_ns', 58.373), ('mean_runner_pct', -32.632), ('high_wake_ns', 29.761), ('monitor_wake_ns', 1.566), ('high_response_ns', 29.335), ('monitor_response_ns', -7.52)]
+j12 cpu-shared4 [('read_max_ns', -0.958), ('write_max_ns', 25.524), ('irq_ns', 8.867), ('mean_runner_pct', -9.338), ('high_wake_ns', -1.688), ('monitor_wake_ns', -9.459), ('high_response_ns', -1.512), ('monitor_response_ns', -9.468)]
+j12 ipc-shared4 [('read_max_ns', 2.05), ('write_max_ns', -3.837), ('irq_ns', -10.813), ('mean_runner_pct', 0.254), ('high_wake_ns', 41.905), ('monitor_wake_ns', 24.333), ('high_response_ns', 40.901), ('monitor_response_ns', 24.09)]
+j13 cpu-shared4 [('read_max_ns', 4.513), ('write_max_ns', -20.562), ('irq_ns', 10.907), ('mean_runner_pct', -7.671), ('high_wake_ns', -8.151), ('monitor_wake_ns', -10.745), ('high_response_ns', -7.782), ('monitor_response_ns', -10.513)]
+30 distinct traces and identical output cfcfcbb7c059b09e00b1ec8643f13813bb4ed903d0359caf2b42d013f297842b
+cpu-shared4-train 24 training traces replayed
+ipc-shared4-train 24 training traces replayed
+governor ondemand
+ALL_CHECKS_OK
