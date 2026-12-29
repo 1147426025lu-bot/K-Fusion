@@ -163,13 +163,15 @@ def rt_words(model, graph, batch):
     phase=model.get("phase_search")
     if "phase_search" in model:
         if (model.get("ablate_rta") or not isinstance(phase,dict) or
-                set(phase)-{"per_phase","responses","guard_interference_ns"}!={"step_ns","max_probes"}):
+                set(phase)-{"per_phase","responses","guard_interference_ns","multi_objective"}!={"step_ns","max_probes"}):
             raise ValueError("phase_search requires RTA, step_ns and max_probes")
         joint = phase.get("per_phase",False)
         if type(joint) is not bool or ("responses" in phase and not joint):
             raise ValueError("responses require per_phase mode")
         if "guard_interference_ns" in phase and not joint:
             raise ValueError("guard interference limits require per_phase mode")
+        if "multi_objective" in phase and "guard_interference_ns" not in phase:
+            raise ValueError("multi_objective requires named guard limits")
         words[0]=4 if joint else 3
     pri,names = {50},set()
     for t in peers:
@@ -211,6 +213,13 @@ def rt_words(model, graph, batch):
                 words[0]=5
                 words.extend(checked_int(caps[t["name"]],0,t["deadline_ns"],"guard limit")
                              if t["name"] in caps else -1 for t in peers)
+                if "multi_objective" in phase:
+                    spec=phase["multi_objective"]
+                    keys=("robust_slack_ns","phase_slack_ns")
+                    if not isinstance(spec,dict) or set(spec)!=set(keys):
+                        raise ValueError("multi_objective requires two explicit peak tolerances")
+                    words[0]=6
+                    words.extend(checked_int(spec[k],0,batch,k) for k in keys)
     return words
 
 
@@ -413,6 +422,25 @@ class LETJointPass:
                         raise ValueError("missing or mismatched guard limit")
                     checked_int(peer.get("guard_demand_ns"),0,limit,"guard demand")
                 peer["name"]=src["name"]
+            multi=self.rt_model.get("phase_search",{}).get("multi_objective")
+            if multi:
+                cert=analysis["multi_objective"]
+                ref,sel=cert["reference"],cert["selected"]
+                for metric,actual in (("phase",max(choice["predicted_read_ns"],choice["predicted_write_ns"])),
+                                      ("robust",max(analysis["robust_read_ns"],analysis["robust_write_ns"]))):
+                    limit=ref[metric+"_peak_ns"]+multi[metric+"_slack_ns"]
+                    if sel[metric+"_peak_ns"]!=actual or actual>limit or cert[metric+"_limit_ns"]!=limit:
+                        raise ValueError("multi-objective peak certificate mismatch")
+                reserved=sum(v+self.rt_model["guard_irq_ns"] for v in choice["phase_lead_ns"] if v)
+                if reserved!=sel["reserved_per_cycle_ns"]:
+                    raise ValueError("invalid cyclic reservation")
+                for cost,key in (("guard_demand_ns","max_guard_deadline_ppm"),("response_ns","max_response_deadline_ppm")):
+                    if max((t.get(cost,0)*1000000+t["deadline_ns"]-1)//t["deadline_ns"]
+                           for t in analysis["peers"])!=sel[key]:
+                        raise ValueError("invalid peer interference certificate")
+                rank=("max_guard_deadline_ppm","reserved_per_cycle_ns","max_response_deadline_ppm")
+                if tuple(sel[k] for k in rank)>tuple(ref[k] for k in rank):
+                    raise ValueError("dominated resource allocation")
             c["rt_analysis"]=dict(analysis,model=self.rt_model,model_sha256=digest(self.rt_model))
         if observations:
             c["feedback"] = self.feedback

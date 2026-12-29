@@ -20,6 +20,53 @@ def graph(period=3):
 
 
 class PhaseJoint(unittest.TestCase):
+    def test_two_peak_constraints_remove_only_redundant_waits(self):
+        p=graph(3)
+        for i,name in enumerate(("B","C"),1):
+            p["tasks"].append(dict(p["tasks"][0],name=name,phase_us=i*1000))
+            p["channels"].append(dict(name=name.lower(),producer=name,readers=[name],bytes=8))
+        rows=[trial(0,[9000,8700,4000],0),trial(40000,[5000,5100,5200],0)]
+        for robust,phase,expected in ((0,0,[40000]*3),(3800,0,[40000,40000,0]),
+                                      (3800,3500,[40000,0,0]),(3800,3800,[0]*3)):
+            cfg=dict(JOINT,guard_interference_ns={"peer30":41000},
+                     multi_objective=dict(robust_slack_ns=robust,phase_slack_ns=phase))
+            c=case(p,rows,policy(phase_search=cfg,task_wcet_ns=dict(A=10000,B=10000,C=10000)))
+            self.assertEqual(c["guard_choice"]["phase_lead_ns"],expected)
+            m=c["rt_analysis"]["multi_objective"]
+            self.assertEqual(m["reference"]["reserved_per_cycle_ns"],123000)
+            self.assertEqual(m["selected"]["reserved_per_cycle_ns"],expected.count(40000)*41000)
+
+    def test_multi_objective_exhaustive(self):
+        p=graph(2)
+        p["tasks"].append(dict(p["tasks"][0],name="B",phase_us=1000))
+        p["channels"].append(dict(name="b",producer="B",readers=["B"],bytes=8))
+        rng=random.Random(761)
+        for _ in range(12):
+            starts={0:[9000,9000],20000:[rng.randrange(4000,8900) for i in range(2)],
+                    40000:[rng.randrange(3500,8000) for i in range(2)]}
+            rows=[trial(x,v,0) for x,v in starts.items()]
+            cap=rng.choice([21000,31000,50000])
+            tol=rng.choice([0,1000,2500])
+            cfg=dict(JOINT,guard_interference_ns={"peer30":41000},
+                     multi_objective=dict(robust_slack_ns=tol,phase_slack_ns=tol))
+            model=policy(phase_search=cfg,task_wcet_ns=dict(A=10000,B=10000),gamma_milli=0,extra_cpu_ppm=cap)
+            c=case(p,rows,model)
+            def costs(v):
+                demand=[x+1000 if x else 0 for x in v]
+                return max(demand),sum(demand),max(starts[x][i] for i,x in enumerate(v))
+            options=[costs(v) for v in product(starts,repeat=2) if costs(v)[1]<=2*cap]
+            limit=min(o[2] for o in options)+tol
+            expected=min(o for o in options if o[2]<=limit)
+            self.assertEqual(costs(c["guard_choice"]["phase_lead_ns"]),expected)
+
+    def test_multi_objective_options(self):
+        for m in ({},None,dict(robust_slack_ns=0),dict(robust_slack_ns=True,phase_slack_ns=0),
+                  dict(robust_slack_ns=0,phase_slack_ns=-1)):
+            with self.assertRaises(ValueError):
+                solve(phase_search=dict(JOINT,guard_interference_ns={"peer30":0},multi_objective=m))
+        with self.assertRaises(ValueError):
+            solve(phase_search=dict(JOINT,multi_objective=dict(robust_slack_ns=0,phase_slack_ns=0)))
+
     def test_guard_interference_by_priority(self):
         legacy=solve(phase_search=JOINT)
         for key,cap,lead,cost in (("peer30",41000,40000,41000),("peer30",40999,20000,21000),

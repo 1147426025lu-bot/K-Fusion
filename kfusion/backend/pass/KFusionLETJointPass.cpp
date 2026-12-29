@@ -56,6 +56,7 @@ struct Peer {
 struct RTModel {
   bool enabled=false;
   bool ablateRTA=false, joint=false, guardLimits=false;
+  Time robustSlack=-1, phaseSlack=0;
   Time workerFloor=0;
   Time step=0,probes=0;
   Time gamma=0,entryDelta=0,refDelta=0,copyDelta=0,irqJitter=0,guardIRQ=0;
@@ -178,7 +179,7 @@ struct Decoder {
           if (pos<data.getNumElements()) p.maxUncoveredPPM=take(0,1000000);
           if (pos<data.getNumElements()) {
             auto &r=p.rt;
-            Time mode=take(1,5); r.ablateRTA=mode==2; r.enabled=true;
+            Time mode=take(1,6); r.ablateRTA=mode==2; r.enabled=true;
             r.gamma=take(0,3000); r.entryDelta=take(0,p.batch);
             r.refDelta=take(0,p.batch); r.copyDelta=take(0,p.batch);
             r.irqJitter=take(0,p.batch-1); r.guardIRQ=take(1,p.batch-1);
@@ -213,12 +214,16 @@ struct Decoder {
                 };
                 correct(r.workerFloor,r.blocking);
                 for(auto &t:r.peers) correct(t.floor,t.blocking);
-                if(mode==5) {
+                if(mode>=5) {
                   for(auto &t:r.peers) {
                     t.guardCap=take(-1,t.deadline);
                     r.guardLimits|=t.guardCap>=0;
                   }
                   if(!r.guardLimits) return false;
+                  if(mode==6) {
+                    r.robustSlack=take(0,p.batch);
+                    r.phaseSlack=take(0,p.batch);
+                  }
                 }
               }
             }
@@ -712,6 +717,13 @@ struct Solver {
   Time workUnits=0;
   bool complete=true, found=false;
   Rank best;
+  // Second epsilon-constraint pass. Both bounds are anchored at the
+  // best feasible robust placement across ALL exchange layouts.
+  bool constrained=false;
+  Time robustLimit=0,phaseLimit=0;
+  using Resources=std::tuple<Time,Time,Time>;
+  Resources selected{};
+  Time selectedNominal=0;
   json::Object result;
   std::string why;
   Mask readAt,writeAt;
@@ -745,7 +757,19 @@ struct Solver {
     int criticalPhase=-1;
     Time total=0;
     std::vector<Time> leads;
+    Resources resources{};
   };
+  Resources resources(const Placement &a) const {
+    Time demand=0,charge=0,response=0;
+    for(Time g:a.leads) if(g) charge+=g+p.rt.guardIRQ;
+    for(unsigned j=0;j<p.rt.peers.size();++j) {
+      const auto &t=p.rt.peers[j];
+      auto fraction=[&](Time x){return (x*1000000+t.deadline-1)/t.deadline;};
+      if(t.guardCap>=0) demand=std::max(demand,fraction(a.rt.guardDemand[j]));
+      response=std::max(response,fraction(a.rt.peers[j]));
+    }
+    return {demand,charge,response};
+  }
   bool phaseModel() const { return !p.guards.empty() && !p.guards.front().start.empty(); }
   const GuardSample &control() const {
     return *std::find_if(p.guards.begin(),p.guards.end(),[](const auto &s){return !s.lead;});
@@ -912,7 +936,8 @@ struct Solver {
         for(int i=0;i<p.cycle;++i) {
           size_t j=0;
           while(j<samples.size() &&
-                (samples[j]->callback>envelope || costs[j][i].peak()>limit)) ++j;
+                (samples[j]->callback>envelope || costs[j][i].peak()>limit ||
+                 (constrained && std::max(costs[j][i].r,costs[j][i].w)>phaseLimit))) ++j;
           if(j==samples.size()) return false;
           const auto &g=*samples[j];
           const auto &c=costs[j][i];
@@ -927,10 +952,17 @@ struct Solver {
         }
         bound.lead=a.lead;
         if(!admit(bound,marks,a.rt,true,&a.leads)) return false;
-        if(std::tie(a.peak,a.total,a.lead)<std::tie(bestPlan.peak,bestPlan.total,bestPlan.lead))
+        if(p.rt.robustSlack>=0) a.resources=resources(a);
+        const auto before=std::tie(a.peak,a.total,a.lead)<std::tie(bestPlan.peak,bestPlan.total,bestPlan.lead);
+        if(bestPlan.peak==INT64_MAX ||
+           (constrained && a.resources!=bestPlan.resources ? a.resources<bestPlan.resources : before))
           bestPlan=std::move(a);
         return true;
       };
+      // At fixed upper bounds the shortest admissible lead per phase is
+      // componentwise minimal. A longer one cannot reduce the direct
+      // interference, reservation or response bound for this envelope.
+      if(constrained) {feasibleAt(robustLimit);continue;}
       size_t l=0,h=levels.size();
       while(l<h) {
         auto mid=l+(h-l)/2;
@@ -1104,7 +1136,8 @@ struct Solver {
         return;
       }
       int maxCopies=copied+int(variables.size()-depth);
-      if (accepted && found && Rank{placement.peak,objective,0,0,w+r,0,-maxCopies,minimum,n,s.captures}>=best) return;
+      if (constrained && depth<variables.size() && placement.peak>std::min(robustLimit,phaseLimit)) return;
+      if (!constrained && accepted && found && Rank{placement.peak,objective,0,0,w+r,0,-maxCopies,minimum,n,s.captures}>=best) return;
       if (depth==variables.size()) {
         auto a=allocate(p,channels,s,refs);
         complete &= a.exact;
@@ -1121,8 +1154,10 @@ struct Solver {
             residual=std::max(residual,marks[k].r-p.entry[k].second);
         Rank score{placement.peak,objective,p.rt.joint?placement.total:placement.lead,std::max(sw,sr),w+r,residual,
                    -copied,minimum+a.extra,n,s.captures};
-        if (found && score>=best) return;
+        if (found && (constrained && placement.resources!=selected ? placement.resources>selected : score>=best)) return;
         found=true; best=score;
+        selected=placement.resources;
+        selectedNominal=std::max(placement.read,placement.write);
         if(p.rt.step) bestMarks=marks;
         json::Array choices;
         IDs forced;
@@ -1218,6 +1253,30 @@ struct Solver {
   }
 
   json::Object run() {
+    if(p.rt.robustSlack<0) return runSingle();
+    Solver anchor(p);
+    auto original=anchor.runSingle();
+    if(!anchor.found) return original;
+    if(!anchor.complete) return json::Object{{"error","incomplete minimax reference search"}};
+    constrained=true;
+    robustLimit=std::get<0>(anchor.best)+p.rt.robustSlack;
+    phaseLimit=anchor.selectedNominal+p.rt.phaseSlack;
+    auto answer=runSingle();
+    if(!found) return answer;
+    if(!complete) return json::Object{{"error","incomplete resource search"}};
+    auto &a=*answer.getObject("rt_analysis");
+    auto certificate=[](const Solver &s) {
+      return json::Object{{"robust_peak_ns",std::get<0>(s.best)},{"phase_peak_ns",s.selectedNominal},
+        {"max_guard_deadline_ppm",std::get<0>(s.selected)},{"reserved_per_cycle_ns",std::get<1>(s.selected)},
+        {"max_response_deadline_ppm",std::get<2>(s.selected)},{"work_units",s.workUnits}};
+    };
+    a["multi_objective"]=json::Object{{"method","epsilon_constraint"},
+      {"robust_limit_ns",robustLimit},{"phase_limit_ns",phaseLimit},
+      {"reference",certificate(anchor)},{"selected",certificate(*this)}};
+    return answer;
+  }
+
+  json::Object runSingle() {
     if(p.rt.joint) {
       // A positive residual cannot invalidate this lower bound. Report the
       // actual conflict instead of losing it in layout search diagnostics.
