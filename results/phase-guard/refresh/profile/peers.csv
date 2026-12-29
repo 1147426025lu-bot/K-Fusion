@@ -1,0 +1,13 @@
+arm,round,observer,wake_ns,response_ns,misses
+baseline,1,monitor,79298,81113,0
+baseline,1,high,61662,63625,0
+interior,1,monitor,130176,131954,0
+interior,1,high,59732,61639,0
+edge,1,monitor,105005,106801,0
+edge,1,high,66875,68801,0
+edge,2,monitor,113470,115248,0
+edge,2,high,56900,58798,0
+interior,2,monitor,112735,114531,0
+interior,2,high,69970,71840,0
+baseline,2,monitor,100034,101886,0
+baseline,2,high,68814,70740,0

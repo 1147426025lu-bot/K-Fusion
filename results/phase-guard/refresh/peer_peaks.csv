@@ -1,0 +1,9 @@
+pair,arm,round,observer,samples,response_ns,release_to_wake_ns,wake_to_end_ns,nearest_batch,phase,lead_ns,release_minus_boundary_ns,wake_minus_boundary_ns,end_minus_boundary_ns,planned_wait_overlap_ns,callback_overlap_ns,let_boundary_to_finish_overlap_ns,nearest_entry_ns,nearest_finish_ns
+cpu-shared4,bounded,1,monitor,39973,107189,105392,1797,12393,3,0,15701,121093,122890,0,857,52504,6632,68205
+cpu-shared4,bounded,1,high,60181,73080,51710,21370,523,1,0,-52051,-341,21029,0,8667,21029,5381,64158
+cpu-shared4,refreshed,1,monitor,39974,160103,158251,1852,348,0,56000,-81911,76340,78192,56000,2981,28693,5286,28693
+cpu-shared4,refreshed,1,high,60181,71271,69438,1833,10366,4,56000,1460114,1529552,1531385,0,0,0,3371,21871
+cpu-shared4,refreshed,2,monitor,39973,133313,131332,1981,4730,2,56000,-95727,35605,37586,56000,2537,19901,4364,19901
+cpu-shared4,refreshed,2,high,60181,73479,71497,1982,6190,4,56000,-444263,-372766,-370784,0,0,0,7043,37098
+cpu-shared4,bounded,2,monitor,39973,90408,88482,1926,9535,1,0,-12746,75736,77662,0,7092,56588,15089,56588
+cpu-shared4,bounded,2,high,60181,62200,60311,1889,164,2,0,-646352,-586041,-584152,0,0,0,5710,56079

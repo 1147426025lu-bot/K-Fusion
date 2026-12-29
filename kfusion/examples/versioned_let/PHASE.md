@@ -55,6 +55,23 @@ KF_GUARD_LIMIT_NS=61000 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" 
 KF_SECONDS=60 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" live cpu-shared4 ipc-shared4
 ```
 
+### 在保持干扰预算不变的情况下重新校准
+
+如果原来的提前量样本过少，可以在树莓派上独立测量原有网格上限、Pass 建议的最大内部采样点和零提前量。每种设置固定测两次，每次 24 秒，第二轮顺序反转。只在看到结果之前确定的样本数上应用相同的单侧 Wilson 筛选，不根据结果反复延长时间。当前入口支持 `cpu-shared4` 和 `ipc-shared4`，要求先前的搜索给出正的上限和至少一个内部采样点。实验目录必须相互独立。
+
+```sh
+bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$REFRESH_OUTPUT" refresh "$NEW_OUTPUT" cpu-shared4
+```
+
+这条命令只采集固定提前量的训练数据，再由同一 LLVM Pass 分别用旧校准和本次校准生成 `bounded` 与 `refreshed` 两个程序。校准和编译时的可用候选集合可能不同。如果两组生成的宿主、计算任务或交换代码确有变化，单独执行以下测量。相同代码无需重复验证其相对性能。
+
+```sh
+KF_SECONDS=60 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$REFRESH_OUTPUT" live cpu-shared4
+python3 scripts/entry_study/phase_peaks.py "$REFRESH_OUTPUT" "$REFRESH_OUTPUT"
+```
+
+最后一条命令也可用于前面的 `$NEW_OUTPUT` 目录。`exchange_peaks.csv` 按实际有逻辑读写的任务定位峰值，分解同一批次内的入口、交换前准备、发布和采样时间，要求所有到期结果均已发布。`peer_peaks.csv` 在观察线程响应最长的那一次，分别列出释放至唤醒和唤醒至结束的时间。提前等待的重叠量使用计划区间，不能据此推断实际执行了等长的忙等。回调区间可能包含在 LET 的处理区间内，两列不能相加。
+
 ## 使用统一的提前量
 
 在原有版本分析、缓冲分配、分支定界、预算不确定性模型以及校准筛查之上，给 RT 模型增加选项。默认不带该选项，继续使用原有求解器。使用时向原模型添加以下字段。

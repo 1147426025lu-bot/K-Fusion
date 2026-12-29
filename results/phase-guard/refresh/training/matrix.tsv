@@ -1,0 +1,7 @@
+case	round	arm
+shared4	1	baseline
+shared4	1	interior
+shared4	1	edge
+shared4	2	edge
+shared4	2	interior
+shared4	2	baseline
