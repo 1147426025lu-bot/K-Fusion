@@ -216,10 +216,12 @@ def rt_words(model, graph, batch):
                 if "multi_objective" in phase:
                     spec=phase["multi_objective"]
                     keys=("robust_slack_ns","phase_slack_ns")
-                    if not isinstance(spec,dict) or set(spec)!=set(keys):
+                    if not isinstance(spec,dict) or set(spec)-{"local_slack_ns"}!=set(keys):
                         raise ValueError("multi_objective requires two explicit peak tolerances")
                     words[0]=6
                     words.extend(checked_int(spec[k],0,batch,k) for k in keys)
+                    if "local_slack_ns" in spec:
+                        words.append(checked_int(spec["local_slack_ns"],0,batch,"local_slack_ns"))
     return words
 
 
@@ -441,6 +443,14 @@ class LETJointPass:
                 rank=("max_guard_deadline_ppm","reserved_per_cycle_ns","max_response_deadline_ppm")
                 if tuple(sel[k] for k in rank)>tuple(ref[k] for k in rank):
                     raise ValueError("dominated resource allocation")
+                if "local_slack_ns" in multi:
+                    rows=cert["phase_costs"]
+                    if [t["phase"] for t in rows]!=list(range(graph.cycle)):
+                        raise ValueError("missing phase cost")
+                    loss=max(0,max(t[key]-t["reference_"+key] for t in rows for key in ("read_ns","write_ns")))
+                    if (loss!=cert["max_local_loss_ns"] or loss>multi["local_slack_ns"] or
+                            cert["local_slack_ns"]!=multi["local_slack_ns"]):
+                        raise ValueError("per-phase degradation exceeds policy")
             c["rt_analysis"]=dict(analysis,model=self.rt_model,model_sha256=digest(self.rt_model))
         if observations:
             c["feedback"] = self.feedback

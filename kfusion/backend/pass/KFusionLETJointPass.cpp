@@ -56,7 +56,7 @@ struct Peer {
 struct RTModel {
   bool enabled=false;
   bool ablateRTA=false, joint=false, guardLimits=false;
-  Time robustSlack=-1, phaseSlack=0;
+  Time robustSlack=-1, phaseSlack=0, localSlack=-1;
   Time workerFloor=0;
   Time step=0,probes=0;
   Time gamma=0,entryDelta=0,refDelta=0,copyDelta=0,irqJitter=0,guardIRQ=0;
@@ -223,6 +223,7 @@ struct Decoder {
                   if(mode==6) {
                     r.robustSlack=take(0,p.batch);
                     r.phaseSlack=take(0,p.batch);
+                    if(pos<data.getNumElements()) r.localSlack=take(0,p.batch);
                   }
                 }
               }
@@ -724,6 +725,8 @@ struct Solver {
   using Resources=std::tuple<Time,Time,Time>;
   Resources selected{};
   Time selectedNominal=0;
+  using MarkersByPhase=std::vector<std::pair<Time,Time>>;
+  MarkersByPhase referenceCosts,chosenCosts;
   json::Object result;
   std::string why;
   Mask readAt,writeAt;
@@ -758,6 +761,7 @@ struct Solver {
     Time total=0;
     std::vector<Time> leads;
     Resources resources{};
+    MarkersByPhase costs;
   };
   Resources resources(const Placement &a) const {
     Time demand=0,charge=0,response=0;
@@ -935,13 +939,23 @@ struct Solver {
         bound.callback=envelope;
         for(int i=0;i<p.cycle;++i) {
           size_t j=0;
-          while(j<samples.size() &&
-                (samples[j]->callback>envelope || costs[j][i].peak()>limit ||
-                 (constrained && std::max(costs[j][i].r,costs[j][i].w)>phaseLimit))) ++j;
+          for(;j<samples.size();++j) {
+            const auto &c=costs[j][i];
+            if(samples[j]->callback>envelope || c.peak()>limit) continue;
+            if(constrained && std::max(c.r,c.w)>phaseLimit) continue;
+            // A global peak can hide an expensive regression on another
+            // boundary. Compare each direction with the same phase of
+            // the reference, even if the storage layout has changed.
+            if(constrained && p.rt.localSlack>=0 &&
+               (c.r>referenceCosts[i].first+p.rt.localSlack ||
+                c.w>referenceCosts[i].second+p.rt.localSlack)) continue;
+            break;
+          }
           if(j==samples.size()) return false;
           const auto &g=*samples[j];
           const auto &c=costs[j][i];
           a.leads.push_back(g.lead);
+          if(p.rt.localSlack>=0) a.costs.emplace_back(c.r,c.w);
           a.total+=g.lead;
           a.lead=std::max(g.lead,a.lead);
           a.measured=std::max(a.measured,std::max(g.write,g.read));
@@ -1158,6 +1172,7 @@ struct Solver {
         found=true; best=score;
         selected=placement.resources;
         selectedNominal=std::max(placement.read,placement.write);
+        if(p.rt.localSlack>=0) chosenCosts=placement.costs;
         if(p.rt.step) bestMarks=marks;
         json::Array choices;
         IDs forced;
@@ -1259,6 +1274,7 @@ struct Solver {
     if(!anchor.found) return original;
     if(!anchor.complete) return json::Object{{"error","incomplete minimax reference search"}};
     constrained=true;
+    referenceCosts=std::move(anchor.chosenCosts);
     robustLimit=std::get<0>(anchor.best)+p.rt.robustSlack;
     phaseLimit=anchor.selectedNominal+p.rt.phaseSlack;
     auto answer=runSingle();
@@ -1273,6 +1289,21 @@ struct Solver {
     a["multi_objective"]=json::Object{{"method","epsilon_constraint"},
       {"robust_limit_ns",robustLimit},{"phase_limit_ns",phaseLimit},
       {"reference",certificate(anchor)},{"selected",certificate(*this)}};
+    if(p.rt.localSlack>=0) {
+      json::Array phases;
+      Time loss=0;
+      for(int i=0;i<p.cycle;++i) {
+        auto [r0,w0]=referenceCosts[i];
+        auto [r1,w1]=chosenCosts[i];
+        loss=std::max({loss,r1-r0,w1-w0});
+        phases.push_back(json::Object{{"phase",i},{"reference_read_ns",r0},{"reference_write_ns",w0},
+                                      {"read_ns",r1},{"write_ns",w1}});
+      }
+      auto &m=*a.getObject("multi_objective");
+      m["local_slack_ns"]=p.rt.localSlack;
+      m["max_local_loss_ns"]=loss;
+      m["phase_costs"]=std::move(phases);
+    }
     return answer;
   }
 

@@ -67,6 +67,20 @@ class PhaseJoint(unittest.TestCase):
         with self.assertRaises(ValueError):
             solve(phase_search=dict(JOINT,multi_objective=dict(robust_slack_ns=0,phase_slack_ns=0)))
 
+    def test_local_loss_on_noncritical_phase(self):
+        p=graph(2)
+        p["tasks"].append(dict(p["tasks"][0],name="B",phase_us=1000))
+        p["channels"].append(dict(name="b",producer="B",readers=["B"],bytes=8))
+        # Phase 1 fits the global 7000 ns nominal peak even if its
+        # exchange starts 3000 ns later than the same reference job.
+        rows=[trial(0,[9000,6500],0),trial(40000,[7000,3500],0)]
+        for allowance,lead,loss in ((3000,0,3000),(2999,40000,0),(0,40000,0)):
+            spec=dict(robust_slack_ns=2500,phase_slack_ns=0,local_slack_ns=allowance)
+            cfg=dict(JOINT,guard_interference_ns={"peer30":41000},multi_objective=spec)
+            c=case(p,rows,policy(phase_search=cfg,task_wcet_ns=dict(A=10000,B=10000)))
+            self.assertEqual(c["guard_choice"]["phase_lead_ns"],[40000,lead])
+            self.assertEqual(c["rt_analysis"]["multi_objective"]["max_local_loss_ns"],loss)
+
     def test_guard_interference_by_priority(self):
         legacy=solve(phase_search=JOINT)
         for key,cap,lead,cost in (("peer30",41000,40000,41000),("peer30",40999,20000,21000),

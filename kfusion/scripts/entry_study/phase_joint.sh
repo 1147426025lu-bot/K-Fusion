@@ -80,6 +80,7 @@ if [[ $mode == check ]];then
   args=()
   if [[ -n ${KF_GUARD_LIMIT_NS:-} ]];then args=(--guard-limit-ns "$KF_GUARD_LIMIT_NS");fi
   if [[ -n ${KF_ROBUST_SLACK_NS:-} ]];then args+=(--multi-slack-ns "$KF_ROBUST_SLACK_NS" "${KF_PHASE_SLACK_NS:-0}");fi
+  if [[ -n ${KF_LOCAL_SLACK_NS:-} ]];then : "${KF_ROBUST_SLACK_NS:?}";args+=("$KF_LOCAL_SLACK_NS");fi
   python3 scripts/entry_study/phase_joint.py "$base" "$dest" "${args[@]}"
   sha256sum "$KF_LET_PLUGIN" >"$dest/compiler.sha256"
   echo CHECK_OK

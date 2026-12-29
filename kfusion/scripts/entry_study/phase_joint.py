@@ -311,7 +311,7 @@ if __name__=="__main__":
     arg.add_argument("--seconds",type=int)
     arg.add_argument("--guard-limit-ns",type=int)
     arg.add_argument("--refresh",nargs=2,metavar=("PAIR","PROFILE"))
-    arg.add_argument("--multi-slack-ns",nargs=2,type=int,metavar=("ROBUST","PHASE"))
+    arg.add_argument("--multi-slack-ns",nargs="+",type=int,metavar="NS")
     arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
     if args.summary:
@@ -320,6 +320,8 @@ if __name__=="__main__":
         report(args.dst,args.seconds)
     else:
         refresh=(args.refresh[0],Path(args.refresh[1])) if args.refresh else None
-        multi=(dict(zip(("robust_slack_ns","phase_slack_ns"),args.multi_slack_ns))
+        if args.multi_slack_ns and len(args.multi_slack_ns) not in (2,3):
+            arg.error("--multi-slack-ns requires two or three tolerances")
+        multi=(dict(zip(("robust_slack_ns","phase_slack_ns","local_slack_ns"),args.multi_slack_ns))
                if args.multi_slack_ns else None)
         prepare(args.source,args.dst,args.guard_limit_ns,refresh,multi)
