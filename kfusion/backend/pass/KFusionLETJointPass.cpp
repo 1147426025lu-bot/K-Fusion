@@ -57,6 +57,8 @@ struct RTModel {
   bool enabled=false;
   bool ablateRTA=false, joint=false, guardLimits=false;
   Time robustSlack=-1, phaseSlack=0, localSlack=-1;
+  // Rows: phase, direction (0=write, 1=read), round, guarded, omitted.
+  std::vector<std::array<Time,5>> omissionTrials;
   Time workerFloor=0;
   Time step=0,probes=0;
   Time gamma=0,entryDelta=0,refDelta=0,copyDelta=0,irqJitter=0,guardIRQ=0;
@@ -224,6 +226,16 @@ struct Decoder {
                     r.robustSlack=take(0,p.batch);
                     r.phaseSlack=take(0,p.batch);
                     if(pos<data.getNumElements()) r.localSlack=take(0,p.batch);
+                    if(pos<data.getNumElements()) {
+                      int rows=take(1,p.cycle*2*16);
+                      std::set<std::tuple<Time,Time,Time>> seenJobs;
+                      while(rows-- && ok) {
+                        Time i=take(0,p.cycle-1),dir=take(0,1),round=take(1,16);
+                        if(!seenJobs.emplace(i,dir,round).second) return false;
+                        r.omissionTrials.push_back({i,dir,round,take(1,1000000000000LL),
+                                                    take(1,1000000000000LL)});
+                      }
+                    }
                   }
                 }
               }
@@ -727,6 +739,7 @@ struct Solver {
   Time selectedNominal=0;
   using MarkersByPhase=std::vector<std::pair<Time,Time>>;
   MarkersByPhase referenceCosts,chosenCosts;
+  Mask protect;
   json::Object result;
   std::string why;
   Mask readAt,writeAt;
@@ -942,6 +955,7 @@ struct Solver {
           for(;j<samples.size();++j) {
             const auto &c=costs[j][i];
             if(samples[j]->callback>envelope || c.peak()>limit) continue;
+            if(!protect.empty() && protect[i] && !samples[j]->lead) continue;
             if(constrained && std::max(c.r,c.w)>phaseLimit) continue;
             // A global peak can hide an expensive regression on another
             // boundary. Compare each direction with the same phase of
@@ -1275,6 +1289,25 @@ struct Solver {
     if(!anchor.complete) return json::Object{{"error","incomplete minimax reference search"}};
     constrained=true;
     referenceCosts=std::move(anchor.chosenCosts);
+    // Use independent paired measurements only to rule out a previously
+    // unsafe omission. Never relax admissibility or the two peak limits.
+    if(!p.rt.omissionTrials.empty()) {
+      protect.assign(p.cycle,false);
+      struct Evidence {Time peak=0,omitted=0; int pairs=0,worse=0;};
+      std::map<std::pair<int,int>,Evidence> groups;
+      for(auto [phase,dir,round,guarded,omitted]:p.rt.omissionTrials) {
+        if(!(dir?readAt:writeAt)[phase])
+          return json::Object{{"error","feedback on phase without a logical event"}};
+        auto &e=groups[{int(phase),int(dir)}];
+        ++e.pairs;
+        e.worse+=omitted>guarded+p.rt.localSlack;
+        e.peak=std::max(e.peak,guarded);
+        e.omitted=std::max(e.omitted,omitted);
+      }
+      for(auto &[key,e]:groups)
+        if(e.pairs>=2 && 2*e.worse>e.pairs && e.omitted>e.peak+p.rt.localSlack)
+          protect[key.first]=true;
+    }
     robustLimit=std::get<0>(anchor.best)+p.rt.robustSlack;
     phaseLimit=anchor.selectedNominal+p.rt.phaseSlack;
     auto answer=runSingle();
@@ -1303,6 +1336,11 @@ struct Solver {
       m["local_slack_ns"]=p.rt.localSlack;
       m["max_local_loss_ns"]=loss;
       m["phase_costs"]=std::move(phases);
+      if(!protect.empty()) {
+        json::Array kept;
+        for(int i=0;i<p.cycle;++i) if(protect[i]) kept.push_back(i);
+        m["protected_phases"]=std::move(kept);
+      }
     }
     return answer;
   }

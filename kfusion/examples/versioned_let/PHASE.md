@@ -82,7 +82,7 @@ python3 scripts/entry_study/phase_peaks.py "$REFRESH_OUTPUT" "$REFRESH_OUTPUT"
   "max_probes": 4,
   "per_phase": true,
   "guard_interference_ns": {"monitor40": 61000, "probe95": 5000},
-  "multi_objective": {"robust_slack_ns": 3000, "phase_slack_ns": 0}
+  "multi_objective": {"robust_slack_ns": 3000, "phase_slack_ns": 0, "local_slack_ns": 2000}
 }
 ```
 
@@ -90,7 +90,9 @@ python3 scripts/entry_study/phase_peaks.py "$REFRESH_OUTPUT" "$REFRESH_OUTPUT"
 
 **求解方法**　LLVM Pass 使用 ε 约束法。第一次搜索在所有可行布局、交换方式和校准提前量中最小化鲁棒峰值，记录该解的两个峰值。第二次在全体候选中限制这两个峰值，分别允许增加 `robust_slack_ns` 和 `phase_slack_ns`。本次试验允许鲁棒估计增加 3 µs，相当于 60 µs 观察窗口的 5%，按相位估计的峰值不允许增加。两项容差都不会改变实际 LET 时刻、线程期限、CPU 限制、中断预算或 60 µs 的统计口径。
 
-在两个峰值约束内，按以下优先顺序比较候选。
+**同一相位的限制**　初次试验中，仅限制全局峰值会允许某一相位的读或写变慢。第二版加入可选的 `local_slack_ns`。它将每个候选的读、写估计值，分别与第一轮求解得到的同一相位、同一方向的估计值比较。即使两次搜索选择了不同的数据交换方式，也逐项限制允许增加的时间。这里设为 2 µs，省略该字段可复现实验中的第一版。它作用于按相位估计的成本，未改变最坏入口迁移的整体鲁棒预算。
+
+在这些约束内，按以下优先顺序比较候选。
 
 1. 对每个设置预算的外部线程，用窗口内提前唤醒的直接干扰估计除以该线程期限，取最大比例。
 2. 累加超周期内各次提前等待和额外定时器的服务预算。每个正提前量都需要一次定时器服务，零提前量不收费。
@@ -104,7 +106,7 @@ python3 scripts/entry_study/phase_peaks.py "$REFRESH_OUTPUT" "$REFRESH_OUTPUT"
 在树莓派的 kfusion 目录执行以下命令，两个对照组使用相同的校准和干扰限制。CPU 四任务使用上次重新校准的输入，其他配置使用原有各自的输入。长测和试跑需要各自独立的输出目录。三轮时两种干扰以相反顺序开始。
 
 ```sh
-KF_GUARD_LIMIT_NS=61000 KF_ROBUST_SLACK_NS=3000 KF_PHASE_SLACK_NS=0 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" check
+KF_GUARD_LIMIT_NS=61000 KF_ROBUST_SLACK_NS=3000 KF_PHASE_SLACK_NS=0 KF_LOCAL_SLACK_NS=2000 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" check
 KF_SECONDS=600 KF_ROUNDS=3 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" live cpu-shared4 ipc-shared4
 python3 scripts/entry_study/phase_peaks.py "$NEW_OUTPUT" "$NEW_OUTPUT"
 ```

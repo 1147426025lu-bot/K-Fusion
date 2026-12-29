@@ -12,7 +12,7 @@ test "$(cat "$base/queue.exit")" = 0
 test ! -d /sys/module/kf_rosace
 exec 8>"$HOME/kfusion_results/.supplement-cpu3.lock"
 flock -n 8
-if [[ $mode == refresh ]];then
+if [[ $mode == refresh || $mode == calibrate ]];then
   # A separate fixed-length training matrix. Use the uniform grid edge
   # and its highest suggested interior probe from the prior compilation.
   previous=$(realpath "$4")
@@ -26,12 +26,13 @@ if [[ $mode == refresh ]];then
   cp "$previous/KFusionLETJointPass.so" "$KF_LET_PLUGIN"
   sha256sum "$KF_LET_PLUGIN" >"$dest/compiler.sha256"
   export KF_SWEEP_DIR="$dest/training" PRESSURE=${pair%%-*} KF_SECONDS=24 KF_MONITOR=1 KF_BOTH_RESPONSES=1
+  if [[ $mode == calibrate ]];then export KF_SECONDS=60;fi
   mkdir "$KF_SWEEP_DIR"
-  python3 - "$base" "$previous" "$pair" "$KF_SWEEP_DIR" <<'PY'
+  python3 - "$base" "$previous" "$pair" "$KF_SWEEP_DIR" "$mode" <<'PY'
 import sys
 from pathlib import Path
 from scripts.entry_study.phase_joint import obj, emit_versioned, Budget
-base,previous,pair,dest=sys.argv[1:]
+base,previous,pair,dest,mode=sys.argv[1:]
 base,previous,dest=map(Path,(base,previous,dest))
 name=pair.split("-")[1]
 old=previous/pair/"build"/name/"bounded"
@@ -45,6 +46,10 @@ interior=max(x for x in req["next_calibration_ns"] if 0<x<edge)
 plan=obj(base/"plans"/(name+".json"))
 pool=prior["pool_limit_bytes"]
 arms={"baseline":0,"interior":interior,"edge":edge}
+if mode=="calibrate":
+    if edge!=56000:
+        raise ValueError("this paired calibration expects a 56 us feasible limit")
+    arms={"baseline":0,"guard48":48000,"guard52":52000,"edge":edge}
 for arm,lead in arms.items():
     c=emit_versioned(plan,dest/"build"/name/arm,"irq-budget",Budget(20000),pool,base/"plans",
                      optimize=True,guard_budget_ns=lead,max_cycles=300000)
@@ -57,8 +62,7 @@ with (dest/"matrix.tsv").open("w") as out:
             out.write(f"{name}\t{rnd}\t{arm}\n")
 print(arms,flush=True)
 PY
-  for arm in baseline interior edge;do
-    bin="$KF_SWEEP_DIR/build/$name/$arm"
+  for bin in "$KF_SWEEP_DIR/build/$name/"*;do
     make -s -C "$bin"
     (cd "$bin";sha256sum *.json *.h *.c *.ko *.inc runner Makefile >experiment-build.sha256)
   done
@@ -66,6 +70,7 @@ PY
   cp "$KF_SWEEP_DIR/monitor" "$KF_SWEEP_DIR/victim"
   KF_PARENT_LOCK=8 bash scripts/entry_study/run.sh "$(realpath ..)" formal
   python3 -c 'from scripts.let_feedback import replay_joint; from pathlib import Path; import sys; replay_joint(*map(Path,sys.argv[1:]))' "$KF_SWEEP_DIR" "$dest/profile"
+  if [[ $mode == calibrate ]];then echo CALIBRATION_OK; exit;fi
   python3 scripts/entry_study/phase_joint.py "$base" "$dest" --guard-limit-ns "$(cat "$previous/guard-limit-ns")" --refresh "$pair" "$dest/profile/$name.guard.json"
   cat "$dest/choices.csv"
   echo REFRESH_OK
@@ -81,6 +86,7 @@ if [[ $mode == check ]];then
   if [[ -n ${KF_GUARD_LIMIT_NS:-} ]];then args=(--guard-limit-ns "$KF_GUARD_LIMIT_NS");fi
   if [[ -n ${KF_ROBUST_SLACK_NS:-} ]];then args+=(--multi-slack-ns "$KF_ROBUST_SLACK_NS" "${KF_PHASE_SLACK_NS:-0}");fi
   if [[ -n ${KF_LOCAL_SLACK_NS:-} ]];then : "${KF_ROBUST_SLACK_NS:?}";args+=("$KF_LOCAL_SLACK_NS");fi
+  if [[ -n ${KF_REFINE_FROM:-} ]];then args+=(--refine-from "$KF_REFINE_FROM");fi
   python3 scripts/entry_study/phase_joint.py "$base" "$dest" "${args[@]}"
   sha256sum "$KF_LET_PLUGIN" >"$dest/compiler.sha256"
   echo CHECK_OK

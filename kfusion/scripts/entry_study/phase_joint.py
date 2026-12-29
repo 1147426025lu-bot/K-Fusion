@@ -102,13 +102,42 @@ def observed(pair, trials, prior):
     return res
 
 
-def prepare(source, dst, guard_limit=None, refresh=None, multi=None):
+def paired_trials(prior, pair, plan):
+    """Join the measurements only. The pass decides which omissions to veto."""
+    name=pair.split("-")[1]
+    for arm in ("multi","bounded"):
+        if obj(prior/pair/"build"/name/arm/"plan.json")!=plan:
+            raise ValueError("different task graph in paired study")
+    runs=[r for r in csv_rows(prior/"per_trial.csv") if r["pair"]==pair]
+    if (len(runs)!=6 or len({r["data_sha256"] for r in runs})!=1 or
+        len({r["trace_sha256"] for r in runs})!=6 or any(int(r["seconds"])!=600 or
+        any(int(r[k]) for k in ("task_misses","omitted","unpublished")) for r in runs)):
+        raise ValueError("incomplete omission study")
+    rows=[r for r in csv_rows(prior/"phases.csv") if r["pair"]==pair]
+    indexed={(r["arm"],r["round"],r["phase"],r["direction"]):r for r in rows}
+    if len(indexed)!=len(rows) or not indexed:
+        raise ValueError("empty or duplicate phase measurements")
+    result=[]
+    for (arm,rnd,phase,direction),probe in indexed.items():
+        if arm!="multi" or int(probe["lead_ns"]):
+            continue
+        control=indexed["bounded",rnd,phase,direction]
+        if not int(control["lead_ns"]) or probe["active_batches"]!=control["active_batches"]:
+            raise ValueError("mismatched guarded reference")
+        result.append(dict(phase=int(phase),direction=direction,round=int(rnd),
+                           guarded_ns=int(control["peak_ns"]),omitted_ns=int(probe["peak_ns"])))
+    return result
+
+
+def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None, profiles=None):
     decisions=[]
     arms=("scalar","joint") if guard_limit is None else ("joint","bounded")
     if multi is not None:
         if guard_limit is None or refresh:
             raise ValueError("multi comparison needs a fixed budget and shared profiles")
         arms=("bounded","multi")
+    if prior and (not multi or "local_slack_ns" not in multi):
+        raise ValueError("omission feedback requires local loss constraints")
     if refresh:
         if guard_limit is None:
             raise ValueError("compare calibrations under a fixed guard budget")
@@ -121,6 +150,11 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None):
         name=pair.split("-")[1]
         if multi is not None and pair=="cpu-shared4":
             path=ROOT.parent/"results/phase-guard/refresh/refresh.json"
+        if profiles and (profiles/(pair+".json")).is_file():
+            candidate=profiles/(pair+".json")
+            if any(obj(path)[k]!=obj(candidate)[k] for k in ("plan_sha256","contract_sha256","kind","max_uncovered_ppm")):
+                raise ValueError("incompatible calibration")
+            path=candidate
         study=dst/pair
         plan=obj(source/"plans"/(name+".json"))
         old=obj(source/pair/"build"/name/"full/versioned_contract.json")
@@ -137,7 +171,10 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None):
             if arm in ("bounded","refreshed","multi"):
                 spec["guard_interference_ns"]={"monitor40":guard_limit,"probe95":model["guard_irq_ns"]}
             if arm=="multi":
-                spec["multi_objective"]=multi
+                options=dict(multi)
+                if prior and name=="shared4":
+                    options["omission_trials"]=paired_trials(prior,pair,plan)
+                spec["multi_objective"]=options
             build=study/"build"/name/arm
             try:
                 c=emit_versioned(plan,build,"irq-budget",Budget(20000),old["pool_limit_bytes"],
@@ -185,6 +222,8 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None):
                         or ref["phase_peak_ns"]!=base["phase_peak_ns"] or
                         ref["robust_peak_ns"]!=max(base["predicted_read_ns"],base["predicted_write_ns"])):
                         raise ValueError("multi reference differs from the control")
+                if prior:
+                    decisions[-1]["protected"]=" ".join(map(str,a.get("multi_objective",{}).get("protected_phases",[])))
             print(pair,arm,decisions[-1],flush=True)
     if not decisions:
         raise ValueError("no matching calibration profiles")
@@ -312,6 +351,8 @@ if __name__=="__main__":
     arg.add_argument("--guard-limit-ns",type=int)
     arg.add_argument("--refresh",nargs=2,metavar=("PAIR","PROFILE"))
     arg.add_argument("--multi-slack-ns",nargs="+",type=int,metavar="NS")
+    arg.add_argument("--refine-from",type=Path)
+    arg.add_argument("--profiles",type=Path)
     arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
     if args.summary:
@@ -324,4 +365,4 @@ if __name__=="__main__":
             arg.error("--multi-slack-ns requires two or three tolerances")
         multi=(dict(zip(("robust_slack_ns","phase_slack_ns","local_slack_ns"),args.multi_slack_ns))
                if args.multi_slack_ns else None)
-        prepare(args.source,args.dst,args.guard_limit_ns,refresh,multi)
+        prepare(args.source,args.dst,args.guard_limit_ns,refresh,multi,args.refine_from,args.profiles)

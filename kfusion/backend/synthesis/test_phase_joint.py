@@ -81,6 +81,21 @@ class PhaseJoint(unittest.TestCase):
             self.assertEqual(c["guard_choice"]["phase_lead_ns"],[40000,lead])
             self.assertEqual(c["rt_analysis"]["multi_objective"]["max_local_loss_ns"],loss)
 
+    def test_repeated_omission_feedback(self):
+        def evaluate(values):
+            trials=[dict(phase=0,direction="write",round=i+1,guarded_ns=a,omitted_ns=b)
+                    for i,(a,b) in enumerate(values)]
+            spec=dict(robust_slack_ns=5000,phase_slack_ns=5000,local_slack_ns=5000,
+                      omission_trials=trials)
+            cfg=dict(JOINT,guard_interference_ns={"peer30":41000},multi_objective=spec)
+            c=solve(phase_search=cfg)
+            return c["guard_choice"]["lead_ns"],c["rt_analysis"]["multi_objective"]["protected_phases"]
+        bad=(10000,15001)
+        self.assertEqual(evaluate([bad]),(0,[]))
+        self.assertEqual(evaluate([bad,bad,(9000,9000)]),(20000,[0]))
+        self.assertEqual(evaluate([bad,bad,(16000,13000)]),(0,[]))
+        self.assertEqual(evaluate([bad,(10000,15000)]),(0,[]))
+
     def test_guard_interference_by_priority(self):
         legacy=solve(phase_search=JOINT)
         for key,cap,lead,cost in (("peer30",41000,40000,41000),("peer30",40999,20000,21000),
