@@ -216,29 +216,41 @@ def rt_words(model, graph, batch):
                 if "multi_objective" in phase:
                     spec=phase["multi_objective"]
                     keys=("robust_slack_ns","phase_slack_ns")
-                    if not isinstance(spec,dict) or set(spec)-{"local_slack_ns","omission_trials"}!=set(keys):
+                    if not isinstance(spec,dict) or set(spec)-{"local_slack_ns","omission_trials","shorter_trials"}!=set(keys):
                         raise ValueError("multi_objective requires two explicit peak tolerances")
                     words[0]=6
                     words.extend(checked_int(spec[k],0,batch,k) for k in keys)
                     if "local_slack_ns" in spec:
                         words.append(checked_int(spec["local_slack_ns"],0,batch,"local_slack_ns"))
-                    if "omission_trials" in spec:
-                        rows=spec["omission_trials"]
-                        if "local_slack_ns" not in spec or not isinstance(rows,list):
+                    if "omission_trials" in spec or "shorter_trials" in spec:
+                        omitted=spec.get("omission_trials",[])
+                        shorter=spec.get("shorter_trials",[])
+                        if "local_slack_ns" not in spec or not isinstance(omitted,list) or not isinstance(shorter,list):
                             raise ValueError("paired omission trials require local_slack_ns and a list")
-                        words.append(checked_int(len(rows),1,graph.cycle*32,"trial rows"))
+                        if shorter:
+                            words[0]=7
+                        words.append(checked_int(len(omitted)+len(shorter),1,graph.cycle*(128 if shorter else 32),"trial rows"))
                         seen=set()
-                        for row in rows:
-                            if not isinstance(row,dict) or set(row)!={"phase","direction","round","guarded_ns","omitted_ns"}:
+                        for index,row in enumerate(omitted+shorter):
+                            skip=index<len(omitted)
+                            fields={"phase","direction","round","guarded_ns"}
+                            fields.update({"omitted_ns"} if skip else {"shortened_ns","tested_lead_ns","reference_lead_ns"})
+                            if not isinstance(row,dict) or set(row)!=fields:
                                 raise ValueError("invalid paired trial fields")
+                            lead=0
+                            if not skip:
+                                reference=checked_int(row["reference_lead_ns"],2,batch//20,"reference lead")
+                                lead=checked_int(row["tested_lead_ns"],1,reference-1,"shortened lead")
                             i=checked_int(row["phase"],0,graph.cycle-1,"phase")
                             rnd=checked_int(row["round"],1,16,"round")
                             direction=row["direction"]
-                            if direction not in ("read","write") or (i,direction,rnd) in seen:
+                            if direction not in ("read","write") or (i,direction,rnd,lead) in seen:
                                 raise ValueError("unknown or duplicate trial")
-                            seen.add((i,direction,rnd))
+                            seen.add((i,direction,rnd,lead))
                             words.extend((i,int(direction=="read"),rnd))
-                            words.extend(checked_int(row[k],1,10**12,k) for k in ("guarded_ns","omitted_ns"))
+                            words.extend(checked_int(row[k],1,10**12,k) for k in ("guarded_ns","omitted_ns" if skip else "shortened_ns"))
+                            if shorter:
+                                words.append(lead)
     return words
 
 
@@ -468,8 +480,10 @@ class LETJointPass:
                     if (loss!=cert["max_local_loss_ns"] or loss>multi["local_slack_ns"] or
                             cert["local_slack_ns"]!=multi["local_slack_ns"]):
                         raise ValueError("per-phase degradation exceeds policy")
-                    if "omission_trials" in multi and any(not choice["phase_lead_ns"][i] for i in cert["protected_phases"]):
-                        raise ValueError("missing required wake in the compiled schedule")
+                    if "omission_trials" in multi or multi.get("shorter_trials"):
+                        cutoffs=cert["excluded_through_ns"]
+                        if len(cutoffs)!=graph.cycle or any(x<=y for x,y in zip(choice["phase_lead_ns"],cutoffs)):
+                            raise ValueError("excluded wake in the compiled schedule")
             c["rt_analysis"]=dict(analysis,model=self.rt_model,model_sha256=digest(self.rt_model))
         if observations:
             c["feedback"] = self.feedback

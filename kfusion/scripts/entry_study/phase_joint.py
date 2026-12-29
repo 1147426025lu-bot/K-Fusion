@@ -102,7 +102,7 @@ def observed(pair, trials, prior):
     return res
 
 
-def paired_trials(prior, pair, plan):
+def paired_trials(prior, pair, plan, shorter=False):
     """Join the measurements only. The pass decides which omissions to veto."""
     name=pair.split("-")[1]
     for arm in ("multi","bounded"):
@@ -122,17 +122,24 @@ def paired_trials(prior, pair, plan):
         raise ValueError("empty or duplicate phase measurements")
     result=[]
     for (arm,rnd,phase,direction),probe in indexed.items():
-        if arm!="multi" or int(probe["lead_ns"]):
+        if arm!="multi" or bool(int(probe["lead_ns"]))!=shorter:
             continue
         control=indexed["bounded",rnd,phase,direction]
+        if shorter and int(control["lead_ns"])<=int(probe["lead_ns"]):
+            continue
         if not int(control["lead_ns"]) or probe["active_batches"]!=control["active_batches"]:
             raise ValueError("mismatched guarded reference")
-        result.append(dict(phase=int(phase),direction=direction,round=int(rnd),
-                           guarded_ns=int(control["peak_ns"]),omitted_ns=int(probe["peak_ns"])))
+        record=dict(phase=int(phase),direction=direction,round=int(rnd),guarded_ns=int(control["peak_ns"]))
+        if shorter:
+            record.update(tested_lead_ns=int(probe["lead_ns"]),reference_lead_ns=int(control["lead_ns"]),
+                          shortened_ns=int(probe["peak_ns"]))
+        else:
+            record.update(omitted_ns=int(probe["peak_ns"]))
+        result.append(record)
     return result
 
 
-def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None, profiles=None):
+def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None, profiles=None, shorter=None):
     decisions=[]
     arms=("scalar","joint") if guard_limit is None else ("joint","bounded")
     if multi is not None:
@@ -141,6 +148,8 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None,
         arms=("bounded","multi")
     if prior and (not multi or "local_slack_ns" not in multi):
         raise ValueError("omission feedback requires local loss constraints")
+    if shorter and not prior:
+        raise ValueError("shortened schedule study needs the original omission study")
     if profiles and (not prior or not all((profiles/(k+"-shared4.json")).is_file() for k in ("cpu","ipc"))):
         raise ValueError("paired calibration requires both pressure profiles and a prior study")
     if refresh:
@@ -179,6 +188,10 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None,
                 options=dict(multi)
                 if prior and name=="shared4":
                     options["omission_trials"]=paired_trials(prior,pair,plan)
+                    if shorter:
+                        rows=paired_trials(shorter,pair,plan,True)
+                        if rows:
+                            options["shorter_trials"]=rows
                 spec["multi_objective"]=options
             build=study/"build"/name/arm
             try:
@@ -363,6 +376,7 @@ if __name__=="__main__":
     arg.add_argument("--multi-slack-ns",nargs="+",type=int,metavar="NS")
     arg.add_argument("--refine-from",type=Path)
     arg.add_argument("--profiles",type=Path)
+    arg.add_argument("--shorter-from",type=Path)
     arg.add_argument("--summary",action="store_true")
     args=arg.parse_args()
     if args.summary:
@@ -375,4 +389,4 @@ if __name__=="__main__":
             arg.error("--multi-slack-ns requires two or three tolerances")
         multi=(dict(zip(("robust_slack_ns","phase_slack_ns","local_slack_ns"),args.multi_slack_ns))
                if args.multi_slack_ns else None)
-        prepare(args.source,args.dst,args.guard_limit_ns,refresh,multi,args.refine_from,args.profiles)
+        prepare(args.source,args.dst,args.guard_limit_ns,refresh,multi,args.refine_from,args.profiles,args.shorter_from)

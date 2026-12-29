@@ -96,6 +96,22 @@ class PhaseJoint(unittest.TestCase):
         self.assertEqual(evaluate([bad,bad,(16000,13000)]),(0,[]))
         self.assertEqual(evaluate([bad,(10000,15000)]),(0,[]))
 
+    def test_shorter_lead_feedback_is_grouped_by_lead(self):
+        def select(leads):
+            rows=[dict(phase=0,direction="read",round=i+1,guarded_ns=8000,
+                       shortened_ns=14000,tested_lead_ns=x,reference_lead_ns=40000)
+                  for i,x in enumerate(leads)]
+            spec=dict(robust_slack_ns=5000,phase_slack_ns=5000,local_slack_ns=5000,
+                      shorter_trials=rows)
+            cfg=dict(JOINT,guard_interference_ns={"peer30":41000},multi_objective=spec)
+            c=solve(phase_search=cfg)
+            return c["guard_choice"]["lead_ns"],c["rt_analysis"]["multi_objective"]["excluded_through_ns"]
+        self.assertEqual(select([20000,20000]),(40000,[20000]))
+        self.assertEqual(select([20000,10000]),(0,[-1]))
+        self.assertEqual(select([10000,10000]),(20000,[10000]))
+        with self.assertRaises(ValueError):
+            select([40000])
+
     def test_guard_interference_by_priority(self):
         legacy=solve(phase_search=JOINT)
         for key,cap,lead,cost in (("peer30",41000,40000,41000),("peer30",40999,20000,21000),
