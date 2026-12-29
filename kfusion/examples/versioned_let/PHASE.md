@@ -28,6 +28,33 @@ bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" check
 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" live cpu-waters_chain ipc-shared4
 ```
 
+## 限制其他实时线程受到的提前唤醒干扰
+
+在分相位搜索中可以给每个外部线程单独设置预算。例如，低优先级线程允许一次 56 µs 的提前等待和 5 µs 的定时器服务，高优先级线程只允许一次 5 µs 的定时器服务。以下数值用于树莓派实验，实际部署需要根据其他实时任务允许的干扰确定。
+
+```json
+"phase_search": {
+  "step_ns": 2000, "max_probes": 4, "per_phase": true,
+  "guard_interference_ns": {"monitor40": 61000, "probe95": 5000}
+}
+```
+
+该字段可以和 `responses` 一起使用。省略的线程仍需满足原有响应期限。预算为零时，Pass 只允许在该线程可能受到的直接干扰为零的情况下采用提前唤醒。设置的预算不能超过该线程的期限。
+
+同一张时间表上的最重计算批次和提前等待最长的批次可能不同。只看所有批次中的最大响应时间，会漏掉较轻批次上新增加的干扰。只限制整个超周期的平均 CPU 开销，也无法阻止提前等待集中到一段时间。为此，Pass 在每次响应时间迭代时，额外检查从标称释放时刻到本次估计完成时刻的整个区间，包含释放抖动。
+
+1. 每个有提前唤醒的批次计一次定时器服务。对低于工作线程优先级 50 的线程，再计该批提前量。提前量为零时两项均为零。
+2. 对起点未知的线程，在可能重叠的批次数内取最大的连续成本之和，允许跨越超周期末尾。设窗口长为 R，最大提前量为 G，中断抖动预算为 J，额外定时器服务为 S，批次间隔为 T。若 G 大于零，最多计入 ⌈(R+G+J+S−1 ns)/T⌉ 批。对起点已知的线程，再根据周期的最大公约数逐相位检查重叠，两个上界取小值。
+3. 如果这部分开销超过对应预算，联合求解器在当前交换方式、回调耗时上界和读写峰值目标下拒绝该时间表，继续搜索。原有响应时间分析已经计入定时器和等待，不能重复相加。求解目标仍是最小化最大读写完成偏差。
+4. 生成的 `rt_analysis.peers` 中，`guard_limit_ns` 是设定的预算，`guard_demand_ns` 是模型估算的直接干扰上界。`rejected_evaluations.guard_interference` 统计因此拒绝的候选评估次数。实际响应还受其他线程、内核活动、缓存等因素影响。这个预算无法保证两次实验的响应峰值之差。
+
+对照实验沿用同一份校准数据、响应校正和任务图。先前的分相位联合求解记为 `joint`，加入上述预算后记为 `bounded`。两组均由同一版 Pass 生成，运行顺序为 ABBA。仅在树莓派上执行。
+
+```sh
+KF_GUARD_LIMIT_NS=61000 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" check
+KF_SECONDS=60 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" live cpu-shared4 ipc-shared4
+```
+
 ## 使用统一的提前量
 
 在原有版本分析、缓冲分配、分支定界、预算不确定性模型以及校准筛查之上，给 RT 模型增加选项。默认不带该选项，继续使用原有求解器。使用时向原模型添加以下字段。

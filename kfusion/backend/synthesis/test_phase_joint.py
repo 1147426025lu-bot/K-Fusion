@@ -62,6 +62,32 @@ class PhaseJoint(unittest.TestCase):
         with self.assertRaises(ValueError):
             solve(phase_search=dict(SPEC,guard_interference_ns={"peer30":0}))
 
+    def test_sparse_guard_schedule_against_enumeration(self):
+        # The peer releases 10 us before one out of three LET boundaries.
+        # With its 3 ms period and a response well below 1 ms only that
+        # phase can overlap, including the wrap from phase 2 to phase 0.
+        p=graph(3)
+        for i,name in enumerate(("B","C"),1):
+            p["tasks"].append(dict(p["tasks"][0],name=name,phase_us=i*1000))
+            p["channels"].append(dict(name=name.lower(),producer=name,readers=[name],bytes=8))
+        starts={0:[8800,8500,8700],20000:[6100,5900,5600],40000:[3400,3000,3100]}
+        rows=[trial(x,v,0) for x,v in starts.items()]
+        def score(v):
+            return max(starts[x][i] for i,x in enumerate(v)),sum(v),max(v)
+        for phase,limit in product(range(3),(0,21000,41000)):
+            t=dict(peer(30,period=3000000),offset_ns=(phase*1000000-10000)%3000000)
+            cfg=dict(JOINT,guard_interference_ns={"peer30":limit})
+            model=policy(phase_search=cfg,peers=[t],task_wcet_ns=dict(A=10000,B=10000,C=10000),
+                         gamma_milli=0,extra_cpu_ppm=28000)
+            c=case(p,rows,model)
+            def charge(x):
+                return x+1000 if x else 0
+            expected=min(score(v) for v in product(starts,repeat=3)
+                         if charge(v[phase])<=limit and sum(map(charge,v))<=3*28000)
+            actual=c["guard_choice"]["phase_lead_ns"]
+            self.assertEqual(score(actual),expected)
+            self.assertEqual(c["rt_analysis"]["peers"][0]["guard_demand_ns"],charge(actual[phase]))
+
     def test_constant_schedule_uses_the_original_worker(self):
         data=[trial(0,[9000],0),trial(40000,[4500],0)]
         g=case(example(),data,policy(phase_search=JOINT))["entry_guard"]
