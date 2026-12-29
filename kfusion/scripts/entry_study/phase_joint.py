@@ -106,7 +106,10 @@ def paired_trials(prior, pair, plan):
     """Join the measurements only. The pass decides which omissions to veto."""
     name=pair.split("-")[1]
     for arm in ("multi","bounded"):
-        if obj(prior/pair/"build"/name/arm/"plan.json")!=plan:
+        planned=prior/pair/"build"/name/arm/"plan.json"
+        if not planned.exists():
+            planned=prior/"plans"/(name+".json")
+        if obj(planned)!=plan:
             raise ValueError("different task graph in paired study")
     runs=[r for r in csv_rows(prior/"per_trial.csv") if r["pair"]==pair]
     if (len(runs)!=6 or len({r["data_sha256"] for r in runs})!=1 or
@@ -138,6 +141,8 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None,
         arms=("bounded","multi")
     if prior and (not multi or "local_slack_ns" not in multi):
         raise ValueError("omission feedback requires local loss constraints")
+    if profiles and (not prior or not all((profiles/(k+"-shared4.json")).is_file() for k in ("cpu","ipc"))):
+        raise ValueError("paired calibration requires both pressure profiles and a prior study")
     if refresh:
         if guard_limit is None:
             raise ValueError("compare calibrations under a fixed guard budget")
@@ -182,6 +187,11 @@ def prepare(source, dst, guard_limit=None, refresh=None, multi=None, prior=None,
                                  guard_budget_ns=80000,rt_model=dict(model,phase_search=spec),
                                  max_cycles=300000)
             except InfeasiblePlan as error:
+                if (prior and name=="shared4" and arm=="multi" and decisions[-1]["waits"]==0
+                        and "no lead satisfies" in str(error)):
+                    print(pair,arm,"rejected",error,flush=True)
+                    decisions.append(dict.fromkeys(decisions[0],"") | dict(pair=pair,arm=arm,status="infeasible"))
+                    continue
                 if (arm=="scalar" or pair!="cpu-single" or
                         "411135 ns exceeds deadline 390000 ns at priority 40" not in str(error)):
                     raise

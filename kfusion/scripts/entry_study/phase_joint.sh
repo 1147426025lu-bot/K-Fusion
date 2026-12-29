@@ -12,6 +12,32 @@ test "$(cat "$base/queue.exit")" = 0
 test ! -d /sys/module/kf_rosace
 exec 8>"$HOME/kfusion_results/.supplement-cpu3.lock"
 flock -n 8
+if [[ $mode == extend ]];then
+  # Keep both original rounds, rotate every arm through every position
+  # once and pool all six rounds. No candidate-dependent stopping.
+  previous=$(realpath "$4")
+  pair=$5
+  case "$pair" in cpu-shared4|ipc-shared4) ;; *) exit 2;; esac
+  train="$previous/$pair-train"
+  git diff --exit-code "$(cat "$train/revision")" HEAD -- backend scripts/let_feedback.py scripts/entry_study/run.sh
+  mkdir "$dest"
+  git rev-parse HEAD >"$dest/revision"
+  export KF_SWEEP_DIR="$dest/training" PRESSURE=${pair%%-*} KF_SECONDS=60 KF_MONITOR=1 KF_BOTH_RESPONSES=1
+  cp -a "$train/training" "$KF_SWEEP_DIR"
+  for arm in baseline guard48 guard52 edge;do
+    for rnd in 1 2;do test -f "$KF_SWEEP_DIR/formal/r$rnd/shared4/$arm/checked";done
+  done
+  arms=(baseline guard48 guard52 edge)
+  for ((r=3;r<=6;r++));do
+    for ((k=0;k<4;k++));do
+      printf 'shared4\t%s\t%s\n' "$r" "${arms[(k+r-3)%4]}" >>"$KF_SWEEP_DIR/matrix.tsv"
+    done
+  done
+  KF_PARENT_LOCK=8 bash scripts/entry_study/run.sh "$(realpath ..)" formal
+  python3 -c 'from scripts.let_feedback import replay_joint; from pathlib import Path; import sys; replay_joint(*map(Path,sys.argv[1:]))' "$KF_SWEEP_DIR" "$dest/profile"
+  echo EXTENDED_OK
+  exit
+fi
 if [[ $mode == refresh || $mode == calibrate ]];then
   # A separate fixed-length training matrix. Use the uniform grid edge
   # and its highest suggested interior probe from the prior compilation.
