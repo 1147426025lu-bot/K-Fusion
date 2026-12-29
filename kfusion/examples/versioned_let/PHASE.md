@@ -111,6 +111,24 @@ KF_SECONDS=600 KF_ROUNDS=3 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUD
 python3 scripts/entry_study/phase_peaks.py "$NEW_OUTPUT" "$NEW_OUTPUT"
 ```
 
+### 用配对实验校正省略和缩短提前等待的决策
+
+短校准得到的相位成本可能低估混合时间表的入口延迟。为此，Pass 可以接收两类独立配对记录。每条记录都指定超周期相位、读或写、轮次以及该方向两个程序的实测最大完成偏差。`omission_trials` 对应原程序有提前唤醒而实验程序为零的相位。`shorter_trials` 对应两个程序都提前唤醒、实验程序提前量更短的相位，并保留两种提前量。Python 负责校验任务配置、时长、输出摘要和记录配对。是否应当保留或延长提前等待由 LLVM Pass 决定。
+
+按相位、方向和被测提前量分组。至少需要两对数据。若严格多数的配对中实验组偏差比对照组多出 `local_slack_ns` 以上，并且该组跨轮最大偏差也高于对照组跨轮最大偏差加上该容差，就在第二次求解中排除这一提前量及更短的取值。这样做是保守的，提前量与入口延迟之间未必单调。不同提前量的记录分别计数，不能把若干个不同候选的单次变慢合并成重复证据。
+
+`protected_phases` 给出受限相位。`excluded_through_ns` 按相位给出已排除区间的右端点，−1 代表没有额外排除条件。即使出现损失，求解器也只能改用已有校准数据、通过可靠性与其他线程筛选的候选。约束冲突时可以拒绝生成新时间表。这个规则不应解释为统计显著性检验。发生反馈的记录从此属于训练材料，新的时间表需要独立验证。
+
+使用 `KF_REFINE_FROM` 提供第一批测量目录，`KF_SHORTER_FROM` 提供第二批测量目录，`KF_PROFILES` 提供重新校准的两个配置文件。下例假设在树莓派的 kfusion 目录，使用仓库保存的输入。运行 `check` 将重建 Pass 和生成程序。
+
+```sh
+m="$PWD/../results/phase-multi"
+KF_GUARD_LIMIT_NS=61000 KF_ROBUST_SLACK_NS=3000 KF_PHASE_SLACK_NS=0 KF_LOCAL_SLACK_NS=2000 \
+KF_REFINE_FROM="$m/long" KF_SHORTER_FROM="$m/refined" KF_PROFILES="$m/refined/profiles" \
+bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" check
+KF_SECONDS=600 KF_ROUNDS=3 bash scripts/entry_study/phase_joint.sh "$FROZEN_STUDY" "$NEW_OUTPUT" live cpu-shared4
+```
+
 ## 使用统一的提前量
 
 在原有版本分析、缓冲分配、分支定界、预算不确定性模型以及校准筛查之上，给 RT 模型增加选项。默认不带该选项，继续使用原有求解器。使用时向原模型添加以下字段。

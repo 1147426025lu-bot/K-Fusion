@@ -1,0 +1,5 @@
+pair,arm,seconds_each,runs,read_max_ns,write_max_ns,high_wake_ns,high_response_ns,monitor_wake_ns,monitor_response_ns,worker_max_ns,entry_ns,irq_ns,read_over60,write_over60,task_misses,omitted,unpublished,high_misses,monitor_misses,high_above_model,monitor_above_model,worker_above_model,worker_late,irq_over,guard_attempts,guard_late,guard_skipped,mean_runner_pct,mean_callback_elapsed_pct,mean_pressure_pct
+cpu-shared4,bounded,600,3,13100,14215,76216,78142,158411,160429,76755,12807,9018,0,0,0,0,0,0,0,0,0,0,0,0,450000,135,0,1.7628,0.021333,99.580733
+cpu-shared4,multi,600,3,15147,18098,78037,79999,158133,159911,113962,16672,13093,0,0,0,0,0,0,0,0,0,0,0,0,300000,87,0,1.328533,0.03478,99.581
+ipc-shared4,bounded,600,3,14029,13974,62662,64458,135375,150617,69386,11418,6981,0,0,0,0,0,0,0,0,0,0,0,0,450000,24,0,1.847767,0.030603,98.6414
+ipc-shared4,multi,600,3,17491,17436,81311,83367,137495,139291,111641,16547,11056,0,0,0,0,0,0,0,0,0,0,0,0,225000,13,0,1.2448,0.054243,98.6399

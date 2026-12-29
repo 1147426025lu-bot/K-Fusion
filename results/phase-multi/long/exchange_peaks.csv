@@ -1,0 +1,25 @@
+pair,arm,round,direction,tasks,peak_ns,batch,phase,scheduled_lead_ns,entry_ns,entry_to_exchange_ns,publish_ns,capture_ns,callback_ns
+cpu-shared4,bounded,1,read,Control Logger Monitor,8834,79603,1,56000,7834,703,186,111,2870
+cpu-shared4,bounded,1,write,Control Feedback,11462,15468,0,56000,10147,593,722,0,2926
+cpu-shared4,multi,1,read,Control,12426,102891,3,0,11667,519,185,55,5667
+cpu-shared4,multi,1,write,Control Feedback,15902,66252,0,0,14457,704,741,0,8759
+cpu-shared4,multi,2,read,Control Logger Monitor,14167,9955,1,56000,13038,759,204,166,3278
+cpu-shared4,multi,2,write,Control Feedback,14899,100326,0,0,13381,704,814,0,6111
+cpu-shared4,bounded,2,read,Monitor,13100,36232,4,56000,12026,593,426,55,3296
+cpu-shared4,bounded,2,write,Control Logger Monitor,14215,77942,2,56000,12807,593,815,0,3908
+cpu-shared4,bounded,3,read,Control,11129,58637,5,56000,9758,556,759,56,3537
+cpu-shared4,bounded,3,write,Monitor,11073,58637,5,56000,9758,556,759,0,3537
+cpu-shared4,multi,3,read,Control,15147,48945,3,0,14073,759,278,37,5592
+cpu-shared4,multi,3,write,Control Feedback,18098,5598,0,0,16672,686,740,0,6704
+ipc-shared4,multi,1,read,Monitor,17491,128740,4,0,16547,463,426,55,6352
+ipc-shared4,multi,1,write,Control,17436,128740,4,0,16547,463,426,0,6352
+ipc-shared4,bounded,1,read,Monitor,11937,99898,4,56000,10548,797,537,55,2556
+ipc-shared4,bounded,1,write,Control,11882,99898,4,56000,10548,797,537,0,2556
+ipc-shared4,bounded,2,read,Control,14029,35369,5,56000,11418,908,1648,55,3463
+ipc-shared4,bounded,2,write,Monitor,13974,35369,5,56000,11418,908,1648,0,3463
+ipc-shared4,multi,2,read,Control,14658,98363,5,0,13584,574,444,56,6111
+ipc-shared4,multi,2,write,Monitor,14602,98363,5,0,13584,574,444,0,6111
+ipc-shared4,multi,3,read,Control,16891,148337,5,0,15576,723,537,55,5223
+ipc-shared4,multi,3,write,Monitor,16836,148337,5,0,15576,723,537,0,5223
+ipc-shared4,bounded,3,read,Monitor,10624,37252,4,56000,7088,2333,1148,55,4333
+ipc-shared4,bounded,3,write,Control,10569,37252,4,56000,7088,2333,1148,0,4333

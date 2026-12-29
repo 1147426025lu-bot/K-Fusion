@@ -1,0 +1,91 @@
+{
+  "kind": "worker_guard_v4",
+  "max_uncovered_ppm": 1000,
+  "opportunities": 90000,
+  "plan_sha256": "ff7f7ebd4aea931589cd1a4d66112f68f2012207f5615091f36b31cd7589fe00",
+  "contract_sha256": "0ec320488e830df140f9dd0e09bc652b85ad09b37a6e85224b0601fc365c5254",
+  "module_sha256": "1cd1ce79184297cf599787f0a14ee3a2b44a535cf97869772824b4e8247b84c3",
+  "jobs_sha256": "79c1119dbaab82bf9e251d0d445f8198e7a213963d47783853f46594600b9bef",
+  "candidates": [
+    {
+      "lead_ns": 0,
+      "entry_ns": 14834,
+      "phase_start_max_ns": [
+        12723,
+        13774,
+        11447,
+        15428,
+        15612,
+        12963
+      ],
+      "read_ns": 16408,
+      "write_ns": 16353,
+      "callback_ns": 17204,
+      "probe_ns": 80250,
+      "guard_late": 0,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 6
+    },
+    {
+      "lead_ns": 48000,
+      "entry_ns": 8858,
+      "phase_start_max_ns": [
+        9421,
+        8539,
+        9543,
+        8585,
+        9355,
+        8383
+      ],
+      "read_ns": 10836,
+      "write_ns": 10781,
+      "callback_ns": 7907,
+      "probe_ns": 74574,
+      "guard_late": 49,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 6
+    },
+    {
+      "lead_ns": 52000,
+      "entry_ns": 9360,
+      "phase_start_max_ns": [
+        8695,
+        7912,
+        9493,
+        8121,
+        9453,
+        10267
+      ],
+      "read_ns": 11824,
+      "write_ns": 11787,
+      "callback_ns": 5926,
+      "probe_ns": 55203,
+      "guard_late": 20,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 6
+    },
+    {
+      "lead_ns": 56000,
+      "entry_ns": 9725,
+      "phase_start_max_ns": [
+        9716,
+        8706,
+        11744,
+        8904,
+        9564,
+        8850
+      ],
+      "read_ns": 12577,
+      "write_ns": 12522,
+      "callback_ns": 5425,
+      "probe_ns": 63975,
+      "guard_late": 9,
+      "guard_skipped": 0,
+      "failed": 0,
+      "rounds": 6
+    }
+  ]
+}

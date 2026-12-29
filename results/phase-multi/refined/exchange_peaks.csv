@@ -1,0 +1,25 @@
+pair,arm,round,direction,tasks,peak_ns,batch,phase,scheduled_lead_ns,entry_ns,entry_to_exchange_ns,publish_ns,capture_ns,callback_ns
+cpu-shared4,bounded,1,read,Control,11051,45891,3,56000,10439,352,204,56,2019
+cpu-shared4,bounded,1,write,Control Logger Monitor,11608,44978,2,56000,10052,667,889,0,3204
+cpu-shared4,multi,1,read,Control Logger Monitor,14779,82753,1,48000,13575,741,259,204,3648
+cpu-shared4,multi,1,write,Control Logger Monitor,9740,54356,2,48000,7018,1296,1426,0,3611
+cpu-shared4,multi,2,read,Control,11817,71085,3,48000,11132,463,167,55,2907
+cpu-shared4,multi,2,write,Control Feedback,19829,50892,0,48000,18477,741,611,0,3704
+cpu-shared4,bounded,2,read,Monitor,9906,78322,4,56000,8462,963,425,56,2962
+cpu-shared4,bounded,2,write,Control Feedback,15797,66114,0,56000,14445,556,796,0,3574
+cpu-shared4,bounded,3,read,Control Logger Monitor,14922,95473,1,56000,13903,704,185,130,2574
+cpu-shared4,bounded,3,write,Control Feedback,9769,1248,0,56000,6565,1833,1371,0,4148
+cpu-shared4,multi,3,read,Control,11531,91839,3,48000,10642,649,185,55,3130
+cpu-shared4,multi,3,write,Control Feedback,13261,14904,0,48000,11724,685,852,0,3851
+ipc-shared4,multi,1,read,Control,11312,89153,5,48000,10497,204,555,56,1518
+ipc-shared4,multi,1,write,Monitor,11256,89153,5,48000,10497,204,555,0,1518
+ipc-shared4,bounded,1,read,Monitor,10099,75214,4,48000,7562,1741,759,37,3611
+ipc-shared4,bounded,1,write,Control Feedback,10644,4110,0,48000,6867,2037,1740,0,4814
+ipc-shared4,bounded,2,read,Control Logger Monitor,11802,93829,1,48000,7524,2704,703,871,5222
+ipc-shared4,bounded,2,write,Control Feedback,11727,134964,0,48000,10653,519,555,0,2037
+ipc-shared4,multi,2,read,Control,11227,143157,3,48000,10523,574,74,56,1500
+ipc-shared4,multi,2,write,Control Feedback,10745,7200,0,48000,8097,1611,1037,0,3296
+ipc-shared4,multi,3,read,Control Logger Monitor,12044,31645,1,48000,8452,2574,740,278,4833
+ipc-shared4,multi,3,write,Control Logger Monitor,11277,40382,2,48000,9870,611,796,0,2296
+ipc-shared4,bounded,3,read,Control,10186,37275,3,48000,7279,1944,926,37,4963
+ipc-shared4,bounded,3,write,Control Logger Monitor,10696,119210,2,48000,5678,2944,2074,0,5963
